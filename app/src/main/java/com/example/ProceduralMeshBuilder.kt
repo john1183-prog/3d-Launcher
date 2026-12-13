@@ -1,0 +1,426 @@
+package com.example
+
+import android.opengl.GLES30
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import kotlin.math.cos
+import kotlin.math.sin
+import kotlin.math.sqrt
+
+data class MeshBatch(
+  val vaoId: Int,
+  val vboId: Int,
+  val iboId: Int,
+  val indexCount: Int,
+  val color: Int,
+  val textureKind: TextureKind,
+  val baseEmissive: Float,
+  val propId: String?,
+  val isConduit: Boolean = false,
+  val isSkyGlass: Boolean = false,
+  val isAiCrystal: Boolean = false,
+  val isSocialAccent: Boolean = false,
+  val isDynamicSocket: Boolean = false,
+)
+
+object ProceduralMeshBuilder {
+
+  private const val FLOATS_PER_VERTEX = 8 // pos(3) + normal(3) + uv(2)
+
+  private class GeometryAccumulator {
+    val vertices = ArrayList<Float>(512)
+    val indices = ArrayList<Short>(256)
+
+    fun addBox(box: BoxSpec, isTiledSurface: Boolean) {
+      val x0 = box.minX
+      val y0 = box.minY
+      val z0 = box.minZ
+      val x1 = box.maxX
+      val y1 = box.maxY
+      val z1 = box.maxZ
+
+      val dx = (x1 - x0).coerceAtLeast(0.01f)
+      val dy = (y1 - y0).coerceAtLeast(0.01f)
+      val dz = (z1 - z0).coerceAtLeast(0.01f)
+
+      fun pushFace(
+        ax: Float, ay: Float, az: Float, au: Float, av: Float,
+        bx: Float, by: Float, bz: Float, bu: Float, bv: Float,
+        cx: Float, cy: Float, cz: Float, cu: Float, cv: Float,
+        dxp: Float, dyp: Float, dzp: Float, du: Float, dv: Float,
+        nx: Float, ny: Float, nz: Float,
+      ) {
+        val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
+        fun addV(px: Float, py: Float, pz: Float, u: Float, v: Float) {
+          vertices.add(px)
+          vertices.add(py)
+          vertices.add(pz)
+          vertices.add(nx)
+          vertices.add(ny)
+          vertices.add(nz)
+          vertices.add(u)
+          vertices.add(v)
+        }
+        addV(ax, ay, az, au, av)
+        addV(bx, by, bz, bu, bv)
+        addV(cx, cy, cz, cu, cv)
+        addV(dxp, dyp, dzp, du, dv)
+
+        indices.add(base)
+        indices.add((base + 1).toShort())
+        indices.add((base + 2).toShort())
+        indices.add(base)
+        indices.add((base + 2).toShort())
+        indices.add((base + 3).toShort())
+      }
+
+      val tileScale = 0.65f
+      val uXY = if (isTiledSurface) dx * tileScale else 1f
+      val vXY = if (isTiledSurface) dy * tileScale else 1f
+      val uZY = if (isTiledSurface) dz * tileScale else 1f
+      val vZY = if (isTiledSurface) dy * tileScale else 1f
+      val uXZ = if (isTiledSurface) dx * tileScale else 1f
+      val vXZ = if (isTiledSurface) dz * tileScale else 1f
+
+      // Front (+Z)
+      pushFace(
+        x0, y0, z1, 0f, vXY,
+        x1, y0, z1, uXY, vXY,
+        x1, y1, z1, uXY, 0f,
+        x0, y1, z1, 0f, 0f,
+        0f, 0f, 1f,
+      )
+      // Back (-Z)
+      pushFace(
+        x1, y0, z0, 0f, vXY,
+        x0, y0, z0, uXY, vXY,
+        x0, y1, z0, uXY, 0f,
+        x1, y1, z0, 0f, 0f,
+        0f, 0f, -1f,
+      )
+      // Right (+X)
+      pushFace(
+        x1, y0, z1, 0f, vZY,
+        x1, y0, z0, uZY, vZY,
+        x1, y1, z0, uZY, 0f,
+        x1, y1, z1, 0f, 0f,
+        1f, 0f, 0f,
+      )
+      // Left (-X)
+      pushFace(
+        x0, y0, z0, 0f, vZY,
+        x0, y0, z1, uZY, vZY,
+        x0, y1, z1, uZY, 0f,
+        x0, y1, z0, 0f, 0f,
+        -1f, 0f, 0f,
+      )
+      // Top (+Y)
+      pushFace(
+        x0, y1, z1, 0f, vXZ,
+        x1, y1, z1, uXZ, vXZ,
+        x1, y1, z0, uXZ, 0f,
+        x0, y1, z0, 0f, 0f,
+        0f, 1f, 0f,
+      )
+      // Bottom (-Y)
+      pushFace(
+        x0, y0, z0, 0f, vXZ,
+        x1, y0, z0, uXZ, vXZ,
+        x1, y0, z1, uXZ, 0f,
+        x0, y0, z1, 0f, 0f,
+        0f, -1f, 0f,
+      )
+    }
+
+    /**
+     * Generates a 3D heightfield terrain mesh for the Topographic Map Table.
+     */
+    fun addTerrainGrid(box: BoxSpec, steps: Int = 10) {
+      val x0 = box.minX
+      val x1 = box.maxX
+      val z0 = box.minZ
+      val z1 = box.maxZ
+      val baseY = box.minY
+
+      fun heightAt(u: Float, v: Float): Float {
+        val ridge1 = sin(u * 9.0f) * cos(v * 7.5f) * 0.09f
+        val peak = kotlin.math.exp(-((u - 0.55f) * (u - 0.55f) + (v - 0.45f) * (v - 0.45f)) * 18f) * 0.22f
+        val ridge2 = sin((u + v) * 14f) * 0.03f
+        return baseY + 0.04f + (ridge1 + peak + ridge2).coerceAtLeast(0f)
+      }
+
+      val baseVertex = (vertices.size / FLOATS_PER_VERTEX)
+      for (iz in 0..steps) {
+        val v = iz.toFloat() / steps
+        val pz = z0 + (z1 - z0) * v
+        for (ix in 0..steps) {
+          val u = ix.toFloat() / steps
+          val px = x0 + (x1 - x0) * u
+          val py = heightAt(u, v)
+
+          val eps = 0.03f
+          val hx = (heightAt(u + eps, v) - heightAt(u - eps, v)) / (2f * eps)
+          val hz = (heightAt(u, v + eps) - heightAt(u, v - eps)) / (2f * eps)
+          val nx = -hx
+          val ny = 1.0f
+          val nz = -hz
+          val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
+
+          vertices.add(px)
+          vertices.add(py)
+          vertices.add(pz)
+          vertices.add(nx / len)
+          vertices.add(ny / len)
+          vertices.add(nz / len)
+          vertices.add(u)
+          vertices.add(v)
+        }
+      }
+
+      val row = steps + 1
+      for (iz in 0 until steps) {
+        for (ix in 0 until steps) {
+          val i0 = (baseVertex + iz * row + ix).toShort()
+          val i1 = (baseVertex + iz * row + ix + 1).toShort()
+          val i2 = (baseVertex + (iz + 1) * row + ix).toShort()
+          val i3 = (baseVertex + (iz + 1) * row + ix + 1).toShort()
+          indices.add(i0)
+          indices.add(i2)
+          indices.add(i1)
+          indices.add(i1)
+          indices.add(i2)
+          indices.add(i3)
+        }
+      }
+    }
+  }
+
+  private data class BatchKey(
+    val propId: String?,
+    val textureKind: TextureKind,
+    val color: Int,
+    val baseEmissive: Float,
+    val isConduit: Boolean,
+    val isSkyGlass: Boolean,
+    val isAiCrystal: Boolean,
+    val isSocialAccent: Boolean,
+    val isDynamicSocket: Boolean,
+  )
+
+  fun buildStaticWorldBatches(world: AtelierWorld): List<MeshBatch> {
+    val buckets = LinkedHashMap<BatchKey, GeometryAccumulator>()
+
+    fun bucketFor(
+      propId: String?,
+      textureKind: TextureKind,
+      color: Int,
+      baseEmissive: Float,
+      isConduit: Boolean = false,
+      isSkyGlass: Boolean = false,
+      isAiCrystal: Boolean = false,
+      isSocialAccent: Boolean = false,
+      isDynamicSocket: Boolean = false,
+    ): GeometryAccumulator {
+      val key = BatchKey(
+        propId = propId,
+        textureKind = textureKind,
+        color = color,
+        baseEmissive = baseEmissive,
+        isConduit = isConduit,
+        isSkyGlass = isSkyGlass,
+        isAiCrystal = isAiCrystal,
+        isSocialAccent = isSocialAccent,
+        isDynamicSocket = isDynamicSocket,
+      )
+      return buckets.getOrPut(key) { GeometryAccumulator() }
+    }
+
+    // Zone floors & ceilings
+    for (zone in world.zones) {
+      val floorBox = BoxSpec(
+        minX = zone.minX,
+        minY = zone.baseFloorY - 0.12f,
+        minZ = zone.minZ,
+        maxX = zone.maxX,
+        maxY = zone.baseFloorY,
+        maxZ = zone.maxZ,
+        color = zone.floorColor,
+        texture = zone.floorTexture,
+      )
+      bucketFor(null, zone.floorTexture, zone.floorColor, 0f)
+        .addBox(floorBox, isTiledSurface = true)
+
+      val ceilingBox = BoxSpec(
+        minX = zone.minX,
+        minY = zone.ceilingY,
+        minZ = zone.minZ,
+        maxX = zone.maxX,
+        maxY = zone.ceilingY + 0.10f,
+        maxZ = zone.maxZ,
+        color = zone.ceilingColor,
+        texture = TextureKind.SOLID,
+      )
+      bucketFor(null, TextureKind.SOLID, zone.ceilingColor, 0f)
+        .addBox(ceilingBox, isTiledSurface = false)
+    }
+
+    // Concrete walls, smart glass, conduits, ramps, and baffles
+    for (box in world.architectureBoxes) {
+      val tiled = box.texture == TextureKind.CONCRETE_WALL ||
+        box.texture == TextureKind.OAK_TIMBER ||
+        box.texture == TextureKind.GRID_STEEL ||
+        box.texture == TextureKind.GARAGE_FLOOR ||
+        box.texture == TextureKind.BOOK_SPINES
+      bucketFor(
+        propId = null,
+        textureKind = box.texture,
+        color = box.color,
+        baseEmissive = box.emissive,
+        isConduit = box.isConduit,
+        isSkyGlass = box.isSkyGlass,
+      ).addBox(box, isTiledSurface = tiled)
+    }
+
+    // Primary interactive stations
+    for (station in world.stations) {
+      for (part in station.parts) {
+        val acc = bucketFor(
+          propId = station.id,
+          textureKind = part.texture,
+          color = part.color,
+          baseEmissive = part.emissive,
+          isAiCrystal = station.isAiCrystal,
+          isSocialAccent = station.isSocialAccent,
+        )
+        if (part.isTerrainMesh) {
+          acc.addTerrainGrid(part)
+        } else {
+          acc.addBox(part, isTiledSurface = false)
+        }
+      }
+    }
+
+    val batches = ArrayList<MeshBatch>(buckets.size)
+    for ((key, acc) in buckets) {
+      if (acc.indices.isEmpty()) continue
+      batches.add(uploadBatch(key, acc))
+    }
+    return batches
+  }
+
+  fun buildDynamicSocketBatches(sockets: List<StationProp>): List<MeshBatch> {
+    val batches = ArrayList<MeshBatch>(sockets.size)
+    for (socket in sockets) {
+      for (part in socket.parts) {
+        val acc = GeometryAccumulator()
+        acc.addBox(part, isTiledSurface = false)
+        val key = BatchKey(
+          propId = socket.id,
+          textureKind = part.texture,
+          color = part.color,
+          baseEmissive = part.emissive,
+          isConduit = false,
+          isSkyGlass = false,
+          isAiCrystal = false,
+          isSocialAccent = false,
+          isDynamicSocket = true,
+        )
+        batches.add(uploadBatch(key, acc))
+      }
+    }
+    return batches
+  }
+
+  fun deleteBatches(batches: List<MeshBatch>) {
+    if (batches.isEmpty()) return
+    val vaos = IntArray(batches.size)
+    val buffers = IntArray(batches.size * 2)
+    batches.forEachIndexed { i, b ->
+      vaos[i] = b.vaoId
+      buffers[i * 2] = b.vboId
+      buffers[i * 2 + 1] = b.iboId
+    }
+    GLES30.glDeleteVertexArrays(vaos.size, vaos, 0)
+    GLES30.glDeleteBuffers(buffers.size, buffers, 0)
+  }
+
+  private fun uploadBatch(key: BatchKey, acc: GeometryAccumulator): MeshBatch {
+    val vao = IntArray(1)
+    val buffers = IntArray(2)
+    GLES30.glGenVertexArrays(1, vao, 0)
+    GLES30.glGenBuffers(2, buffers, 0)
+
+    val vaoId = vao[0]
+    val vboId = buffers[0]
+    val iboId = buffers[1]
+
+    val vArray = FloatArray(acc.vertices.size) { acc.vertices[it] }
+    val iArray = ShortArray(acc.indices.size) { acc.indices[it] }
+
+    val vertexBuffer: FloatBuffer = ByteBuffer
+      .allocateDirect(vArray.size * 4)
+      .order(ByteOrder.nativeOrder())
+      .asFloatBuffer()
+      .apply {
+        put(vArray)
+        position(0)
+      }
+
+    val indexBuffer: ShortBuffer = ByteBuffer
+      .allocateDirect(iArray.size * 2)
+      .order(ByteOrder.nativeOrder())
+      .asShortBuffer()
+      .apply {
+        put(iArray)
+        position(0)
+      }
+
+    GLES30.glBindVertexArray(vaoId)
+
+    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+    GLES30.glBufferData(
+      GLES30.GL_ARRAY_BUFFER,
+      vArray.size * 4,
+      vertexBuffer,
+      GLES30.GL_STATIC_DRAW,
+    )
+
+    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
+    GLES30.glBufferData(
+      GLES30.GL_ELEMENT_ARRAY_BUFFER,
+      iArray.size * 2,
+      indexBuffer,
+      GLES30.GL_STATIC_DRAW,
+    )
+
+    val stride = FLOATS_PER_VERTEX * 4
+    GLES30.glEnableVertexAttribArray(0)
+    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+
+    GLES30.glEnableVertexAttribArray(1)
+    GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+
+    GLES30.glEnableVertexAttribArray(2)
+    GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+
+    GLES30.glBindVertexArray(0)
+
+    return MeshBatch(
+      vaoId = vaoId,
+      vboId = vboId,
+      iboId = iboId,
+      indexCount = iArray.size,
+      color = key.color,
+      textureKind = key.textureKind,
+      baseEmissive = key.baseEmissive,
+      propId = key.propId,
+      isConduit = key.isConduit,
+      isSkyGlass = key.isSkyGlass,
+      isAiCrystal = key.isAiCrystal,
+      isSocialAccent = key.isSocialAccent,
+      isDynamicSocket = key.isDynamicSocket,
+    )
+  }
+}

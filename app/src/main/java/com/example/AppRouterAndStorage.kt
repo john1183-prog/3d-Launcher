@@ -1,0 +1,756 @@
+package com.example
+
+import android.app.Activity
+import android.app.NotificationManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.SharedPreferences
+import android.content.pm.ApplicationInfo
+import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.drawable.BitmapDrawable
+import android.graphics.drawable.Drawable
+import android.hardware.biometrics.BiometricManager
+import android.hardware.biometrics.BiometricPrompt
+import android.os.BatteryManager
+import android.os.Build
+import android.os.CancellationSignal
+import android.os.Environment
+import android.os.PowerManager
+import android.os.Process
+import android.os.StatFs
+import android.os.UserHandle
+import android.os.UserManager
+import android.provider.MediaStore
+import android.provider.Settings
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+
+enum class AppCategoryBucket {
+  GAME,
+  AUDIO,
+  VIDEO,
+  IMAGE,
+  SOCIAL,
+  NEWS,
+  MAPS,
+  PRODUCTIVITY,
+  OTHER,
+}
+
+data class LaunchableApp(
+  val key: String,
+  val packageName: String,
+  val activityName: String,
+  val label: String,
+  val category: AppCategoryBucket,
+  val isWorkProfile: Boolean,
+  val userHandle: UserHandle?,
+  val icon: ImageBitmap?,
+  val rawIconBitmap: Bitmap?,
+) {
+  val displayName: String get() = if (isWorkProfile) "$label (Work)" else label
+}
+
+enum class LampPreset(val label: String, val ambientBoost: Float, val windowBrightness: Float) {
+  BALANCED("Balanced", 1.0f, -1f),
+  DAYLIGHT("Bright Atelier", 1.22f, 0.92f),
+  NIGHT_DIM("Amber Night", 0.72f, 0.25f),
+}
+
+enum class TravelMode(val label: String) {
+  GLIDE("Glide"),
+  WARP("Warp"),
+}
+
+class AppRouterAndStorage(
+  private val context: Context,
+  private val prefs: SharedPreferences =
+    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+) {
+
+  private var stationBindings: MutableMap<String, String> = loadBindings()
+  private var pinnedKeys: MutableList<String> = loadPinned()
+  private var launchCounts: MutableMap<String, Int> = loadLaunchCounts()
+  private var arrivalPackages: MutableList<String> = loadArrivals()
+
+  fun getLampPreset(): LampPreset {
+    val ordinal = prefs.getInt(KEY_LAMP_PRESET, 0).coerceIn(0, LampPreset.entries.lastIndex)
+    return LampPreset.entries[ordinal]
+  }
+
+  fun cycleLampPreset(): LampPreset {
+    val next = (getLampPreset().ordinal + 1) % LampPreset.entries.size
+    prefs.edit().putInt(KEY_LAMP_PRESET, next).apply()
+    val preset = LampPreset.entries[next]
+
+    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+    if (nm != null && nm.isNotificationPolicyAccessGranted) {
+      val filter = if (preset == LampPreset.NIGHT_DIM) {
+        NotificationManager.INTERRUPTION_FILTER_PRIORITY
+      } else {
+        NotificationManager.INTERRUPTION_FILTER_ALL
+      }
+      runCatching { nm.setInterruptionFilter(filter) }
+    }
+    return preset
+  }
+
+  fun getTravelMode(): TravelMode {
+    val name = prefs.getString(KEY_TRAVEL_MODE, TravelMode.GLIDE.name)
+    return runCatching { TravelMode.valueOf(name ?: TravelMode.GLIDE.name) }.getOrDefault(TravelMode.GLIDE)
+  }
+
+  fun setTravelMode(mode: TravelMode) {
+    prefs.edit().putString(KEY_TRAVEL_MODE, mode.name).apply()
+  }
+
+  fun isWalkStickVisible(): Boolean = prefs.getBoolean(KEY_WALK_STICK_VISIBLE, false)
+
+  fun setWalkStickVisible(visible: Boolean) {
+    prefs.edit().putBoolean(KEY_WALK_STICK_VISIBLE, visible).apply()
+  }
+
+  fun getEyeHeight(): Float {
+    return prefs.getFloat(KEY_EYE_HEIGHT, DEFAULT_EYE_HEIGHT).coerceIn(MIN_EYE_HEIGHT, MAX_EYE_HEIGHT)
+  }
+
+  fun setEyeHeight(height: Float) {
+    prefs.edit().putFloat(KEY_EYE_HEIGHT, height.coerceIn(MIN_EYE_HEIGHT, MAX_EYE_HEIGHT)).apply()
+  }
+
+  fun isAutoLevelPitchEnabled(): Boolean = prefs.getBoolean(KEY_AUTO_LEVEL_PITCH, true)
+
+  fun setAutoLevelPitchEnabled(enabled: Boolean) {
+    prefs.edit().putBoolean(KEY_AUTO_LEVEL_PITCH, enabled).apply()
+  }
+
+  fun getLastLaunchedAiPropId(): String? = prefs.getString(KEY_LAST_AI_PROP, null)
+
+  fun recordAiPropLaunched(propId: String) {
+    prefs.edit().putString(KEY_LAST_AI_PROP, propId).apply()
+  }
+
+  fun recordPackageAdded(packageName: String) {
+    if (packageName == context.packageName) return
+    arrivalPackages.remove(packageName)
+    arrivalPackages.add(0, packageName)
+    if (arrivalPackages.size > 10) {
+      arrivalPackages = arrivalPackages.take(10).toMutableList()
+    }
+    saveArrivals()
+  }
+
+  fun recordPackageRemoved(packageName: String) {
+    if (arrivalPackages.remove(packageName)) {
+      saveArrivals()
+    }
+  }
+
+  fun getArrivalApp(allApps: List<LaunchableApp>): LaunchableApp? {
+    for (pkg in arrivalPackages) {
+      val match = allApps.firstOrNull { it.packageName == pkg }
+      if (match != null) return match
+    }
+    return null
+  }
+
+  fun queryInstalledApps(): List<LaunchableApp> {
+    val selfPkg = context.packageName
+    val pm = context.packageManager
+    val seen = HashSet<String>()
+    val result = ArrayList<LaunchableApp>()
+
+    // 1. Multi-profile querying via LauncherApps (supports Personal & Work profile instances)
+    val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+    val userManager = context.getSystemService(Context.USER_SERVICE) as? UserManager
+    val myHandle = Process.myUserHandle()
+
+    if (launcherApps != null && userManager != null) {
+      val profiles = runCatching { userManager.userProfiles }.getOrDefault(listOf(myHandle))
+      for (profile in profiles) {
+        val isWork = profile != myHandle
+        val activities = runCatching { launcherApps.getActivityList(null, profile) }.getOrDefault(emptyList())
+        for (info in activities) {
+          val comp = info.componentName
+          val pkg = comp.packageName
+          if (pkg == selfPkg) continue
+          val key = makeAppKey(pkg, isWork, comp.className)
+          if (!seen.add(key)) continue
+          val label = info.label.toString().trim().ifEmpty { pkg }
+          val cat = mapCategory(info.applicationInfo)
+          val bmp = runCatching { drawableToBitmap(info.getBadgedIcon(0)) }.getOrNull()
+          result.add(
+            LaunchableApp(
+              key = key,
+              packageName = pkg,
+              activityName = comp.className,
+              label = label,
+              category = cat,
+              isWorkProfile = isWork,
+              userHandle = profile,
+              icon = bmp?.asImageBitmap(),
+              rawIconBitmap = bmp,
+            )
+          )
+        }
+      }
+    }
+
+    // 2. Supplement/Fallback via PackageManager for single-profile or test environments
+    val intent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+    val resolveInfos = runCatching { pm.queryIntentActivities(intent, 0) }.getOrDefault(emptyList())
+    for (info in resolveInfos) {
+      val act = info.activityInfo ?: continue
+      val pkg = act.packageName ?: continue
+      if (pkg == selfPkg) continue
+      // Only add if package wasn't already loaded for Personal profile
+      val alreadyPersonal = result.any { it.packageName == pkg && !it.isWorkProfile }
+      if (alreadyPersonal) continue
+      val key = makeAppKey(pkg, false, act.name)
+      if (!seen.add(key)) continue
+      val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
+      val cat = mapCategory(act.applicationInfo)
+      val bmp = runCatching { drawableToBitmap(info.loadIcon(pm)) }.getOrNull()
+      result.add(
+        LaunchableApp(
+          key = key,
+          packageName = pkg,
+          activityName = act.name,
+          label = label,
+          category = cat,
+          isWorkProfile = false,
+          userHandle = myHandle,
+          icon = bmp?.asImageBitmap(),
+          rawIconBitmap = bmp,
+        )
+      )
+    }
+
+    return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
+  }
+
+  fun syncWithInstalledApps(apps: List<LaunchableApp>) {
+    val validKeys = apps.map { it.key }.toSet()
+    val validPkgs = apps.map { it.packageName }.toSet()
+    var changed = false
+
+    val iter = stationBindings.entries.iterator()
+    while (iter.hasNext()) {
+      val v = iter.next().value
+      if (v !in validKeys && v !in validPkgs) {
+        iter.remove()
+        changed = true
+      }
+    }
+    if (pinnedKeys.removeAll { it !in validKeys && it !in validPkgs }) {
+      changed = true
+    }
+    if (arrivalPackages.removeAll { it !in validPkgs }) {
+      saveArrivals()
+    }
+    if (changed) {
+      saveBindings()
+      savePinned()
+    }
+  }
+
+  fun getBindings(): Map<String, String> = stationBindings.toMap()
+
+  fun bindAppToStation(stationId: String, app: LaunchableApp) {
+    stationBindings[stationId] = app.key
+    saveBindings()
+  }
+
+  fun togglePinApp(app: LaunchableApp) {
+    if (pinnedKeys.contains(app.key)) {
+      pinnedKeys.remove(app.key)
+    } else {
+      if (pinnedKeys.size >= 6) {
+        pinnedKeys.removeAt(pinnedKeys.lastIndex)
+      }
+      pinnedKeys.add(0, app.key)
+    }
+    savePinned()
+  }
+
+  fun isPinned(appKey: String): Boolean = pinnedKeys.contains(appKey)
+
+  fun recordAppLaunch(app: LaunchableApp) {
+    launchCounts[app.key] = (launchCounts[app.key] ?: 0) + 1
+    saveLaunchCounts()
+  }
+
+  fun computeFrequentApps(allApps: List<LaunchableApp>, limit: Int = 4): List<LaunchableApp> {
+    if (allApps.isEmpty()) return emptyList()
+    val byKey = allApps.associateBy { it.key }
+    val byPkg = allApps.associateBy { it.packageName }
+    val result = ArrayList<LaunchableApp>(limit)
+    val used = HashSet<String>()
+
+    for (pin in pinnedKeys) {
+      val app = byKey[pin] ?: byPkg[pin]
+      if (app != null && used.add(app.key)) {
+        result.add(app)
+        if (result.size >= limit) return result
+      }
+    }
+
+    val byCount = allApps
+      .filter { (launchCounts[it.key] ?: 0) > 0 && it.key !in used }
+      .sortedByDescending { launchCounts[it.key] ?: 0 }
+    for (app in byCount) {
+      if (used.add(app.key)) {
+        result.add(app)
+        if (result.size >= limit) return result
+      }
+    }
+
+    val defaults = listOf(
+      "phone", "dialer", "messages", "whatsapp", "chrome", "photos", "gallery", "settings", "clock",
+    )
+    for (kw in defaults) {
+      val match = allApps.firstOrNull { app ->
+        app.key !in used && (app.label.contains(kw, ignoreCase = true) || app.packageName.contains(kw, ignoreCase = true))
+      }
+      if (match != null && used.add(match.key)) {
+        result.add(match)
+        if (result.size >= limit) return result
+      }
+    }
+
+    for (app in allApps) {
+      if (used.add(app.key)) {
+        result.add(app)
+        if (result.size >= limit) return result
+      }
+    }
+    return result
+  }
+
+  fun resolveAppForStation(station: StationProp, allApps: List<LaunchableApp>): LaunchableApp? {
+    val byKey = allApps.associateBy { it.key }
+    val byPkg = allApps.associateBy { it.packageName }
+
+    val explicit = stationBindings[station.id]
+    if (explicit != null) {
+      val found = byKey[explicit] ?: byPkg[explicit]
+      if (found != null) return found
+    }
+
+    if (station.action == PropAction.LAUNCH_HALO_SLOT && station.dockIndex >= 0) {
+      return computeFrequentApps(allApps, 4).getOrNull(station.dockIndex)
+    }
+
+    if (station.action == PropAction.LAUNCH_ARRIVAL) {
+      return getArrivalApp(allApps)
+    }
+
+    if (station.keywords.isNotEmpty()) {
+      // Pass 1: respect profile preference if specified (e.g., Claude Work vs Personal)
+      if (station.preferWorkProfile != null) {
+        for (kw in station.keywords) {
+          val match = allApps.firstOrNull { app ->
+            app.isWorkProfile == station.preferWorkProfile &&
+              (app.label.contains(kw, ignoreCase = true) || app.packageName.contains(kw, ignoreCase = true))
+          }
+          if (match != null) return match
+        }
+      }
+      // Pass 2: match any profile
+      for (kw in station.keywords) {
+        val match = allApps.firstOrNull { app ->
+          app.label.contains(kw, ignoreCase = true) || app.packageName.contains(kw, ignoreCase = true)
+        }
+        if (match != null) return match
+      }
+    }
+
+    // Category fallback for non-AI stations
+    return when (station.categoryHint) {
+      "games" -> allApps.firstOrNull { it.category == AppCategoryBucket.GAME }
+      "audio" -> allApps.firstOrNull { it.category == AppCategoryBucket.AUDIO }
+      "video" -> allApps.firstOrNull { it.category == AppCategoryBucket.VIDEO }
+      "media" -> allApps.firstOrNull { it.category == AppCategoryBucket.IMAGE }
+      "social" -> allApps.firstOrNull { it.category == AppCategoryBucket.SOCIAL }
+      "maps" -> allApps.firstOrNull { it.category == AppCategoryBucket.MAPS }
+      "productivity" -> allApps.firstOrNull { it.category == AppCategoryBucket.PRODUCTIVITY }
+      else -> null
+    }
+  }
+
+  /**
+   * Automatically spawns expandable modular sockets along each zone's wall rail
+   * for overflow apps or newly installed apps categorized via ApplicationInfo.category.
+   */
+  fun buildDynamicSockets(world: AtelierWorld, allApps: List<LaunchableApp>): List<StationProp> {
+    if (allApps.isEmpty()) return emptyList()
+
+    val primaryMatchedKeys = HashSet<String>()
+    for (st in world.stations) {
+      if (st.action == PropAction.LAUNCH_STATION_APP ||
+        st.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+      ) {
+        resolveAppForStation(st, allApps)?.let { primaryMatchedKeys.add(it.key) }
+      }
+    }
+
+    val overflowApps = allApps.filter { it.key !in primaryMatchedKeys }
+    val usedInSockets = HashSet<String>()
+    val result = ArrayList<StationProp>()
+
+    for (rail in world.socketRails) {
+      val matching = overflowApps.filter { app ->
+        app.key !in usedInSockets && matchesRail(app, rail)
+      }.take(rail.maxSlots)
+
+      matching.forEachIndexed { idx, app ->
+        usedInSockets.add(app.key)
+        val sx = rail.originX + rail.stepX * idx
+        val sy = rail.originY
+        val sz = rail.originZ + rail.stepZ * idx
+        val half = 0.22f
+        val depth = 0.08f
+        val minX = sx - if (rail.normalX == 0f) half else depth
+        val maxX = sx + if (rail.normalX == 0f) half else depth
+        val minZ = sz - if (rail.normalZ == 0f) half else depth
+        val maxZ = sz + if (rail.normalZ == 0f) half else depth
+
+        val socketId = "socket_${rail.id}_$idx"
+        stationBindings.putIfAbsent(socketId, app.key)
+        result.add(
+          StationProp(
+            id = socketId,
+            zoneId = rail.zoneId,
+            title = app.displayName,
+            subtitle = "Modular Socket • ${rail.zoneId.uppercase(Locale.US)}",
+            categoryHint = app.category.name.lowercase(Locale.US),
+            action = PropAction.LAUNCH_STATION_APP,
+            isDynamicSocket = true,
+            hitBox = Aabb3(minX - 0.05f, sy - 0.25f, minZ - 0.05f, maxX + 0.05f, sy + 0.25f, maxZ + 0.05f),
+            parts = listOf(
+              BoxSpec(minX, sy - 0.20f, minZ, maxX, sy + 0.20f, maxZ, 0xFF38C6D9.toInt(), TextureKind.SOCKET_DEFAULT, emissive = 0.42f),
+            ),
+          )
+        )
+      }
+    }
+    return result
+  }
+
+  private fun matchesRail(app: LaunchableApp, rail: SocketRailSpec): Boolean {
+    val cat = app.category
+    val text = "${app.label} ${app.packageName}".lowercase(Locale.US)
+    return when (rail.zoneId) {
+      "aicore" -> listOf("ai", "gpt", "claude", "gemini", "llm", "copilot", "poe").any { text.contains(it) }
+      "foundry" -> listOf("termux", "code", "git", "python", "c++", "droid", "dev", "adb", "shell").any { text.contains(it) }
+      "studio" -> cat == AppCategoryBucket.IMAGE || cat == AppCategoryBucket.AUDIO ||
+        listOf("paint", "draw", "photo", "music", "audio", "edit", "video", "studio").any { text.contains(it) }
+      "sanctuary" -> cat == AppCategoryBucket.PRODUCTIVITY ||
+        listOf("bible", "book", "pdf", "note", "read", "doc", "sheet", "learn", "study").any { text.contains(it) }
+      "vault" -> listOf("bank", "pay", "wallet", "vpn", "file", "setting", "auth", "vault", "shield").any { text.contains(it) }
+      "arena" -> cat == AppCategoryBucket.GAME || cat == AppCategoryBucket.VIDEO ||
+        listOf("game", "chess", "race", "tv", "stream", "tube", "play").any { text.contains(it) }
+      "bridge" -> cat == AppCategoryBucket.SOCIAL || cat == AppCategoryBucket.NEWS || cat == AppCategoryBucket.MAPS ||
+        listOf("mail", "chat", "browser", "store", "map", "news").any { text.contains(it) }
+      else -> false
+    }
+  }
+
+  fun launchApp(app: LaunchableApp): Boolean {
+    recordAppLaunch(app)
+
+    // Work-profile or LauncherApps aware launch
+    if (app.userHandle != null && app.isWorkProfile) {
+      val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+      if (launcherApps != null) {
+        val ok = runCatching {
+          launcherApps.startMainActivity(
+            ComponentName(app.packageName, app.activityName),
+            app.userHandle,
+            null,
+            null,
+          )
+          true
+        }.getOrDefault(false)
+        if (ok) return true
+      }
+    }
+
+    val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+    } ?: Intent(Intent.ACTION_MAIN).apply {
+      setClassName(app.packageName, app.activityName)
+      addCategory(Intent.CATEGORY_LAUNCHER)
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+      context.startActivity(intent)
+      true
+    }.getOrDefault(false)
+  }
+
+  fun launchWithBiometricGate(
+    activity: Activity,
+    stationTitle: String,
+    app: LaunchableApp,
+    onNotice: (String) -> Unit,
+    onLaunched: (Boolean) -> Unit,
+  ) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val bm = activity.getSystemService(BiometricManager::class.java)
+      val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+        bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.BIOMETRIC_STRONG)
+      } else {
+        @Suppress("DEPRECATION")
+        bm?.canAuthenticate()
+      }
+      if (status == BiometricManager.BIOMETRIC_SUCCESS) {
+        val signal = CancellationSignal()
+        val prompt = BiometricPrompt.Builder(activity)
+          .setTitle("Vault Safe: $stationTitle")
+          .setSubtitle("Verify identity to unlock ${app.displayName}")
+          .setNegativeButton("Cancel", activity.mainExecutor) { _, _ ->
+            onNotice("Vault locked")
+          }
+          .build()
+
+        prompt.authenticate(
+          signal,
+          activity.mainExecutor,
+          object : BiometricPrompt.AuthenticationCallback() {
+            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+              onLaunched(launchApp(app))
+            }
+
+            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+              if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
+                errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED
+              ) {
+                onNotice("Biometric check unavailable — unlocked directly")
+                onLaunched(launchApp(app))
+              }
+            }
+          },
+        )
+        return
+      }
+    }
+
+    // Confirmed fallback: direct launch with lock-status notice when biometrics are unenrolled
+    onNotice("Biometrics not enrolled — unlocked directly")
+    onLaunched(launchApp(app))
+  }
+
+  fun launchCamera(allApps: List<LaunchableApp>): Boolean {
+    val stillIntent = Intent(MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (stillIntent.resolveActivity(context.packageManager) != null) {
+      if (runCatching { context.startActivity(stillIntent) }.isSuccess) return true
+    }
+    val captureIntent = Intent(MediaStore.ACTION_IMAGE_CAPTURE).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    if (captureIntent.resolveActivity(context.packageManager) != null) {
+      if (runCatching { context.startActivity(captureIntent) }.isSuccess) return true
+    }
+    val camApp = allApps.firstOrNull {
+      it.packageName.contains("camera", ignoreCase = true) ||
+        it.label.contains("camera", ignoreCase = true)
+    }
+    return if (camApp != null) launchApp(camApp) else false
+  }
+
+  fun openSystemSettings(): Boolean {
+    val intent = Intent(Settings.ACTION_SETTINGS).apply {
+      addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return runCatching {
+      context.startActivity(intent)
+      true
+    }.getOrDefault(false)
+  }
+
+  fun readTelemetrySnapshot(): TelemetrySnapshot {
+    val now = Date()
+    val timeText = SimpleDateFormat("h:mm a", Locale.getDefault()).format(now)
+    val dateText = SimpleDateFormat("EEE • MMM d", Locale.getDefault()).format(now).uppercase(Locale.getDefault())
+
+    val cal = Calendar.getInstance()
+    val hourFloat = cal.get(Calendar.HOUR_OF_DAY) + cal.get(Calendar.MINUTE) / 60f
+
+    val batIntent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = batIntent?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = batIntent?.getIntExtra(BatteryManager.EXTRA_SCALE, 100) ?: 100
+    val status = batIntent?.getIntExtra(BatteryManager.EXTRA_STATUS, -1) ?: -1
+    val tempTenths = batIntent?.getIntExtra(BatteryManager.EXTRA_TEMPERATURE, 300) ?: 300
+    val tempC = tempTenths / 10f
+    val batteryPct = if (level >= 0 && scale > 0) ((level * 100f) / scale).toInt().coerceIn(0, 100) else 100
+    val isCharging = status == BatteryManager.BATTERY_STATUS_CHARGING ||
+      status == BatteryManager.BATTERY_STATUS_FULL
+
+    val thermalText = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val pm = context.getSystemService(PowerManager::class.java)
+      when (pm?.currentThermalStatus) {
+        PowerManager.THERMAL_STATUS_MODERATE -> "WARM"
+        PowerManager.THERMAL_STATUS_SEVERE,
+        PowerManager.THERMAL_STATUS_CRITICAL -> "HOT"
+        else -> String.format(Locale.US, "%.0f°C NOMINAL", tempC)
+      }
+    } else {
+      String.format(Locale.US, "%.0f°C NOMINAL", tempC)
+    }
+
+    val stat = runCatching { StatFs(Environment.getDataDirectory().path) }.getOrNull()
+    val totalBytes = stat?.totalBytes ?: 1L
+    val availBytes = stat?.availableBytes ?: 0L
+    val usedPct = if (totalBytes > 0L) (((totalBytes - availBytes) * 100L) / totalBytes).toInt().coerceIn(0, 100) else 0
+    val freeGb = availBytes / (1024.0 * 1024.0 * 1024.0)
+    val storageLabel = String.format(Locale.US, "%.1f GB FREE", freeGb)
+
+    return TelemetrySnapshot(
+      timeText = timeText,
+      dateText = dateText,
+      batteryPct = batteryPct,
+      isCharging = isCharging,
+      thermalLabel = thermalText,
+      storageUsedPct = usedPct,
+      storageLabel = storageLabel,
+      hourOfDay = hourFloat,
+    )
+  }
+
+  private fun mapCategory(appInfo: ApplicationInfo?): AppCategoryBucket {
+    if (appInfo == null || Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      return AppCategoryBucket.OTHER
+    }
+    return when (appInfo.category) {
+      ApplicationInfo.CATEGORY_GAME -> AppCategoryBucket.GAME
+      ApplicationInfo.CATEGORY_AUDIO -> AppCategoryBucket.AUDIO
+      ApplicationInfo.CATEGORY_VIDEO -> AppCategoryBucket.VIDEO
+      ApplicationInfo.CATEGORY_IMAGE -> AppCategoryBucket.IMAGE
+      ApplicationInfo.CATEGORY_SOCIAL -> AppCategoryBucket.SOCIAL
+      ApplicationInfo.CATEGORY_NEWS -> AppCategoryBucket.NEWS
+      ApplicationInfo.CATEGORY_MAPS -> AppCategoryBucket.MAPS
+      ApplicationInfo.CATEGORY_PRODUCTIVITY -> AppCategoryBucket.PRODUCTIVITY
+      else -> AppCategoryBucket.OTHER
+    }
+  }
+
+  private fun drawableToBitmap(drawable: Drawable): Bitmap {
+    val size = 96
+    if (drawable is BitmapDrawable && drawable.bitmap != null &&
+      drawable.bitmap.width <= size && drawable.bitmap.height <= size
+    ) {
+      return drawable.bitmap
+    }
+    val created = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(created)
+    drawable.setBounds(0, 0, size, size)
+    drawable.draw(canvas)
+    return created
+  }
+
+  private fun makeAppKey(pkg: String, isWork: Boolean, activity: String): String {
+    return if (isWork) "$pkg|work|$activity" else pkg
+  }
+
+  private fun loadBindings(): MutableMap<String, String> {
+    val raw = prefs.getString(KEY_BINDINGS, null) ?: return mutableMapOf()
+    val map = mutableMapOf<String, String>()
+    runCatching {
+      val obj = JSONObject(raw)
+      val keys = obj.keys()
+      while (keys.hasNext()) {
+        val k = keys.next()
+        map[k] = obj.getString(k)
+      }
+    }
+    return map
+  }
+
+  private fun saveBindings() {
+    val obj = JSONObject()
+    for ((k, v) in stationBindings) obj.put(k, v)
+    prefs.edit().putString(KEY_BINDINGS, obj.toString()).apply()
+  }
+
+  private fun loadPinned(): MutableList<String> {
+    val raw = prefs.getString(KEY_PINNED, null) ?: return mutableListOf()
+    val list = mutableListOf<String>()
+    runCatching {
+      val arr = JSONArray(raw)
+      for (i in 0 until arr.length()) list.add(arr.getString(i))
+    }
+    return list
+  }
+
+  private fun savePinned() {
+    val arr = JSONArray()
+    for (p in pinnedKeys) arr.put(p)
+    prefs.edit().putString(KEY_PINNED, arr.toString()).apply()
+  }
+
+  private fun loadLaunchCounts(): MutableMap<String, Int> {
+    val raw = prefs.getString(KEY_COUNTS, null) ?: return mutableMapOf()
+    val map = mutableMapOf<String, Int>()
+    runCatching {
+      val obj = JSONObject(raw)
+      val keys = obj.keys()
+      while (keys.hasNext()) {
+        val k = keys.next()
+        map[k] = obj.getInt(k)
+      }
+    }
+    return map
+  }
+
+  private fun saveLaunchCounts() {
+    val obj = JSONObject()
+    for ((k, v) in launchCounts) obj.put(k, v)
+    prefs.edit().putString(KEY_COUNTS, obj.toString()).apply()
+  }
+
+  private fun loadArrivals(): MutableList<String> {
+    val raw = prefs.getString(KEY_ARRIVALS, null) ?: return mutableListOf()
+    val list = mutableListOf<String>()
+    runCatching {
+      val arr = JSONArray(raw)
+      for (i in 0 until arr.length()) list.add(arr.getString(i))
+    }
+    return list
+  }
+
+  private fun saveArrivals() {
+    val arr = JSONArray()
+    for (a in arrivalPackages) arr.put(a)
+    prefs.edit().putString(KEY_ARRIVALS, arr.toString()).apply()
+  }
+
+  companion object {
+    private const val PREFS_NAME = "atrium_atelier_router_prefs"
+    private const val KEY_BINDINGS = "station_bindings_json"
+    private const val KEY_PINNED = "pinned_keys_json"
+    private const val KEY_COUNTS = "launch_counts_json"
+    private const val KEY_ARRIVALS = "arrival_pkgs_json"
+    private const val KEY_LAMP_PRESET = "lamp_preset_idx"
+    private const val KEY_LAST_AI_PROP = "last_ai_prop_id"
+    private const val KEY_TRAVEL_MODE = "travel_mode"
+    private const val KEY_WALK_STICK_VISIBLE = "walk_stick_visible"
+    private const val KEY_EYE_HEIGHT = "camera_eye_height"
+    private const val KEY_AUTO_LEVEL_PITCH = "auto_level_pitch"
+    const val MIN_EYE_HEIGHT = 0.90f
+    const val MAX_EYE_HEIGHT = 2.50f
+    const val DEFAULT_EYE_HEIGHT = AtelierWorldConfig.EYE_HEIGHT
+  }
+}

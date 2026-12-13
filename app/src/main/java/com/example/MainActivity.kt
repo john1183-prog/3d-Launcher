@@ -1,0 +1,1196 @@
+package com.example
+
+import android.appwidget.AppWidgetManager
+import android.appwidget.AppWidgetProviderInfo
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.LauncherApps
+import android.graphics.Bitmap
+import android.media.AudioManager
+import android.os.Bundle
+import android.os.UserHandle
+import android.provider.Settings
+import android.view.ViewGroup
+import android.widget.FrameLayout
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.ComposeView
+import androidx.compose.ui.platform.ViewCompositionStrategy
+import androidx.core.content.ContextCompat
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.lifecycleScope
+import com.example.ui.theme.AtriumTheme
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.util.Locale
+
+class MainActivity : ComponentActivity() {
+
+  private lateinit var baseWorld: AtelierWorld
+  private lateinit var world: AtelierWorld
+  private lateinit var router: AppRouterAndStorage
+  private lateinit var widgetPosterStore: WidgetAndPosterStore
+  private lateinit var customizationStore: RoomCustomizationStore
+  private lateinit var renderer: GLAtelierRenderer
+  private lateinit var glTextureView: GLTextureView
+
+  private val uiState = MutableStateFlow(AtriumUiState())
+  private var receiversRegistered = false
+  private var launcherAppsCallbackRegistered = false
+
+  private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+  private var pendingBindProvider: AppWidgetProviderInfo? = null
+  private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
+  private var pendingPhotoPosterPropId: String? = null
+
+  private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
+
+  private val pickPosterPhotoLauncher = registerForActivityResult(
+    ActivityResultContracts.PickVisualMedia()
+  ) { uri ->
+    val targetPropId = pendingPhotoPosterPropId ?: uiState.value.editingPosterPropId ?: return@registerForActivityResult
+    if (uri == null) return@registerForActivityResult
+    lifecycleScope.launch {
+      val fileName = withContext(Dispatchers.IO) {
+        widgetPosterStore.savePosterPhotoFromUri(targetPropId, uri)
+      }
+      if (fileName != null) {
+        val current = widgetPosterStore.getPoster(targetPropId)
+        val updated = current.copy(
+          mode = PosterMode.PHOTO,
+          photoFileName = fileName,
+        )
+        widgetPosterStore.savePoster(updated)
+        uiState.update {
+          it.copy(
+            wallPosters = widgetPosterStore.getPosters(),
+            statusBanner = "Updated wall poster photo",
+          )
+        }
+        pushWallPostersToRendererAsync()
+      } else {
+        Toast.makeText(this@MainActivity, "Could not load selected photo", Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  private val bindWidgetConsentLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val appWidgetId = pendingBindAppWidgetId
+    val provider = pendingBindProvider
+    val wallSlot = pendingBindWallSlot
+    pendingBindAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    pendingBindProvider = null
+    if (result.resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      finalizeBoundWidget(appWidgetId, provider, wallSlot)
+    } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      widgetPosterStore.deallocateAppWidgetId(appWidgetId)
+    }
+  }
+
+  private val systemWidgetPickLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) { result ->
+    val data = result.data
+    val appWidgetId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+      ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    if (result.resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      val info = widgetPosterStore.getProviderInfo(appWidgetId)
+      finalizeBoundWidget(appWidgetId, info, uiState.value.widgetFocusSlot ?: WidgetWallSlot.NONE)
+    } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      widgetPosterStore.deallocateAppWidgetId(appWidgetId)
+    }
+  }
+
+  private val configureWidgetLauncher = registerForActivityResult(
+    ActivityResultContracts.StartActivityForResult()
+  ) {
+    refreshWidgetsState()
+  }
+
+  private val packageReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      val pkg = intent?.data?.schemeSpecificPart
+      when (intent?.action) {
+        Intent.ACTION_PACKAGE_ADDED -> if (!pkg.isNullOrBlank()) router.recordPackageAdded(pkg)
+        Intent.ACTION_PACKAGE_REMOVED -> {
+          val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+          if (!replacing && !pkg.isNullOrBlank()) router.recordPackageRemoved(pkg)
+        }
+      }
+      refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
+    }
+  }
+
+  private val launcherAppsCallback = object : LauncherApps.Callback() {
+    override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
+      if (!packageName.isNullOrBlank()) router.recordPackageRemoved(packageName)
+      refreshAppsAndCompoundAsync()
+    }
+
+    override fun onPackageAdded(packageName: String?, user: UserHandle?) {
+      if (!packageName.isNullOrBlank()) router.recordPackageAdded(packageName)
+      refreshAppsAndCompoundAsync()
+    }
+
+    override fun onPackageChanged(packageName: String?, user: UserHandle?) {
+      refreshAppsAndCompoundAsync()
+    }
+
+    override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
+      refreshAppsAndCompoundAsync()
+    }
+
+    override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
+      refreshAppsAndCompoundAsync()
+    }
+  }
+
+  private val telemetryReceiver = object : BroadcastReceiver() {
+    override fun onReceive(context: Context?, intent: Intent?) {
+      pushTelemetryToRendererAsync()
+    }
+  }
+
+  override fun onCreate(savedInstanceState: Bundle?) {
+    super.onCreate(savedInstanceState)
+    enableEdgeToEdge()
+
+    baseWorld = AtelierWorldConfig.parse()
+    router = AppRouterAndStorage(this)
+    widgetPosterStore = WidgetAndPosterStore(this)
+    customizationStore = RoomCustomizationStore(this)
+    val initialCustomizations = customizationStore.getRoomCustomizations()
+    val initialSkyMood = customizationStore.getSkyMoodPreset()
+    val initialVistas = customizationStore.getSavedVistas()
+    world = baseWorld.applyCustomizations(initialCustomizations)
+
+    val initialLamp = router.getLampPreset()
+    val initialEyeHeight = router.getEyeHeight()
+    val initialAutoLevelPitch = router.isAutoLevelPitchEnabled()
+
+    renderer = GLAtelierRenderer(
+      initialWorld = world,
+      onGazeTargetChanged = { station, zone ->
+        val resolvedName = station?.let { s ->
+          when (s.action) {
+            PropAction.LAUNCH_CAMERA -> "System Camera"
+            PropAction.OPEN_DRAWER -> "All Installed Apps"
+            PropAction.OPEN_DOOR -> world.zones.firstOrNull { it.id == s.targetZoneId }?.compactLabel ?: "Enter Room"
+            PropAction.CYCLE_WEATHER -> uiState.value.skyMoodPreset.weatherFx.badgeLabel
+            PropAction.OPEN_SETTINGS -> "System Settings"
+            PropAction.TOGGLE_LAMP -> uiState.value.lampPreset.label
+            PropAction.OPEN_WIDGETS -> "Tap to customize"
+            PropAction.EDIT_POSTER -> uiState.value.wallPosters[s.id]?.title?.ifBlank { "Edit Poster" }
+            PropAction.LAUNCH_ARRIVAL ->
+              router.getArrivalApp(uiState.value.installedApps)?.displayName ?: "No recent install"
+            PropAction.LAUNCH_HALO_SLOT,
+            PropAction.LAUNCH_BIOMETRIC_SAFE,
+            PropAction.LAUNCH_STATION_APP ->
+              router.resolveAppForStation(s, uiState.value.installedApps)?.displayName
+          }
+        }
+        uiState.update {
+          it.copy(
+            currentZone = zone ?: it.currentZone,
+            targetedStation = station,
+            targetedStationResolvedName = resolvedName,
+          )
+        }
+      },
+      onTapResult = { station, _ ->
+        if (station != null) {
+          runOnUiThread { handleStationTapped(station) }
+        }
+      },
+      onInspectResult = { station ->
+        runOnUiThread {
+          if (station.action == PropAction.LAUNCH_HALO_SLOT ||
+            station.action == PropAction.LAUNCH_STATION_APP ||
+            station.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+          ) {
+            uiState.update {
+              it.copy(
+                stationPendingAppPick = station,
+                statusBanner = "Swap app for ${station.title}",
+              )
+            }
+          } else {
+            uiState.update { it.copy(statusBanner = "Focused on ${station.title}") }
+          }
+        }
+      },
+      onPoseChanged = { x, z, yaw, pitch ->
+        uiState.update {
+          if (it.playerX == x && it.playerZ == z && it.playerYawDeg == yaw && it.playerPitchDeg == pitch) it
+          else it.copy(playerX = x, playerZ = z, playerYawDeg = yaw, playerPitchDeg = pitch)
+        }
+      },
+    )
+    renderer.setAmbientBoost(initialLamp.ambientBoost)
+    renderer.setSkyMoodPreset(initialSkyMood)
+    renderer.setActiveAiPropId(router.getLastLaunchedAiPropId())
+    renderer.setEyeHeight(initialEyeHeight)
+    renderer.setAutoLevelPitchEnabled(initialAutoLevelPitch)
+    if (initialLamp.windowBrightness >= 0f) {
+      applyWindowBrightness(initialLamp)
+    }
+
+    glTextureView = GLTextureView(this, renderer)
+
+    uiState.update {
+      it.copy(
+        currentZone = world.zones.firstOrNull(),
+        activeStations = world.stations,
+        lampPreset = initialLamp,
+        skyMoodPreset = initialSkyMood,
+        worldCustomizations = initialCustomizations,
+        savedVistas = initialVistas,
+        notificationAccessGranted = ActiveNotificationRegistry.isListenerEnabled(this),
+        stationBindings = router.getBindings(),
+        widgets = widgetPosterStore.getWidgets(),
+        wallPosters = widgetPosterStore.getPosters(),
+        playerX = world.spawnX,
+        playerZ = world.spawnZ,
+        playerYawDeg = world.spawnYawDeg,
+        playerPitchDeg = world.spawnPitchDeg,
+        eyeHeight = initialEyeHeight,
+        autoLevelPitch = initialAutoLevelPitch,
+      )
+    }
+
+    lifecycleScope.launch {
+      ActiveNotificationRegistry.activePackages.collectLatest {
+        refreshAlertStationGlows()
+      }
+    }
+
+    val composeOverlay = ComposeView(this).apply {
+      setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
+      setContent {
+        AtriumTheme {
+          val state by uiState.collectAsStateWithLifecycle()
+
+          LaunchedEffect(state.statusBanner) {
+            if (state.statusBanner != null) {
+              delay(2200L)
+              uiState.update { it.copy(statusBanner = null) }
+            }
+          }
+
+          BackHandler(
+            enabled = state.isDrawerOpen ||
+              state.isWidgetsOpen ||
+              state.isRoomCustomizerOpen ||
+              state.editingPosterPropId != null ||
+              state.appPendingStationBind != null ||
+              state.stationPendingAppPick != null ||
+              state.isRoomDockOpen ||
+              state.isEyeLevelPanelOpen
+          ) {
+            uiState.update {
+              when {
+                it.appPendingStationBind != null -> it.copy(appPendingStationBind = null)
+                it.stationPendingAppPick != null -> it.copy(stationPendingAppPick = null)
+                it.editingPosterPropId != null -> it.copy(editingPosterPropId = null)
+                it.isWidgetsOpen -> it.copy(isWidgetsOpen = false, widgetFocusSlot = null)
+                it.isRoomCustomizerOpen -> it.copy(isRoomCustomizerOpen = false, customizingZoneId = null)
+                it.isDrawerOpen -> it.copy(isDrawerOpen = false, searchQuery = "")
+                it.isEyeLevelPanelOpen -> it.copy(isEyeLevelPanelOpen = false)
+                else -> it.copy(isRoomDockOpen = false)
+              }
+            }
+          }
+
+          AtriumOverlay(
+            state = state,
+            world = world,
+            onMoveInput = { strafe, forward -> renderer.setMoveInput(strafe, forward) },
+            onLookDelta = { dyaw, dpitch -> renderer.addLookDelta(dyaw, dpitch) },
+            onSurfaceTap = { x, y -> renderer.handleTap(x, y) },
+            onInspectAt = { x, y -> renderer.handleInspectTap(x, y) },
+            onInspectStation = { station ->
+              renderer.focusStation(station)
+              uiState.update { it.copy(statusBanner = "Focused on ${station.title}") }
+            },
+            onCycleRoomStation = { step ->
+              val zoneId = uiState.value.currentZone?.id ?: world.zones.first().id
+              val nextStation = NavigationAndPhysics.adjacentStationInRoom(
+                currentStationId = uiState.value.targetedStation?.id,
+                zoneId = zoneId,
+                stations = uiState.value.activeStations.ifEmpty { world.stations },
+                step = step,
+              )
+              if (nextStation != null) {
+                renderer.focusStation(nextStation)
+                uiState.update { it.copy(statusBanner = nextStation.title) }
+              }
+            },
+            onVisitStation = { station ->
+              renderer.focusStation(station)
+              uiState.update {
+                it.copy(
+                  isDrawerOpen = false,
+                  searchQuery = "",
+                  statusBanner = "Jumped to ${station.title}",
+                )
+              }
+            },
+            onQuickCamera = { launchCameraWithFeedback() },
+            onResetSpawn = {
+              renderer.resetToSpawn()
+              val bridge = world.zones.firstOrNull { it.id == "bridge" }
+              uiState.update {
+                it.copy(
+                  isRoomDockOpen = false,
+                  statusBanner = "Returned to ${bridge?.name ?: "The Ship Deck"}",
+                )
+              }
+            },
+            onOpenRoomDock = {
+              renderer.setMoveInput(0f, 0f)
+              uiState.update { it.copy(isRoomDockOpen = true) }
+            },
+            onCloseRoomDock = {
+              uiState.update { it.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) }
+            },
+            onOpenDrawer = { uiState.update { it.copy(isDrawerOpen = true, isRoomDockOpen = false) } },
+            onCloseDrawer = { uiState.update { it.copy(isDrawerOpen = false, searchQuery = "") } },
+            onOpenWidgets = { slot ->
+              uiState.update { it.copy(isWidgetsOpen = true, widgetFocusSlot = slot) }
+              refreshWidgetProvidersAsync()
+            },
+            onCloseWidgets = { uiState.update { it.copy(isWidgetsOpen = false, widgetFocusSlot = null) } },
+            onOpenPosterEditor = { propId -> uiState.update { it.copy(editingPosterPropId = propId) } },
+            onClosePosterEditor = { uiState.update { it.copy(editingPosterPropId = null) } },
+            onSavePoster = { config ->
+              widgetPosterStore.savePoster(config)
+              uiState.update {
+                it.copy(
+                  wallPosters = widgetPosterStore.getPosters(),
+                  editingPosterPropId = null,
+                  statusBanner = "Saved to wall frame",
+                )
+              }
+              pushWallPostersToRendererAsync()
+            },
+            onPickPosterPhoto = { propId ->
+              pendingPhotoPosterPropId = propId
+              pickPosterPhotoLauncher.launch(
+                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)
+              )
+            },
+            loadPosterPhotoBitmap = { fileName -> widgetPosterStore.loadPosterBitmap(fileName) },
+            createHostView = { item -> widgetPosterStore.createHostView(item) },
+            onWidgetSnapshotCaptured = { item, bmp ->
+              wallWidgetSnapshots[item.id]?.recycle()
+              wallWidgetSnapshots[item.id] = bmp
+              pushWallWidgetsToRenderer()
+            },
+            onAddSystemWidgetPicker = { launchSystemWidgetPicker() },
+            onPickWidgetProvider = { info, wallSlot -> bindWidgetProvider(info, wallSlot) },
+            onAddSmartWidget = { kind, wallSlot ->
+              widgetPosterStore.addSmartWidget(
+                kind = kind,
+                label = "Custom Note",
+                header = "ATELIER NOTE",
+                note = "Tap Customize to edit text, frame style, size, and wall mount.",
+                style = WidgetFrameStyle.TERRACOTTA,
+                targetWallSlot = wallSlot,
+              )
+              refreshWidgetsState()
+            },
+            onUpdateWidget = { updated ->
+              widgetPosterStore.updateWidgetCustomization(updated)
+              refreshWidgetsState()
+            },
+            onConfigureAndroidWidget = { item -> launchWidgetConfiguration(item) },
+            onRemoveWidget = { item ->
+              wallWidgetSnapshots.remove(item.id)?.recycle()
+              widgetPosterStore.removeWidget(item.id)
+              refreshWidgetsState()
+            },
+            onSearchChange = { q -> uiState.update { it.copy(searchQuery = q) } },
+            onLaunchApp = { app -> launchAppAndRefresh(app) },
+            onStartBindAppToStation = { app -> uiState.update { it.copy(appPendingStationBind = app) } },
+            onConfirmBindAppToStation = { station, app ->
+              router.bindAppToStation(station.id, app)
+              val nextBindings = router.getBindings()
+              val nextMap = computeAppToStationMap(uiState.value.activeStations, uiState.value.installedApps)
+              uiState.update {
+                it.copy(
+                  stationBindings = nextBindings,
+                  appToStationMap = nextMap,
+                  appPendingStationBind = null,
+                  statusBanner = "Bound ${app.displayName} to ${station.title}",
+                )
+              }
+              pushHaloAndSocketsToRenderer()
+              refreshAlertStationGlows()
+            },
+            onDismissBindSheet = { uiState.update { it.copy(appPendingStationBind = null) } },
+            onPickAppForStation = { station, app ->
+              router.bindAppToStation(station.id, app)
+              val nextBindings = router.getBindings()
+              val nextMap = computeAppToStationMap(uiState.value.activeStations, uiState.value.installedApps)
+              uiState.update {
+                it.copy(
+                  stationBindings = nextBindings,
+                  appToStationMap = nextMap,
+                  stationPendingAppPick = null,
+                )
+              }
+              pushHaloAndSocketsToRenderer()
+              refreshAlertStationGlows()
+              launchAppWithStationRecord(station, app)
+            },
+            onDismissStationPicker = { uiState.update { it.copy(stationPendingAppPick = null) } },
+            onTogglePinApp = { app ->
+              router.togglePinApp(app)
+              refreshFrequentAppsOnly()
+            },
+            onWalkToZone = { zone ->
+              renderer.walkToZone(zone, instant = true)
+              uiState.update {
+                it.copy(
+                  isRoomDockOpen = false,
+                  isEyeLevelPanelOpen = false,
+                  statusBanner = "Teleported to ${zone.name}",
+                )
+              }
+            },
+            onTravelToZone = { zone, _ ->
+              renderer.walkToZone(zone, instant = true)
+              uiState.update {
+                it.copy(
+                  isRoomDockOpen = false,
+                  isEyeLevelPanelOpen = false,
+                  statusBanner = "Teleported to ${zone.name}",
+                )
+              }
+            },
+            onSelectVista = { vista ->
+              val zone = world.zones.firstOrNull { it.id == vista.zoneId }
+              renderer.teleportToPose(vista.x, vista.z, vista.yawDeg, vista.pitchDeg, zone)
+              uiState.update {
+                it.copy(
+                  isRoomDockOpen = false,
+                  isEyeLevelPanelOpen = false,
+                  statusBanner = "Jumped to ${vista.name}",
+                )
+              }
+            },
+            onSaveVista = {
+              val s = uiState.value
+              val zone = s.currentZone ?: world.zones.first()
+              val existingInZone = s.savedVistas.count { it.zoneId == zone.id } + 1
+              val label = "${zone.compactLabel} #$existingInZone"
+              val vista = CameraVista(
+                id = "vista_${System.currentTimeMillis()}",
+                name = label,
+                zoneId = zone.id,
+                x = s.playerX,
+                z = s.playerZ,
+                yawDeg = s.playerYawDeg,
+                pitchDeg = s.playerPitchDeg,
+              )
+              val nextVistas = customizationStore.addVista(vista)
+              uiState.update {
+                it.copy(
+                  savedVistas = nextVistas,
+                  statusBanner = "Saved vista: $label",
+                )
+              }
+            },
+            onDeleteVista = { vista ->
+              val nextVistas = customizationStore.deleteVista(vista.id)
+              uiState.update {
+                it.copy(
+                  savedVistas = nextVistas,
+                  statusBanner = "Removed ${vista.name}",
+                )
+              }
+            },
+            onOpenRoomCustomizer = { zoneId ->
+              uiState.update {
+                it.copy(
+                  isRoomCustomizerOpen = true,
+                  isRoomDockOpen = false,
+                  customizingZoneId = zoneId ?: it.currentZone?.id ?: "bridge",
+                )
+              }
+            },
+            onCloseRoomCustomizer = {
+              uiState.update { it.copy(isRoomCustomizerOpen = false, customizingZoneId = null) }
+            },
+            onSaveRoomCustomization = { custom ->
+              customizationStore.saveRoomCustomization(custom)
+              applyWorldCustomizationsUpdate()
+            },
+            onResetRoomCustomization = { zoneId ->
+              customizationStore.resetRoomCustomization(zoneId)
+              applyWorldCustomizationsUpdate()
+              val resetZoneName = world.zones.firstOrNull { it.id == zoneId }?.compactLabel ?: zoneId
+              uiState.update { it.copy(statusBanner = "Reset $resetZoneName to Atelier default") }
+            },
+            onSelectSkyMood = { mood ->
+              customizationStore.setSkyMoodPreset(mood)
+              renderer.setSkyMoodPreset(mood)
+              uiState.update {
+                it.copy(
+                  skyMoodPreset = mood,
+                  statusBanner = "Sky lighting: ${mood.label}",
+                )
+              }
+            },
+            onCycleSkyMood = { cycleWeatherAndSkyMood() },
+            onOpenSettings = {
+              if (!router.openSystemSettings()) {
+                Toast.makeText(this@MainActivity, "Settings unavailable", Toast.LENGTH_SHORT).show()
+              }
+            },
+            onOpenNotificationAccess = {
+              runCatching {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+              }.onFailure {
+                Toast.makeText(this@MainActivity, "Notification listener settings unavailable", Toast.LENGTH_SHORT).show()
+              }
+            },
+            onToggleEyeLevelPanel = {
+              uiState.update { it.copy(isEyeLevelPanelOpen = !it.isEyeLevelPanelOpen) }
+            },
+            onEyeHeightChange = { newHeight ->
+              val clamped = newHeight.coerceIn(AppRouterAndStorage.MIN_EYE_HEIGHT, AppRouterAndStorage.MAX_EYE_HEIGHT)
+              router.setEyeHeight(clamped)
+              renderer.setEyeHeight(clamped)
+              uiState.update { it.copy(eyeHeight = clamped) }
+            },
+            onToggleAutoLevelPitch = {
+              val next = !uiState.value.autoLevelPitch
+              router.setAutoLevelPitchEnabled(next)
+              renderer.setAutoLevelPitchEnabled(next)
+              uiState.update {
+                it.copy(
+                  autoLevelPitch = next,
+                  statusBanner = if (next) "Auto-level horizon enabled" else "Free look pitch locked",
+                )
+              }
+            },
+            isPinned = { appKey -> router.isPinned(appKey) },
+          )
+        }
+      }
+    }
+
+    val rootContainer = FrameLayout(this).apply {
+      layoutParams = ViewGroup.LayoutParams(
+        ViewGroup.LayoutParams.MATCH_PARENT,
+        ViewGroup.LayoutParams.MATCH_PARENT,
+      )
+      addView(
+        glTextureView,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.MATCH_PARENT,
+        ),
+      )
+      addView(
+        composeOverlay,
+        FrameLayout.LayoutParams(
+          ViewGroup.LayoutParams.MATCH_PARENT,
+          ViewGroup.LayoutParams.MATCH_PARENT,
+        ),
+      )
+    }
+    setContentView(rootContainer)
+  }
+
+  override fun onNewIntent(intent: Intent) {
+    super.onNewIntent(intent)
+    uiState.update {
+      it.copy(
+        isRoomDockOpen = false,
+        isRoomCustomizerOpen = false,
+        customizingZoneId = null,
+        isEyeLevelPanelOpen = false,
+        isDrawerOpen = false,
+        isWidgetsOpen = false,
+        widgetFocusSlot = null,
+        editingPosterPropId = null,
+        searchQuery = "",
+        appPendingStationBind = null,
+        stationPendingAppPick = null,
+      )
+    }
+    renderer.resetToSpawn()
+  }
+
+  override fun onStart() {
+    super.onStart()
+    glTextureView.post {
+      if (lifecycle.currentState.isAtLeast(androidx.lifecycle.Lifecycle.State.STARTED)) {
+        widgetPosterStore.startListening()
+      }
+    }
+  }
+
+  override fun onResume() {
+    super.onResume()
+    glTextureView.onResume()
+    registerReceivers()
+    uiState.update {
+      it.copy(notificationAccessGranted = ActiveNotificationRegistry.isListenerEnabled(this))
+    }
+    refreshAppsAndCompoundAsync()
+    refreshWidgetProvidersAsync()
+    pushTelemetryToRendererAsync()
+    pushWallWidgetsToRenderer()
+    pushWallPostersToRendererAsync()
+    refreshAlertStationGlows()
+  }
+
+  override fun onPause() {
+    unregisterReceivers()
+    glTextureView.onPause()
+    super.onPause()
+  }
+
+  override fun onStop() {
+    widgetPosterStore.stopListening()
+    super.onStop()
+  }
+
+  private fun cycleWeatherAndSkyMood() {
+    val moods = SkyMoodPreset.entries
+    val nextIdx = (moods.indexOf(uiState.value.skyMoodPreset) + 1) % moods.size
+    val nextMood = moods[nextIdx]
+    customizationStore.setSkyMoodPreset(nextMood)
+    renderer.setSkyMoodPreset(nextMood)
+    uiState.update {
+      it.copy(
+        skyMoodPreset = nextMood,
+        statusBanner = "Weather Mood: ${nextMood.label} (${nextMood.weatherFx.badgeLabel})",
+      )
+    }
+  }
+
+  private fun handleStationTapped(station: StationProp) {
+    when (station.action) {
+      PropAction.LAUNCH_CAMERA -> launchCameraWithFeedback()
+      PropAction.OPEN_DRAWER -> uiState.update { it.copy(isDrawerOpen = true) }
+      PropAction.OPEN_DOOR -> {
+        val targetZone = world.zones.firstOrNull { it.id == station.targetZoneId }
+        if (targetZone != null) {
+          renderer.walkToZone(targetZone, instant = false)
+          uiState.update {
+            it.copy(
+              isRoomDockOpen = false,
+              isEyeLevelPanelOpen = false,
+              statusBanner = "Entering ${targetZone.name}",
+            )
+          }
+        }
+      }
+      PropAction.CYCLE_WEATHER -> cycleWeatherAndSkyMood()
+      PropAction.OPEN_WIDGETS -> {
+        val slot = if (station.id == "sanctuary_widget_board") {
+          WidgetWallSlot.SANCTUARY_WALL
+        } else {
+          WidgetWallSlot.BRIDGE_WALL
+        }
+        uiState.update { it.copy(isWidgetsOpen = true, widgetFocusSlot = slot) }
+        refreshWidgetProvidersAsync()
+      }
+      PropAction.EDIT_POSTER -> {
+        uiState.update { it.copy(editingPosterPropId = station.id) }
+      }
+      PropAction.OPEN_SETTINGS -> {
+        if (!router.openSystemSettings()) {
+          Toast.makeText(this, "Settings unavailable", Toast.LENGTH_SHORT).show()
+        }
+      }
+      PropAction.TOGGLE_LAMP -> {
+        val next = router.cycleLampPreset()
+        renderer.setAmbientBoost(next.ambientBoost)
+        applyWindowBrightness(next)
+        uiState.update {
+          it.copy(
+            lampPreset = next,
+            statusBanner = "Library Lamp: ${next.label}",
+          )
+        }
+      }
+      PropAction.LAUNCH_ARRIVAL -> {
+        val arrival = router.getArrivalApp(uiState.value.installedApps)
+        if (arrival != null) {
+          launchAppAndRefresh(arrival)
+        } else {
+          uiState.update { it.copy(isDrawerOpen = true, statusBanner = "Arrival Tray empty — choose an app") }
+        }
+      }
+      PropAction.LAUNCH_BIOMETRIC_SAFE -> {
+        val matched = router.resolveAppForStation(station, uiState.value.installedApps)
+        if (matched != null) {
+          router.launchWithBiometricGate(
+            activity = this,
+            stationTitle = station.title,
+            app = matched,
+            onNotice = { msg ->
+              uiState.update { it.copy(statusBanner = msg) }
+            },
+            onLaunched = { ok ->
+              refreshFrequentAppsOnly()
+              if (!ok) {
+                Toast.makeText(this, "Unable to launch ${matched.displayName}", Toast.LENGTH_SHORT).show()
+              }
+            },
+          )
+        } else {
+          uiState.update { it.copy(stationPendingAppPick = station) }
+        }
+      }
+      PropAction.LAUNCH_HALO_SLOT,
+      PropAction.LAUNCH_STATION_APP -> {
+        val matched = router.resolveAppForStation(station, uiState.value.installedApps)
+        if (matched != null) {
+          launchAppWithStationRecord(station, matched)
+        } else {
+          uiState.update { it.copy(stationPendingAppPick = station) }
+        }
+      }
+    }
+  }
+
+  private fun launchAppWithStationRecord(station: StationProp, app: LaunchableApp) {
+    if (station.isAiCrystal) {
+      router.recordAiPropLaunched(station.id)
+      renderer.setActiveAiPropId(station.id)
+    }
+    launchAppAndRefresh(app)
+  }
+
+  private fun bindWidgetProvider(info: AppWidgetProviderInfo, wallSlot: WidgetWallSlot) {
+    val appWidgetId = widgetPosterStore.allocateAppWidgetId()
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
+      Toast.makeText(this, "Unable to allocate widget slot", Toast.LENGTH_SHORT).show()
+      return
+    }
+    if (widgetPosterStore.tryBindWidget(appWidgetId, info.provider)) {
+      finalizeBoundWidget(appWidgetId, info, wallSlot)
+    } else {
+      pendingBindAppWidgetId = appWidgetId
+      pendingBindProvider = info
+      pendingBindWallSlot = wallSlot
+      runCatching {
+        bindWidgetConsentLauncher.launch(widgetPosterStore.createBindIntent(appWidgetId, info.provider))
+      }.onFailure {
+        widgetPosterStore.deallocateAppWidgetId(appWidgetId)
+        Toast.makeText(this, "Widget permission unavailable", Toast.LENGTH_SHORT).show()
+      }
+    }
+  }
+
+  private fun launchSystemWidgetPicker() {
+    val appWidgetId = widgetPosterStore.allocateAppWidgetId()
+    if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+    runCatching {
+      systemWidgetPickLauncher.launch(widgetPosterStore.createSystemPickIntent(appWidgetId))
+    }.onFailure {
+      widgetPosterStore.deallocateAppWidgetId(appWidgetId)
+      Toast.makeText(this, "System widget picker unavailable", Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  private fun finalizeBoundWidget(
+    appWidgetId: Int,
+    info: AppWidgetProviderInfo?,
+    wallSlot: WidgetWallSlot,
+  ) {
+    val item = widgetPosterStore.addAndroidWidget(appWidgetId, info, wallSlot)
+    refreshWidgetsState()
+    if (info?.configure != null) {
+      launchWidgetConfiguration(item)
+    }
+  }
+
+  private fun launchWidgetConfiguration(item: CustomWidgetItem) {
+    val info = widgetPosterStore.getProviderInfo(item.appWidgetId) ?: return
+    val configureComp = info.configure ?: return
+    val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE).apply {
+      component = configureComp
+      putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, item.appWidgetId)
+    }
+    runCatching {
+      configureWidgetLauncher.launch(intent)
+    }.onFailure {
+      Toast.makeText(this, "Widget has no extra settings", Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  private fun refreshWidgetsState() {
+    uiState.update { it.copy(widgets = widgetPosterStore.getWidgets()) }
+    pushWallWidgetsToRenderer()
+  }
+
+  private fun pushWallWidgetsToRenderer() {
+    val all = widgetPosterStore.getWidgets()
+    val bridgeW = all.firstOrNull { it.wallSlot == WidgetWallSlot.BRIDGE_WALL }
+    val sanctuaryW = all.firstOrNull { it.wallSlot == WidgetWallSlot.SANCTUARY_WALL }
+    val bridgeSnap = bridgeW?.let { w -> wallWidgetSnapshots[w.id]?.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) } }
+    val sanctuarySnap = sanctuaryW?.let { w -> wallWidgetSnapshots[w.id]?.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) } }
+    renderer.updateWallWidgets(
+      WallWidgetRenderPayload(
+        bridgeWidget = bridgeW,
+        sanctuaryWidget = sanctuaryW,
+        bridgeSnapshot = bridgeSnap,
+        sanctuarySnapshot = sanctuarySnap,
+      )
+    )
+  }
+
+  private fun pushWallPostersToRendererAsync() {
+    lifecycleScope.launch {
+      val items = withContext(Dispatchers.IO) {
+        val posters = widgetPosterStore.getPosters()
+        listOf(
+          "bridge_poster_0" to TextureKind.POSTER_0,
+          "studio_poster_0" to TextureKind.POSTER_1,
+          "sanctuary_poster_0" to TextureKind.POSTER_2,
+        ).map { (propId, texKind) ->
+          val cfg = posters[propId] ?: widgetPosterStore.getPoster(propId)
+          val bmp = if (cfg.mode == PosterMode.PHOTO) widgetPosterStore.loadPosterBitmap(cfg.photoFileName) else null
+          WallPosterRenderItem(texKind, cfg, bmp)
+        }
+      }
+      renderer.updateWallPosters(items)
+    }
+  }
+
+  private fun refreshWidgetProvidersAsync() {
+    lifecycleScope.launch {
+      val providers = withContext(Dispatchers.IO) {
+        widgetPosterStore.getInstalledWidgetProviders()
+      }
+      uiState.update { it.copy(widgetProviders = providers) }
+    }
+  }
+
+  private fun launchCameraWithFeedback() {
+    if (!router.launchCamera(uiState.value.installedApps)) {
+      Toast.makeText(this, "No camera app found on this device", Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  private fun launchAppAndRefresh(app: LaunchableApp) {
+    val ok = router.launchApp(app)
+    uiState.update { it.copy(isDrawerOpen = false, searchQuery = "") }
+    refreshFrequentAppsOnly()
+    if (!ok) {
+      Toast.makeText(this, "Unable to launch ${app.displayName}", Toast.LENGTH_SHORT).show()
+    }
+  }
+
+  private fun refreshAppsAndCompoundAsync() {
+    lifecycleScope.launch {
+      val (apps, frequent, sockets) = withContext(Dispatchers.IO) {
+        val queried = router.queryInstalledApps()
+        router.syncWithInstalledApps(queried)
+        val freq = router.computeFrequentApps(queried, limit = 6)
+        val dynSockets = router.buildDynamicSockets(world, queried)
+        Triple(queried, freq, dynSockets)
+      }
+      val bindings = router.getBindings()
+      val activeStations = world.stations + sockets
+      val appToStation = computeAppToStationMap(activeStations, apps)
+      val zoneCounts = computeZoneAppCounts(activeStations, apps)
+      uiState.update {
+        it.copy(
+          installedApps = apps,
+          frequentApps = frequent,
+          stationBindings = bindings,
+          activeStations = activeStations,
+          appToStationMap = appToStation,
+          zoneAppCounts = zoneCounts,
+        )
+      }
+      pushHaloAndSocketsToRenderer(frequent, apps, bindings, sockets, zoneCounts)
+      refreshAlertStationGlows()
+    }
+  }
+
+  private fun refreshFrequentAppsOnly() {
+    val apps = uiState.value.installedApps
+    val frequent = router.computeFrequentApps(apps, limit = 6)
+    val appToStation = computeAppToStationMap(uiState.value.activeStations, apps)
+    val zoneCounts = computeZoneAppCounts(uiState.value.activeStations, apps)
+    uiState.update {
+      it.copy(
+        frequentApps = frequent,
+        appToStationMap = appToStation,
+        zoneAppCounts = zoneCounts,
+      )
+    }
+    val sockets = uiState.value.activeStations.filter { it.isDynamicSocket }
+    pushHaloAndSocketsToRenderer(frequent, apps, uiState.value.stationBindings, sockets, zoneCounts)
+    refreshAlertStationGlows()
+  }
+
+  private fun applyWorldCustomizationsUpdate() {
+    val nextCustomizations = customizationStore.getRoomCustomizations()
+    world = baseWorld.applyCustomizations(nextCustomizations)
+    renderer.updateWorldGeometry(world)
+    val currentZoneId = uiState.value.currentZone?.id
+    val updatedCurrentZone = world.zones.firstOrNull { it.id == currentZoneId } ?: world.zones.firstOrNull()
+    val existingSockets = uiState.value.activeStations.filter { it.isDynamicSocket }
+    val updatedStations = world.stations + existingSockets
+    val zoneCounts = computeZoneAppCounts(updatedStations, uiState.value.installedApps)
+    uiState.update {
+      it.copy(
+        worldCustomizations = nextCustomizations,
+        currentZone = updatedCurrentZone,
+        activeStations = updatedStations,
+        appToStationMap = computeAppToStationMap(updatedStations, it.installedApps),
+        zoneAppCounts = zoneCounts,
+      )
+    }
+    pushHaloAndSocketsToRenderer(
+      frequent = uiState.value.frequentApps,
+      installed = uiState.value.installedApps,
+      bindings = uiState.value.stationBindings,
+      sockets = existingSockets,
+      zoneCounts = zoneCounts,
+    )
+  }
+
+  private fun computeZoneAppCounts(
+    stations: List<StationProp>,
+    apps: List<LaunchableApp>,
+  ): Map<String, Int> {
+    val perZoneKeys = HashMap<String, HashSet<String>>()
+    for (st in stations) {
+      if (st.action != PropAction.LAUNCH_STATION_APP &&
+        st.action != PropAction.LAUNCH_BIOMETRIC_SAFE &&
+        st.action != PropAction.LAUNCH_HALO_SLOT
+      ) continue
+      val app = router.resolveAppForStation(st, apps) ?: continue
+      perZoneKeys.getOrPut(st.zoneId) { HashSet() }.add(app.key)
+    }
+    return perZoneKeys.mapValues { it.value.size }
+  }
+
+  private fun computeAppToStationMap(
+    stations: List<StationProp>,
+    apps: List<LaunchableApp>,
+  ): Map<String, StationProp> {
+    if (apps.isEmpty() || stations.isEmpty()) return emptyMap()
+    val result = LinkedHashMap<String, StationProp>()
+    for (st in stations) {
+      if (st.action != PropAction.LAUNCH_STATION_APP &&
+        st.action != PropAction.LAUNCH_BIOMETRIC_SAFE &&
+        st.action != PropAction.LAUNCH_HALO_SLOT
+      ) continue
+      val app = router.resolveAppForStation(st, apps) ?: continue
+      result.putIfAbsent(app.key, st)
+    }
+    return result
+  }
+
+  private fun refreshAlertStationGlows() {
+    val activePkgs = ActiveNotificationRegistry.activePackages.value
+    val musicPlaying = runCatching {
+      (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.isMusicActive == true
+    }.getOrDefault(false)
+
+    val installed = uiState.value.installedApps
+    val stations = uiState.value.activeStations.ifEmpty { world.stations }
+    val alertIds = HashSet<String>()
+    for (st in stations) {
+      if (musicPlaying && (st.id == "arena_jukebox" || st.id == "studio_media_player")) {
+        alertIds.add(st.id)
+        continue
+      }
+      if (activePkgs.isNotEmpty()) {
+        val resolvedPkg = router.resolveAppForStation(st, installed)?.packageName
+        if (resolvedPkg != null && activePkgs.contains(resolvedPkg)) {
+          alertIds.add(st.id)
+        }
+      }
+    }
+    renderer.setActiveAlertStationIds(alertIds)
+    uiState.update { it.copy(activeAlertStationIds = alertIds) }
+  }
+
+  private fun pushHaloAndSocketsToRenderer(
+    frequent: List<LaunchableApp> = uiState.value.frequentApps,
+    installed: List<LaunchableApp> = uiState.value.installedApps,
+    bindings: Map<String, String> = uiState.value.stationBindings,
+    sockets: List<StationProp> = uiState.value.activeStations.filter { it.isDynamicSocket },
+    zoneCounts: Map<String, Int> = uiState.value.zoneAppCounts,
+  ) {
+    val slotColors = intArrayOf(
+      0xFFE2A84B.toInt(),
+      0xFF4BB6B8.toInt(),
+      0xFFD9794A.toInt(),
+      0xFF70967B.toInt(),
+    )
+    val byKey = installed.associateBy { it.key }
+    val byPkg = installed.associateBy { it.packageName }
+    val haloSlots = List(4) { idx ->
+      val boundKey = bindings["bridge_halo_$idx"]
+      val boundApp = boundKey?.let { byKey[it] ?: byPkg[it] }
+      val app = boundApp ?: frequent.getOrNull(idx)
+      HaloVisualSlot(
+        appName = app?.label,
+        iconBitmap = app?.rawIconBitmap,
+        accentColor = slotColors[idx],
+      )
+    }
+    renderer.updateHaloSlots(haloSlots)
+
+    val arrival = router.getArrivalApp(installed)
+    renderer.updateArrivalTray(
+      ArrivalVisualPayload(
+        appName = arrival?.label,
+        iconBitmap = arrival?.rawIconBitmap,
+      )
+    )
+
+    val socketVisuals = sockets.mapNotNull { sock ->
+      val app = router.resolveAppForStation(sock, installed) ?: return@mapNotNull null
+      val accent = when (sock.zoneId) {
+        "aicore" -> 0xFF4BB6B8.toInt()
+        "foundry" -> 0xFFE2A84B.toInt()
+        "studio" -> 0xFFD9794A.toInt()
+        "sanctuary" -> 0xFF70967B.toInt()
+        "vault" -> 0xFFE2A84B.toInt()
+        "arena" -> 0xFFDF6B52.toInt()
+        else -> 0xFFE2A84B.toInt()
+      }
+      SocketVisualSlot(
+        socketPropId = sock.id,
+        appName = app.label,
+        iconBitmap = app.rawIconBitmap,
+        accentColor = accent,
+      )
+    }
+    renderer.updateDynamicSockets(sockets, socketVisuals)
+
+    val aiCrystalVisuals = world.stations
+      .filter { it.isAiCrystal }
+      .map { crystal ->
+        val resolvedApp = router.resolveAppForStation(crystal, installed)
+        AiCrystalVisualSlot(
+          propId = crystal.id,
+          displayTitle = resolvedApp?.label ?: crystal.title,
+          iconBitmap = resolvedApp?.rawIconBitmap,
+          accentColor = crystal.accentColor,
+          isWorkProfile = crystal.preferWorkProfile == true || resolvedApp?.isWorkProfile == true,
+        )
+      }
+    renderer.updateAiCrystals(aiCrystalVisuals)
+
+    val zonesById = world.zones.associateBy { it.id }
+    val doorBadges = listOf(
+      "bridge" to TextureKind.DOOR_BRIDGE,
+      "arena" to TextureKind.DOOR_GARAGE,
+      "aicore" to TextureKind.DOOR_AI,
+      "sanctuary" to TextureKind.DOOR_LIBRARY,
+      "foundry" to TextureKind.DOOR_WORKSHOP,
+      "studio" to TextureKind.DOOR_STUDIO,
+      "vault" to TextureKind.DOOR_VAULT,
+    ).mapNotNull { (zoneId, texKind) ->
+      val zone = zonesById[zoneId] ?: return@mapNotNull null
+      DoorBadgePayload(
+        textureKind = texKind,
+        roomName = zone.compactLabel,
+        subtitle = RoomThemeArchetype.forZone(zoneId).doorSubtitle,
+        accentColor = zone.accentColor,
+        appCount = zoneCounts[zoneId] ?: 0,
+      )
+    }
+    renderer.updateDoorBadges(doorBadges)
+  }
+
+  private fun pushTelemetryToRendererAsync() {
+    lifecycleScope.launch {
+      val snapshot = withContext(Dispatchers.IO) {
+        router.readTelemetrySnapshot()
+      }
+      renderer.updateTelemetry(snapshot)
+    }
+  }
+
+  private fun applyWindowBrightness(preset: LampPreset) {
+    val lp = window.attributes
+    lp.screenBrightness = preset.windowBrightness
+    window.attributes = lp
+  }
+
+  private fun registerReceivers() {
+    if (!receiversRegistered) {
+      val pkgFilter = IntentFilter().apply {
+        addAction(Intent.ACTION_PACKAGE_ADDED)
+        addAction(Intent.ACTION_PACKAGE_REMOVED)
+        addAction(Intent.ACTION_PACKAGE_CHANGED)
+        addDataScheme("package")
+      }
+      ContextCompat.registerReceiver(
+        this,
+        packageReceiver,
+        pkgFilter,
+        ContextCompat.RECEIVER_EXPORTED,
+      )
+
+      val sysFilter = IntentFilter().apply {
+        addAction(Intent.ACTION_BATTERY_CHANGED)
+        addAction(Intent.ACTION_TIME_TICK)
+        addAction(Intent.ACTION_TIME_CHANGED)
+      }
+      ContextCompat.registerReceiver(
+        this,
+        telemetryReceiver,
+        sysFilter,
+        ContextCompat.RECEIVER_NOT_EXPORTED,
+      )
+      receiversRegistered = true
+    }
+
+    if (!launcherAppsCallbackRegistered) {
+      val la = getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+      if (la != null) {
+        runCatching {
+          la.registerCallback(launcherAppsCallback)
+          launcherAppsCallbackRegistered = true
+        }
+      }
+    }
+  }
+
+  private fun unregisterReceivers() {
+    if (receiversRegistered) {
+      runCatching { unregisterReceiver(packageReceiver) }
+      runCatching { unregisterReceiver(telemetryReceiver) }
+      receiversRegistered = false
+    }
+    if (launcherAppsCallbackRegistered) {
+      val la = getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+      runCatching { la?.unregisterCallback(launcherAppsCallback) }
+      launcherAppsCallbackRegistered = false
+    }
+  }
+}

@@ -5,6 +5,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
@@ -23,6 +24,9 @@ data class MeshBatch(
   val isAiCrystal: Boolean = false,
   val isSocialAccent: Boolean = false,
   val isDynamicSocket: Boolean = false,
+  val isAcousticAccent: Boolean = false,
+  val isShadowQuad: Boolean = false,
+  val zoneId: String? = null,
 )
 
 object ProceduralMeshBuilder {
@@ -135,6 +139,35 @@ object ProceduralMeshBuilder {
     }
 
     /**
+     * Emits a soft dark floor-contact ambient occlusion quad beneath grounded furniture.
+     */
+    fun addContactShadowQuad(minX: Float, floorY: Float, minZ: Float, maxX: Float, maxZ: Float) {
+      val y = floorY + 0.004f
+      val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
+      fun addV(px: Float, pz: Float, u: Float, v: Float) {
+        vertices.add(px)
+        vertices.add(y)
+        vertices.add(pz)
+        vertices.add(0f)
+        vertices.add(1f)
+        vertices.add(0f)
+        vertices.add(u)
+        vertices.add(v)
+      }
+      addV(minX, maxZ, 0f, 1f)
+      addV(maxX, maxZ, 1f, 1f)
+      addV(maxX, minZ, 1f, 0f)
+      addV(minX, minZ, 0f, 0f)
+
+      indices.add(base)
+      indices.add((base + 1).toShort())
+      indices.add((base + 2).toShort())
+      indices.add(base)
+      indices.add((base + 2).toShort())
+      indices.add((base + 3).toShort())
+    }
+
+    /**
      * Generates a 3D heightfield terrain mesh for the Topographic Map Table.
      */
     fun addTerrainGrid(box: BoxSpec, steps: Int = 10) {
@@ -207,10 +240,15 @@ object ProceduralMeshBuilder {
     val isAiCrystal: Boolean,
     val isSocialAccent: Boolean,
     val isDynamicSocket: Boolean,
+    val isAcousticAccent: Boolean,
+    val isShadowQuad: Boolean,
+    val zoneId: String?,
   )
 
   fun buildStaticWorldBatches(world: AtelierWorld): List<MeshBatch> {
     val buckets = LinkedHashMap<BatchKey, GeometryAccumulator>()
+    val shadowAcc = GeometryAccumulator()
+    val zonesById = world.zones.associateBy { it.id }
 
     fun bucketFor(
       propId: String?,
@@ -222,7 +260,11 @@ object ProceduralMeshBuilder {
       isAiCrystal: Boolean = false,
       isSocialAccent: Boolean = false,
       isDynamicSocket: Boolean = false,
+      isAcousticAccent: Boolean = false,
+      isShadowQuad: Boolean = false,
+      zoneId: String? = null,
     ): GeometryAccumulator {
+      val scopedZone = if (isConduit || isAcousticAccent) zoneId else null
       val key = BatchKey(
         propId = propId,
         textureKind = textureKind,
@@ -233,6 +275,9 @@ object ProceduralMeshBuilder {
         isAiCrystal = isAiCrystal,
         isSocialAccent = isSocialAccent,
         isDynamicSocket = isDynamicSocket,
+        isAcousticAccent = isAcousticAccent,
+        isShadowQuad = isShadowQuad,
+        zoneId = scopedZone,
       )
       return buckets.getOrPut(key) { GeometryAccumulator() }
     }
@@ -266,7 +311,7 @@ object ProceduralMeshBuilder {
         .addBox(ceilingBox, isTiledSurface = false)
     }
 
-    // Concrete walls, smart glass, conduits, ramps, and baffles
+    // Concrete walls, smart glass, conduits, acoustic accents, ramps, and baffles
     for (box in world.architectureBoxes) {
       val tiled = box.texture == TextureKind.CONCRETE_WALL ||
         box.texture == TextureKind.OAK_TIMBER ||
@@ -280,11 +325,24 @@ object ProceduralMeshBuilder {
         baseEmissive = box.emissive,
         isConduit = box.isConduit,
         isSkyGlass = box.isSkyGlass,
+        isAcousticAccent = box.isAcousticAccent,
+        isShadowQuad = box.isShadowQuad,
+        zoneId = box.zoneId,
       ).addBox(box, isTiledSurface = tiled)
     }
 
-    // Primary interactive stations
+    // Holo-table AO in AI Observatory
+    shadowAcc.addContactShadowQuad(-1.22f, -0.8f, 8.18f, 1.22f, 10.62f)
+
+    // Primary interactive stations + automatic floor-contact AO shadow quads
     for (station in world.stations) {
+      val zoneFloorY = zonesById[station.zoneId]?.baseFloorY ?: 0f
+      var footMinX = Float.POSITIVE_INFINITY
+      var footMaxX = Float.NEGATIVE_INFINITY
+      var footMinZ = Float.POSITIVE_INFINITY
+      var footMaxZ = Float.NEGATIVE_INFINITY
+      var hasFloorContact = false
+
       for (part in station.parts) {
         val acc = bucketFor(
           propId = station.id,
@@ -293,19 +351,64 @@ object ProceduralMeshBuilder {
           baseEmissive = part.emissive,
           isAiCrystal = station.isAiCrystal,
           isSocialAccent = station.isSocialAccent,
+          isAcousticAccent = part.isAcousticAccent,
+          zoneId = station.zoneId,
         )
         if (part.isTerrainMesh) {
           acc.addTerrainGrid(part)
         } else {
           acc.addBox(part, isTiledSurface = false)
         }
+        if (station.action != PropAction.OPEN_DOOR &&
+          station.action != PropAction.CYCLE_WEATHER &&
+          abs(part.minY - zoneFloorY) <= 0.10f
+        ) {
+          hasFloorContact = true
+          footMinX = minOf(footMinX, part.minX)
+          footMaxX = maxOf(footMaxX, part.maxX)
+          footMinZ = minOf(footMinZ, part.minZ)
+          footMaxZ = maxOf(footMaxZ, part.maxZ)
+        }
+      }
+
+      if (hasFloorContact && footMaxX > footMinX && footMaxZ > footMinZ) {
+        val padX = ((footMaxX - footMinX) * 0.28f).coerceIn(0.14f, 0.28f)
+        val padZ = ((footMaxZ - footMinZ) * 0.28f).coerceIn(0.14f, 0.28f)
+        shadowAcc.addContactShadowQuad(
+          minX = footMinX - padX,
+          floorY = zoneFloorY,
+          minZ = footMinZ - padZ,
+          maxX = footMaxX + padX,
+          maxZ = footMaxZ + padZ,
+        )
       }
     }
 
-    val batches = ArrayList<MeshBatch>(buckets.size)
+    val batches = ArrayList<MeshBatch>(buckets.size + 1)
     for ((key, acc) in buckets) {
       if (acc.indices.isEmpty()) continue
       batches.add(uploadBatch(key, acc))
+    }
+    if (shadowAcc.indices.isNotEmpty()) {
+      batches.add(
+        uploadBatch(
+          BatchKey(
+            propId = null,
+            textureKind = TextureKind.SOLID,
+            color = 0xFF000000.toInt(),
+            baseEmissive = 0f,
+            isConduit = false,
+            isSkyGlass = false,
+            isAiCrystal = false,
+            isSocialAccent = false,
+            isDynamicSocket = false,
+            isAcousticAccent = false,
+            isShadowQuad = true,
+            zoneId = null,
+          ),
+          shadowAcc,
+        )
+      )
     }
     return batches
   }
@@ -326,6 +429,9 @@ object ProceduralMeshBuilder {
           isAiCrystal = false,
           isSocialAccent = false,
           isDynamicSocket = true,
+          isAcousticAccent = false,
+          isShadowQuad = false,
+          zoneId = socket.zoneId,
         )
         batches.add(uploadBatch(key, acc))
       }
@@ -421,6 +527,9 @@ object ProceduralMeshBuilder {
       isAiCrystal = key.isAiCrystal,
       isSocialAccent = key.isSocialAccent,
       isDynamicSocket = key.isDynamicSocket,
+      isAcousticAccent = key.isAcousticAccent,
+      isShadowQuad = key.isShadowQuad,
+      zoneId = key.zoneId,
     )
   }
 }

@@ -145,4 +145,16 @@ class ExampleUnitTest {
     assertNotNull(SkyMoodPreset.DUSK.forcedHour)
     assertEquals(WeatherFxMode.RAIN, SkyMoodPreset.RAIN.weatherFx)
   }
+
+  @Test
+  fun `live music conduit reactivity scopes strictly to acoustics studio and ship deck`() {
+    assertTrue(GLAtelierRenderer.isAudioReactiveZone("studio"))
+    assertTrue(GLAtelierRenderer.isAudioReactiveZone("bridge"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone("sanctuary"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone("foundry"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone("vault"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone("aicore"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone("arena"))
+    assertTrue(!GLAtelierRenderer.isAudioReactiveZone(null))
+  }
 }

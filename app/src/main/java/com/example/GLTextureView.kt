@@ -37,9 +37,52 @@ class GLTextureView(
   private var isPausedAck = true
   private var surfaceReleasedAck = true
 
+  @Volatile private var powerSaveActive = false
+  @Volatile private var thermalThrottled = false
+  @Volatile private var reducedBackdrop = false
+  @Volatile private var opaqueOverlayCovered = false
+  @Volatile private var activityChecker: (() -> Boolean)? = null
+  private var wakeRequested = false
+  private var warmupFramesRemaining = 4
+
   init {
     isOpaque = true
     surfaceTextureListener = this
+  }
+
+  fun setActivityChecker(checker: () -> Boolean) {
+    activityChecker = checker
+    requestWake()
+  }
+
+  fun setPowerSaveOrThermal(
+    isPowerSave: Boolean,
+    isThermalThrottled: Boolean,
+    isReducedBackdrop: Boolean = this.reducedBackdrop,
+  ) {
+    val changed = powerSaveActive != isPowerSave ||
+      thermalThrottled != isThermalThrottled ||
+      reducedBackdrop != isReducedBackdrop
+    powerSaveActive = isPowerSave
+    thermalThrottled = isThermalThrottled
+    reducedBackdrop = isReducedBackdrop
+    if (changed) {
+      requestWake()
+    }
+  }
+
+  fun setOpaqueOverlayCover(covered: Boolean) {
+    if (opaqueOverlayCovered != covered) {
+      opaqueOverlayCovered = covered
+      requestWake()
+    }
+  }
+
+  fun requestWake() {
+    lock.withLock {
+      wakeRequested = true
+      condition.signalAll()
+    }
   }
 
   override fun onAttachedToWindow() {
@@ -71,6 +114,8 @@ class GLTextureView(
   fun onResume() {
     lock.withLock {
       paused = false
+      wakeRequested = true
+      warmupFramesRemaining = maxOf(warmupFramesRemaining, 3)
       if (renderThread == null || !renderThread!!.isAlive) {
         shouldExit = false
         renderThread = GLRenderThread().apply { start() }
@@ -100,6 +145,8 @@ class GLTextureView(
       hasSurface = true
       sizeChanged = true
       surfaceReleasedAck = false
+      warmupFramesRemaining = maxOf(warmupFramesRemaining, 4)
+      wakeRequested = true
       condition.signalAll()
     }
   }
@@ -109,6 +156,8 @@ class GLTextureView(
       surfaceWidth = width
       surfaceHeight = height
       sizeChanged = true
+      warmupFramesRemaining = maxOf(warmupFramesRemaining, 3)
+      wakeRequested = true
       condition.signalAll()
     }
   }
@@ -155,17 +204,20 @@ class GLTextureView(
                 shouldDestroySurface = true
                 break
               }
-              if (hasSurface && !paused && surfaceWidth > 0 && surfaceHeight > 0) {
+              val canDrawNow = hasSurface && !paused && surfaceWidth > 0 && surfaceHeight > 0 &&
+                (!opaqueOverlayCovered || sizeChanged || warmupFramesRemaining > 0)
+              if (canDrawNow) {
                 isPausedAck = false
                 st = surfaceTexture
                 w = surfaceWidth
                 h = surfaceHeight
                 needResize = sizeChanged
                 sizeChanged = false
+                wakeRequested = false
                 break
               }
-              if (paused) {
-                isPausedAck = true
+              if (paused || opaqueOverlayCovered) {
+                isPausedAck = paused
               }
               if (!hasSurface) {
                 surfaceReleasedAck = true
@@ -230,9 +282,34 @@ class GLTextureView(
             continue
           }
 
+          val isWarmup = lock.withLock {
+            if (warmupFramesRemaining > 0) {
+              warmupFramesRemaining--
+              true
+            } else {
+              false
+            }
+          }
+
           val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
-          if (elapsedMs < 16L) {
-            sleepQuietly(16L - elapsedMs)
+          val animating = isWarmup || (activityChecker?.invoke() ?: true)
+          val decision = GLFramePacer.decide(
+            isAnimating = animating,
+            isPowerSave = powerSaveActive,
+            isThermalThrottled = thermalThrottled,
+            isReducedBackdrop = reducedBackdrop,
+            isOpaqueCovered = opaqueOverlayCovered,
+          )
+
+          when (decision.action) {
+            FramePacingAction.SLEEP_INDEFINITE -> awaitConditionSleep(-1L)
+            FramePacingAction.SLEEP_MS -> awaitConditionSleep(decision.delayMs)
+            FramePacingAction.ACTIVE_INTERVAL_MS -> {
+              val remaining = decision.delayMs - elapsedMs
+              if (remaining > 0L) {
+                awaitConditionSleep(remaining)
+              }
+            }
           }
         }
       } finally {
@@ -241,6 +318,24 @@ class GLTextureView(
           isPausedAck = true
           surfaceReleasedAck = true
           condition.signalAll()
+        }
+      }
+    }
+
+    private fun awaitConditionSleep(ms: Long) {
+      lock.withLock {
+        if (shouldExit || paused || !hasSurface || wakeRequested || sizeChanged) return
+        if (ms < 0L) {
+          while (!shouldExit && !paused && hasSurface && !wakeRequested && !sizeChanged) {
+            val stillAnimating = activityChecker?.invoke() == true
+            if (stillAnimating && !opaqueOverlayCovered) break
+            runCatching { condition.await() }
+          }
+        } else {
+          var remainingNs = ms * 1_000_000L
+          while (remainingNs > 0L && !shouldExit && !paused && hasSurface && !wakeRequested && !sizeChanged) {
+            remainingNs = runCatching { condition.awaitNanos(remainingNs) }.getOrDefault(0L)
+          }
         }
       }
     }
@@ -373,5 +468,39 @@ class GLTextureView(
   companion object {
     private const val TAG = "GLTextureView"
     private const val EGL_OPENGL_ES3_BIT = 0x0040
+  }
+}
+
+enum class FramePacingAction {
+  SLEEP_INDEFINITE,
+  SLEEP_MS,
+  ACTIVE_INTERVAL_MS,
+}
+
+data class FramePacingDecision(
+  val action: FramePacingAction,
+  val delayMs: Long,
+)
+
+object GLFramePacer {
+  fun decide(
+    isAnimating: Boolean,
+    isPowerSave: Boolean,
+    isThermalThrottled: Boolean,
+    isReducedBackdrop: Boolean,
+    isOpaqueCovered: Boolean,
+  ): FramePacingDecision {
+    if (isOpaqueCovered) {
+      return FramePacingDecision(FramePacingAction.SLEEP_INDEFINITE, -1L)
+    }
+    if (!isAnimating) {
+      return if (isPowerSave || isThermalThrottled) {
+        FramePacingDecision(FramePacingAction.SLEEP_INDEFINITE, -1L)
+      } else {
+        FramePacingDecision(FramePacingAction.SLEEP_MS, 350L)
+      }
+    }
+    val intervalMs = if (isPowerSave || isThermalThrottled || isReducedBackdrop) 33L else 16L
+    return FramePacingDecision(FramePacingAction.ACTIVE_INTERVAL_MS, intervalMs)
   }
 }

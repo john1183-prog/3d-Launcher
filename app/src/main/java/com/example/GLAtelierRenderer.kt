@@ -71,6 +71,7 @@ class GLAtelierRenderer(
   private val onTapResult: (StationProp?, ZoneConfig?) -> Unit,
   private val onInspectResult: (StationProp) -> Unit = {},
   private val onPoseChanged: (x: Float, z: Float, yawDeg: Float, pitchDeg: Float) -> Unit = { _, _, _, _ -> },
+  private val onAutoStairChanged: (Boolean, String?) -> Unit = { _, _ -> },
 ) : GLSurfaceView.Renderer {
 
   @Volatile private var currentWorld: AtelierWorld = initialWorld
@@ -94,6 +95,10 @@ class GLAtelierRenderer(
   private var uSkyHorizonLoc = 0
   private var uWeatherModeLoc = 0
   private var uBounceTintLoc = 0
+  private var uIsShadowQuadLoc = 0
+  private var uIsAcousticAccentLoc = 0
+  private var uAudioLevelLoc = 0
+  private var uIsAudioReactiveZoneLoc = 0
 
   private var staticBatches: List<MeshBatch> = emptyList()
   private var dynamicSocketBatches: List<MeshBatch> = emptyList()
@@ -121,8 +126,13 @@ class GLAtelierRenderer(
   private var pendingArrivalPose: Pair<Float, Float>? = null
   private var focusGlideTarget: NavigationAndPhysics.StationFocusPose? = null
   private var autoAlignActive = false
+  @Volatile private var isAutoStairActive = false
+  private var autoStairArmNs = 0L
+  private var stairTriggerCooldownUntilNs = 0L
+  private var lastReportedAutoStair = false
   private var lastFrameNs = 0L
   private var startNs = 0L
+  @Volatile private var lastWakeEventNs = System.nanoTime()
 
   @Volatile private var moveForwardInput = 0f
   @Volatile private var moveStrafeInput = 0f
@@ -132,6 +142,10 @@ class GLAtelierRenderer(
   @Volatile private var activeAlertStationIds: Set<String> = emptySet()
   @Volatile private var eyeHeight: Float = AtelierWorldConfig.EYE_HEIGHT
   @Volatile private var autoLevelPitchEnabled: Boolean = true
+  @Volatile private var isAudioPlaying: Boolean = false
+  private var smoothedAudioLevel: Float = 0f
+  private var lastVuUploadNs: Long = 0L
+  private var vuUploadedActive: Boolean = false
   private var lastLookInputNs: Long = 0L
   private val restingPitchDeg: Float = -4.0f
 
@@ -193,6 +207,10 @@ class GLAtelierRenderer(
     uSkyHorizonLoc = GLES30.glGetUniformLocation(programId, "uSkyHorizon")
     uWeatherModeLoc = GLES30.glGetUniformLocation(programId, "uWeatherMode")
     uBounceTintLoc = GLES30.glGetUniformLocation(programId, "uBounceTint")
+    uIsShadowQuadLoc = GLES30.glGetUniformLocation(programId, "uIsShadowQuad")
+    uIsAcousticAccentLoc = GLES30.glGetUniformLocation(programId, "uIsAcousticAccent")
+    uAudioLevelLoc = GLES30.glGetUniformLocation(programId, "uAudioLevel")
+    uIsAudioReactiveZoneLoc = GLES30.glGetUniformLocation(programId, "uIsAudioReactiveZone")
 
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
@@ -230,7 +248,15 @@ class GLAtelierRenderer(
       task()
     }
 
+    val targetAudioLevel = if (isAudioPlaying) 1.0f else 0f
+    val audioRate = if (isAudioPlaying) 7.5f else 3.8f
+    smoothedAudioLevel += (targetAudioLevel - smoothedAudioLevel) * (1f - exp(-audioRate * dt))
+    if (!isAudioPlaying && smoothedAudioLevel < 0.006f) {
+      smoothedAudioLevel = 0f
+    }
+
     // Stagger dynamic Canvas-to-GL uploads (1 batch per frame) to avoid frame-sync hitches
+    var uploadedBatchThisFrame = true
     when {
       pendingTelemetry != null -> {
         val t = pendingTelemetry!!
@@ -298,6 +324,23 @@ class GLAtelierRenderer(
           item.photoBitmap?.recycle()
         }
       }
+      else -> {
+        uploadedBatchThisFrame = false
+      }
+    }
+
+    if (!uploadedBatchThisFrame) {
+      if (smoothedAudioLevel > 0.02f) {
+        if (nowNs - lastVuUploadNs >= 75_000_000L) {
+          lastVuUploadNs = nowNs
+          vuUploadedActive = true
+          textureAtlas.updateAudioVuTexture(smoothedAudioLevel, elapsedSec)
+        }
+      } else if (vuUploadedActive) {
+        vuUploadedActive = false
+        lastVuUploadNs = nowNs
+        textureAtlas.updateAudioVuTexture(0f, 0f)
+      }
     }
 
     updateMovement(dt, nowNs)
@@ -324,6 +367,7 @@ class GLAtelierRenderer(
     GLES30.glUniform3f(uSkyHorizonLoc, skyHoriz[0], skyHoriz[1], skyHoriz[2])
     GLES30.glUniform1i(uWeatherModeLoc, weatherMode)
     GLES30.glUniform3f(uBounceTintLoc, bounceTint[0], bounceTint[1], bounceTint[2])
+    GLES30.glUniform1f(uAudioLevelLoc, smoothedAudioLevel)
 
     val gazePulse = 0.72f + 0.28f * sin(elapsedSec * 5.0f)
     val aiPulse = 0.35f + 0.30f * sin(elapsedSec * 2.8f)
@@ -341,7 +385,7 @@ class GLAtelierRenderer(
     alertPulse: Float,
   ) {
     val alerts = activeAlertStationIds
-    for (batch in list) {
+    fun renderBatch(batch: MeshBatch) {
       val r = Color.red(batch.color) / 255f
       val g = Color.green(batch.color) / 255f
       val b = Color.blue(batch.color) / 255f
@@ -350,24 +394,29 @@ class GLAtelierRenderer(
       GLES30.glUniform1i(uIsConduitLoc, if (batch.isConduit) 1 else 0)
       GLES30.glUniform1i(uIsSkyGlassLoc, if (batch.isSkyGlass) 1 else 0)
       GLES30.glUniform1i(uIsSocialAccentLoc, if (batch.isSocialAccent) 1 else 0)
+      GLES30.glUniform1i(uIsShadowQuadLoc, if (batch.isShadowQuad) 1 else 0)
+      GLES30.glUniform1i(uIsAcousticAccentLoc, if (batch.isAcousticAccent) 1 else 0)
+      GLES30.glUniform1i(uIsAudioReactiveZoneLoc, if (isAudioReactiveZone(batch.zoneId)) 1 else 0)
 
       val isTargeted = batch.propId != null && batch.propId == currentTargetPropId
       val isAlerted = batch.propId != null && alerts.contains(batch.propId)
       val isActiveAi = batch.isAiCrystal && batch.propId != null && batch.propId == activeAiPropId
       val highlight = when {
+        batch.isShadowQuad -> 0f
         isTargeted -> gazePulse
         isAlerted -> alertPulse
         isActiveAi -> aiPulse
         else -> 0f
       }
       if (isAlerted && !isTargeted) {
-        GLES30.glUniform3f(uHighlightColorLoc, 0.91f, 0.66f, 0.29f)
+        GLES30.glUniform3f(uHighlightColorLoc, 0.85f, 0.54f, 0.31f)
       } else {
-        GLES30.glUniform3f(uHighlightColorLoc, 0.22f, 0.78f, 0.85f)
+        GLES30.glUniform3f(uHighlightColorLoc, 0.31f, 0.82f, 0.77f)
       }
       GLES30.glUniform1f(uHighlightLoc, highlight)
 
       val texId = when {
+        batch.isShadowQuad -> 0
         batch.isDynamicSocket -> textureAtlas.getSocketTextureId(batch.propId)
         batch.isAiCrystal && batch.textureKind == TextureKind.AI_CRYSTAL_CORE ->
           textureAtlas.getAiCrystalTextureId(batch.propId).let { id ->
@@ -387,11 +436,57 @@ class GLAtelierRenderer(
       GLES30.glBindVertexArray(batch.vaoId)
       GLES30.glDrawElements(GLES30.GL_TRIANGLES, batch.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
     }
+
+    var hasShadowQuads = false
+    for (batch in list) {
+      if (batch.isShadowQuad) {
+        hasShadowQuads = true
+      } else {
+        renderBatch(batch)
+      }
+    }
+
+    if (hasShadowQuads) {
+      GLES30.glEnable(GLES30.GL_BLEND)
+      GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
+      GLES30.glDepthMask(false)
+      for (batch in list) {
+        if (batch.isShadowQuad) {
+          renderBatch(batch)
+        }
+      }
+      GLES30.glDepthMask(true)
+      GLES30.glDisable(GLES30.GL_BLEND)
+    }
+  }
+
+  private fun clearAutoStairState(cooldownNs: Long = 0L, nowNs: Long = System.nanoTime()) {
+    if (cooldownNs > 0L) {
+      stairTriggerCooldownUntilNs = nowNs + cooldownNs
+    }
+    if (isAutoStairActive || lastReportedAutoStair) {
+      isAutoStairActive = false
+      lastReportedAutoStair = false
+      onAutoStairChanged(false, null)
+    }
   }
 
   private fun updateMovement(dt: Float, nowNs: Long) {
     val manualMove = abs(moveForwardInput) > 0.03f || abs(moveStrafeInput) > 0.03f
-    if (manualMove) {
+    val dragBackCancel = isAutoStairActive && (
+      moveForwardInput < -0.15f ||
+        (manualMove && (nowNs - autoStairArmNs) > 550_000_000L)
+      )
+
+    if (dragBackCancel) {
+      waypointQueue.clear()
+      pendingArrivalPose = null
+      focusGlideTarget = null
+      autoAlignActive = false
+      clearAutoStairState(cooldownNs = 1_100_000_000L, nowNs = nowNs)
+    }
+
+    if (manualMove && !isAutoStairActive) {
       waypointQueue.clear()
       pendingArrivalPose = null
       focusGlideTarget = null
@@ -405,6 +500,8 @@ class GLAtelierRenderer(
       val speed = 3.8f
       val dx = (fwdX * moveForwardInput + rightX * moveStrafeInput) * speed * dt
       val dz = (fwdZ * moveForwardInput + rightZ * moveStrafeInput) * speed * dt
+      val prevX = camX
+      val prevZ = camZ
       val (nx, nz) = NavigationAndPhysics.moveWithViewingBuffers(
         currentX = camX,
         currentZ = camZ,
@@ -412,9 +509,31 @@ class GLAtelierRenderer(
         deltaZ = dz,
         floorZones = currentWorld.floorZones,
         stationBuffers = currentWorld.stationBuffers,
+        passThroughStations = true,
       )
       camX = nx
       camZ = nz
+
+      if (nowNs >= stairTriggerCooldownUntilNs) {
+        val stairPlan = NavigationAndPhysics.detectAutoStairTraverse(
+          prevX = prevX,
+          prevZ = prevZ,
+          curX = camX,
+          curZ = camZ,
+          currentFloorY = currentFloorY,
+          world = currentWorld,
+        )
+        if (stairPlan != null) {
+          waypointQueue.clear()
+          waypointQueue.addAll(stairPlan.waypoints)
+          pendingArrivalPose = stairPlan.arrivalYawDeg to stairPlan.arrivalPitchDeg
+          autoAlignActive = true
+          isAutoStairActive = true
+          autoStairArmNs = nowNs
+          lastReportedAutoStair = true
+          onAutoStairChanged(true, stairPlan.label)
+        }
+      }
     } else {
       val focusTarget = focusGlideTarget
       val nextWp = waypointQueue.firstOrNull()
@@ -440,10 +559,17 @@ class GLAtelierRenderer(
         val dx = nextWp.first - camX
         val dz = nextWp.second - camZ
         val dist = sqrt(dx * dx + dz * dz)
-        if (dist < 0.18f) {
+        val arriveThreshold = if (waypointQueue.size == 1) 0.06f else 0.18f
+        if (dist < arriveThreshold) {
+          if (waypointQueue.size == 1 &&
+            NavigationAndPhysics.isInsideWalkableFloor(nextWp.first, nextWp.second, currentWorld.floorZones)
+          ) {
+            camX = nextWp.first
+            camZ = nextWp.second
+          }
           waypointQueue.removeFirst()
         } else {
-          val walkSpeed = 8.8f
+          val walkSpeed = if (isAutoStairActive) 6.6f else 8.8f
           val step = (walkSpeed * dt).coerceAtMost(dist)
           val moveX = (dx / dist) * step
           val moveZ = (dz / dist) * step
@@ -454,6 +580,7 @@ class GLAtelierRenderer(
             deltaZ = moveZ,
             floorZones = currentWorld.floorZones,
             stationBuffers = currentWorld.stationBuffers,
+            passThroughStations = true,
           )
           val moved = hypot(nx - camX, nz - camZ)
           if (moved < step * 0.15f &&
@@ -487,13 +614,20 @@ class GLAtelierRenderer(
             pitchDeg = targetPitch
             pendingArrivalPose = null
             autoAlignActive = false
+            clearAutoStairState(cooldownNs = 900_000_000L, nowNs = nowNs)
             lastLookInputNs = nowNs
           }
         } else {
           autoAlignActive = false
+          clearAutoStairState(cooldownNs = 700_000_000L, nowNs = nowNs)
         }
-      } else if (autoLevelPitchEnabled && (nowNs - lastLookInputNs) > 650_000_000L) {
-        pitchDeg = NavigationAndPhysics.glidePitchTowardEyeLevel(pitchDeg, restingPitchDeg, dt)
+      } else {
+        if (isAutoStairActive) {
+          clearAutoStairState(cooldownNs = 700_000_000L, nowNs = nowNs)
+        }
+        if (autoLevelPitchEnabled && (nowNs - lastLookInputNs) > 650_000_000L) {
+          pitchDeg = NavigationAndPhysics.glidePitchTowardEyeLevel(pitchDeg, restingPitchDeg, dt)
+        }
       }
     }
 
@@ -557,24 +691,84 @@ class GLAtelierRenderer(
     }
   }
 
+  fun markInteractionWake() {
+    lastWakeEventNs = System.nanoTime()
+  }
+
+  fun isRenderAnimationActive(): Boolean {
+    val nowNs = System.nanoTime()
+    if ((nowNs - lastWakeEventNs) < 1_800_000_000L) return true
+    if (glActions.isNotEmpty()) return true
+    if (abs(moveForwardInput) > 0.01f || abs(moveStrafeInput) > 0.01f) return true
+    if (waypointQueue.isNotEmpty() || focusGlideTarget != null || autoAlignActive || isAutoStairActive) return true
+    if (pendingTelemetry != null || pendingHaloSlots != null || pendingArrival != null ||
+      pendingDynamicSockets != null || pendingAiCrystals != null || pendingDoorBadges != null ||
+      pendingWallWidgets != null || pendingWallPosters != null
+    ) return true
+    if (smoothedAudioLevel > 0.015f && isAudioReactiveZone(currentZone?.id)) return true
+    if (abs(camY - (currentFloorY + eyeHeight)) > 0.004f) return true
+    if (autoLevelPitchEnabled && abs(pitchDeg - restingPitchDeg) > 0.35f) return true
+    return false
+  }
+
   fun setMoveInput(strafe: Float, forward: Float) {
+    if (abs(strafe) > 0.01f || abs(forward) > 0.01f) {
+      markInteractionWake()
+    }
     moveStrafeInput = strafe.coerceIn(-1f, 1f)
     moveForwardInput = forward.coerceIn(-1f, 1f)
   }
 
   fun addLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
+    markInteractionWake()
     glActions.add {
       autoAlignActive = false
       pendingArrivalPose = null
       focusGlideTarget = null
+      if (isAutoStairActive && (abs(deltaYawDeg) > 1.2f || abs(deltaPitchDeg) > 1.2f)) {
+        waypointQueue.clear()
+        clearAutoStairState(cooldownNs = 900_000_000L)
+      }
       lastLookInputNs = System.nanoTime()
       yawDeg = (yawDeg + deltaYawDeg) % 360f
       pitchDeg = (pitchDeg + deltaPitchDeg).coerceIn(-64f, 64f)
     }
   }
 
-  fun resetToSpawn() {
+  fun restorePose(x: Float, z: Float, targetYawDeg: Float, targetPitchDeg: Float) {
+    val safeX = x.coerceIn(-11.0f, 11.2f)
+    val safeZ = z.coerceIn(-11.0f, 14.2f)
+    if (!NavigationAndPhysics.isInsideWalkableFloor(safeX, safeZ, currentWorld.floorZones)) return
+    val matchedZone = NavigationAndPhysics.findZoneAt(safeX, safeZ, currentWorld.zones)
+    teleportToPose(safeX, safeZ, targetYawDeg, targetPitchDeg, matchedZone)
+  }
+
+  fun glideToSpawn() {
+    markInteractionWake()
+    val bridge = currentWorld.zones.firstOrNull { it.id == "bridge" } ?: return
     glActions.add {
+      clearAutoStairState()
+      focusGlideTarget = null
+      val path = NavigationAndPhysics.computeZoneWaypointPathToPoint(
+        startX = camX,
+        startZ = camZ,
+        startCameraY = camY,
+        targetZone = bridge,
+        targetX = currentWorld.spawnX,
+        targetZ = currentWorld.spawnZ,
+        world = currentWorld,
+      )
+      waypointQueue.clear()
+      waypointQueue.addAll(path)
+      pendingArrivalPose = currentWorld.spawnYawDeg to currentWorld.spawnPitchDeg
+      autoAlignActive = true
+    }
+  }
+
+  fun resetToSpawn() {
+    markInteractionWake()
+    glActions.add {
+      clearAutoStairState()
       waypointQueue.clear()
       pendingArrivalPose = null
       focusGlideTarget = null
@@ -593,6 +787,7 @@ class GLAtelierRenderer(
   }
 
   fun handleTap(touchX: Float, touchY: Float) {
+    markInteractionWake()
     glActions.add {
       val ray = NavigationAndPhysics.screenPointToRay(
         touchX = touchX,
@@ -688,25 +883,34 @@ class GLAtelierRenderer(
   fun walkToZone(zone: ZoneConfig, instant: Boolean = false) {
     glActions.add {
       focusGlideTarget = null
+      val arrival = NavigationAndPhysics.resolveZoneArrivalPose(camX, camZ, camY, zone, currentWorld)
       if (instant) {
         waypointQueue.clear()
         pendingArrivalPose = null
         autoAlignActive = false
-        camX = zone.waypointX
-        camZ = zone.waypointZ
+        camX = arrival.x
+        camZ = arrival.z
         currentFloorY = zone.baseFloorY
         camY = zone.baseFloorY + eyeHeight
-        yawDeg = zone.arrivalYawDeg
-        pitchDeg = zone.arrivalPitchDeg
+        yawDeg = arrival.yawDeg
+        pitchDeg = arrival.pitchDeg
         lastLookInputNs = System.nanoTime()
         updateMatrices()
         updateCenterGaze()
         emitPoseIfNeeded(force = true, nowNs = System.nanoTime())
       } else {
-        val path = NavigationAndPhysics.computeZoneWaypointPath(camX, camZ, camY, zone, currentWorld)
+        val path = NavigationAndPhysics.computeZoneWaypointPathToPoint(
+          startX = camX,
+          startZ = camZ,
+          startCameraY = camY,
+          targetZone = zone,
+          targetX = arrival.x,
+          targetZ = arrival.z,
+          world = currentWorld,
+        )
         waypointQueue.clear()
         waypointQueue.addAll(path)
-        pendingArrivalPose = zone.arrivalYawDeg to zone.arrivalPitchDeg
+        pendingArrivalPose = arrival.yawDeg to arrival.pitchDeg
         autoAlignActive = true
       }
     }
@@ -780,6 +984,10 @@ class GLAtelierRenderer(
     autoLevelPitchEnabled = enabled
   }
 
+  fun setAudioPlaying(playing: Boolean) {
+    isAudioPlaying = playing
+  }
+
   private fun computeWeatherMode(hour: Float, preset: SkyMoodPreset): Int {
     if (preset != SkyMoodPreset.AUTO) return preset.weatherFx.shaderId
     return when {
@@ -840,6 +1048,12 @@ class GLAtelierRenderer(
   }
 
   companion object {
+    /**
+     * Scopes live music conduit & accent illumination strictly to Acoustics Studio and Ship Deck.
+     */
+    internal fun isAudioReactiveZone(zoneId: String?): Boolean =
+      zoneId == "studio" || zoneId == "bridge"
+
     private const val VERTEX_SHADER = """#version 300 es
 layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
@@ -883,6 +1097,10 @@ uniform vec3 uSkyTop;
 uniform vec3 uSkyHorizon;
 uniform int uWeatherMode;
 uniform vec3 uBounceTint;
+uniform int uIsShadowQuad;
+uniform int uIsAcousticAccent;
+uniform float uAudioLevel;
+uniform int uIsAudioReactiveZone;
 
 out vec4 fragColor;
 
@@ -893,6 +1111,15 @@ float hash21(vec2 p) {
 }
 
 void main() {
+  if (uIsShadowQuad == 1) {
+    vec2 centered = abs(vTexCoord - 0.5) * 2.0;
+    float boxDist = length(max(centered - vec2(0.42), vec2(0.0))) / 0.58;
+    float radialDist = length(centered);
+    float falloff = smoothstep(1.02, 0.14, mix(radialDist, boxDist, 0.58));
+    fragColor = vec4(0.03, 0.035, 0.045, falloff * 0.48);
+    return;
+  }
+
   vec3 N = normalize(vNormal);
   vec3 V = normalize(uCamPos - vWorldPos);
 
@@ -942,17 +1169,23 @@ void main() {
     albedo = envColor * texColor;
   }
 
-  // Warm Nautilus hemisphere lighting with subtle exterior weather/time bounce
+  // Cyber-industrial directional key (-0.4, 0.85, 0.35), warm floor bounce, and grazing Fresnel rim
   float hemi = N.y * 0.5 + 0.5;
-  vec3 ambient = (mix(vec3(0.22, 0.20, 0.20), vec3(0.54, 0.52, 0.50), hemi) * 0.80 + uBounceTint * 0.24) * uAmbientBoost;
+  vec3 ambient = (mix(vec3(0.20, 0.19, 0.20), vec3(0.50, 0.49, 0.48), hemi) * 0.76 + uBounceTint * 0.20) * uAmbientBoost;
 
-  vec3 keyDir = normalize(vec3(0.38, 0.85, 0.35));
-  float keyDiff = max(dot(N, keyDir), 0.0) * 0.46;
+  vec3 keyDir = normalize(vec3(-0.4, 0.85, 0.35));
+  float keyDiff = max(dot(N, keyDir), 0.0) * 0.52;
 
-  vec3 fillDir = normalize(vec3(-0.62, 0.30, -0.58));
-  float fillDiff = max(dot(N, fillDir), 0.0) * 0.24;
+  vec3 fillDir = normalize(vec3(0.60, 0.26, -0.58));
+  float fillDiff = max(dot(N, fillDir), 0.0) * 0.20;
 
-  vec3 lit = albedo * (ambient + vec3(keyDiff + fillDiff));
+  float floorBounceMask = smoothstep(0.35, -1.0, N.y) * 0.24 + (1.0 - abs(N.y)) * 0.10;
+  vec3 floorBounce = vec3(0.28, 0.17, 0.10) * floorBounceMask * uAmbientBoost;
+
+  float fresnelRim = pow(1.0 - max(dot(N, V), 0.0), 3.1) * 0.15;
+  vec3 rimTint = mix(vec3(0.85, 0.54, 0.31), vec3(0.31, 0.82, 0.77), clamp(hemi, 0.0, 1.0)) * fresnelRim;
+
+  vec3 lit = albedo * (ambient + vec3(keyDiff + fillDiff) + floorBounce) + rimTint;
 
   float emissiveScale = uEmissive;
   if (uIsSocialAccent == 1 && uSanctuaryMute > 0.5) {
@@ -961,8 +1194,22 @@ void main() {
   }
 
   if (uIsConduit == 1) {
-    float wave = 0.65 + 0.35 * sin(uTime * 3.4 - (vWorldPos.x + vWorldPos.z) * 1.4);
-    emissiveScale *= wave;
+    if (uIsAudioReactiveZone == 1 && uAudioLevel > 0.01) {
+      float pulseWave = 0.5 + 0.5 * sin(uTime * 5.8 - (vWorldPos.x * 1.45 + vWorldPos.z * 1.15));
+      emissiveScale *= (0.58 + uAudioLevel * (0.42 + 0.58 * pulseWave));
+      lit += mix(vec3(0.85, 0.54, 0.31), vec3(0.31, 0.82, 0.77), pulseWave) * uAudioLevel * 0.22;
+    } else {
+      emissiveScale *= 0.58;
+    }
+  }
+
+  if (uIsAcousticAccent == 1) {
+    if (uAudioLevel > 0.01) {
+      float baffleWave = 0.5 + 0.5 * sin(uTime * 4.4 + vWorldPos.z * 2.1);
+      float acousticGlow = uAudioLevel * (0.30 + 0.34 * baffleWave);
+      emissiveScale += acousticGlow;
+      lit += vec3(0.85, 0.54, 0.31) * acousticGlow * 0.24;
+    }
   }
 
   lit += albedo * emissiveScale;
@@ -974,7 +1221,7 @@ void main() {
 
   float dist = length(uCamPos - vWorldPos);
   float fog = clamp((dist - 12.0) / 22.0, 0.0, 0.28);
-  vec3 fogColor = vec3(0.08, 0.07, 0.06);
+  vec3 fogColor = vec3(0.07, 0.078, 0.09);
   fragColor = vec4(mix(lit, fogColor, fog), 1.0);
 }
 """

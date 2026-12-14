@@ -338,4 +338,410 @@ class HouseAndPhysicsTest {
         .all { it.color == RoomAccentColor.ROSE.colorInt }
     )
   }
+
+  @Test
+  fun `chamfered pit-lane garage stairwell slides smoothly around L-turn corners`() {
+    // Approach inside wall at top of descending Pit-Lane ramp with an oblique push
+    val (sx1, sz1) = NavigationAndPhysics.moveWithViewingBuffers(
+      currentX = 4.28f,
+      currentZ = 6.18f,
+      deltaX = -0.35f,
+      deltaZ = 0.28f,
+      floorZones = world.floorZones,
+      stationBuffers = world.stationBuffers,
+    )
+    assertTrue("Chamfered slide around upper stairwell corner must advance", sx1 != 4.28f || sz1 != 6.18f)
+    assertTrue(
+      "Sliding step must remain on walkable floor",
+      NavigationAndPhysics.isInsideWalkableFloor(sx1, sz1, world.floorZones),
+    )
+
+    // Walk onto descending ramp & lower landing smoothly
+    val rampMidY = NavigationAndPhysics.resolveFloorElevation(5.3f, 7.2f, world.floorZones, -0.5f)
+    assertTrue("Descending ramp should slope smoothly below 0m toward -2.4m", rampMidY < -0.2f && rampMidY > -2.4f)
+
+    // Lower stairwell exit at (6.5, 8.2) should remain clear and walkable
+    assertTrue(NavigationAndPhysics.isInsideWalkableFloor(6.5f, 8.2f, world.floorZones))
+    val (sx2, sz2) = NavigationAndPhysics.moveWithViewingBuffers(
+      currentX = 6.45f,
+      currentZ = 8.15f,
+      deltaX = 0.35f,
+      deltaZ = 0.35f,
+      floorZones = world.floorZones,
+      stationBuffers = world.stationBuffers,
+    )
+    assertTrue("Exit into Pit-Lane Garage should not snag", sz2 > 8.15f)
+  }
+
+  @Test
+  fun `plaque auto-fit scales long labels inside max width and studio has acoustic baffle accents`() {
+    val paint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+      typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+    }
+    val plaques = listOf("WORKSHOP", "PIT-LANE GARAGE", "ACOUSTICS STUDIO", "KINEMATICS", "BIOMETRIC SAFE")
+    for (title in plaques) {
+      val maxWidth = 216f
+      val fitted = DynamicTextureAtlas.fitTextSize(paint, title, maxWidth = maxWidth, maxSize = 31f, minSize = 11f)
+      paint.textSize = fitted
+      assertTrue("Plaque '$title' must fit within ${maxWidth}px (was ${paint.measureText(title)})", paint.measureText(title) <= maxWidth)
+    }
+
+    assertTrue(
+      "Acoustics Studio should define subtle acoustic baffle accent meshes",
+      world.architectureBoxes.any { it.zoneId == "studio" && it.isAcousticAccent },
+    )
+    val drafting = world.stations.first { it.id == "studio_drafting" }
+    assertTrue(
+      "Drafting canvas emissive must stay calibrated (<= 0.30)",
+      drafting.parts.filter { it.texture == TextureKind.DRAFTING_CANVAS }.all { it.emissive <= 0.30f },
+    )
+  }
+
+  @Test
+  fun `passThroughStations lets user walk cleanly through app pedestals, AI crystals, and desks`() {
+    // Walk straight North through the center Ship Deck pedestal (-0.63, -1.55)
+    var px = -0.63f
+    var pz = -0.70f
+    repeat(6) {
+      val next = NavigationAndPhysics.moveWithViewingBuffers(
+        currentX = px,
+        currentZ = pz,
+        deltaX = 0f,
+        deltaZ = -0.35f,
+        floorZones = world.floorZones,
+        stationBuffers = world.stationBuffers,
+        passThroughStations = true,
+      )
+      px = next.first
+      pz = next.second
+    }
+    assertTrue("User must pass cleanly north past deck pedestal (z=$pz)", pz < -2.2f)
+
+    // Walk straight across AI Observatory Holo-Table & crystal ring in AI Lab
+    var ax = 0f
+    var az = 8.0f
+    repeat(8) {
+      val next = NavigationAndPhysics.moveWithViewingBuffers(
+        currentX = ax,
+        currentZ = az,
+        deltaX = 0f,
+        deltaZ = 0.40f,
+        floorZones = world.floorZones,
+        stationBuffers = world.stationBuffers,
+        passThroughStations = true,
+      )
+      ax = next.first
+      az = next.second
+    }
+    assertTrue("User must pass cleanly through AI Lab holo-table/crystals (z=$az)", az > 10.8f)
+
+    // Walkable exterior room bounds must still hold (e.g. cannot leave Workshop West wall)
+    val clamped = NavigationAndPhysics.moveWithViewingBuffers(
+      currentX = -10.85f,
+      currentZ = 0f,
+      deltaX = -0.50f,
+      deltaZ = 0f,
+      floorZones = world.floorZones,
+      stationBuffers = world.stationBuffers,
+      passThroughStations = true,
+    )
+    assertTrue("Exterior Workshop floor edge must remain bounded", clamped.first >= -11.0f)
+  }
+
+  @Test
+  fun `ship deck ocean horizon window sits cleanly in front of recessed vault steel wall with clear sightline`() {
+    val oceanGlass = world.architectureBoxes.first { it.zoneId == "bridge" && it.isSkyGlass && it.minZ < -3.0f }
+    val vaultSouthWall = world.architectureBoxes.first {
+      it.zoneId == "vault" && it.minZ >= -4.5f && it.maxZ <= -4.25f && it.maxX > 0f
+    }
+    assertTrue(
+      "Vault steel backing (maxZ=${vaultSouthWall.maxZ}) must stay behind Ship Deck ocean glass (minZ=${oceanGlass.minZ})",
+      vaultSouthWall.maxZ < oceanGlass.minZ,
+    )
+
+    // Verify ray from Bridge spawn to left, center, and right of the ocean window hits nothing before the glass
+    val sampleXs = listOf(-1.4f, -0.3f, 0.9f)
+    for (tx in sampleXs) {
+      val dx = tx - world.spawnX
+      val dy = 2.25f - world.spawnY
+      val dz = oceanGlass.maxZ - world.spawnZ
+      val len = kotlin.math.sqrt(dx * dx + dy * dy + dz * dz)
+      val ray = Ray(Vec3(world.spawnX, world.spawnY, world.spawnZ), Vec3(dx / len, dy / len, dz / len))
+      val glassHitDist = NavigationAndPhysics.rayIntersectsAabb(
+        ray,
+        Aabb3(oceanGlass.minX, oceanGlass.minY, oceanGlass.minZ, oceanGlass.maxX, oceanGlass.maxY, oceanGlass.maxZ),
+      )
+      assertNotNull("Expected Ship Deck ray at x=$tx to hit ocean glass", glassHitDist)
+
+      val wallOccluded = world.architectureBoxes.any { box ->
+        if (box.isSkyGlass || box.isConduit) return@any false
+        val d = NavigationAndPhysics.rayIntersectsAabb(
+          ray,
+          Aabb3(box.minX, box.minY, box.minZ, box.maxX, box.maxY, box.maxZ),
+        )
+        d != null && d < glassHitDist!! - 0.02f
+      }
+      assertTrue("Ocean window sightline at x=$tx must not be covered by any wall", !wallOccluded)
+    }
+  }
+
+  @Test
+  fun `entering any room or returning to ship deck places camera just inside the doorway facing inward`() {
+    val byId = world.zones.associateBy { it.id }
+
+    // Wing entry coordinates stay right inside their respective doorways facing inward
+    assertEquals(-4.85f, byId.getValue("foundry").waypointX, 0.01f)
+    assertEquals(0.0f, byId.getValue("foundry").waypointZ, 0.01f)
+    assertEquals(-90.0f, byId.getValue("foundry").arrivalYawDeg, 0.01f)
+
+    assertEquals(4.85f, byId.getValue("studio").waypointX, 0.01f)
+    assertEquals(0.0f, byId.getValue("studio").waypointZ, 0.01f)
+    assertEquals(90.0f, byId.getValue("studio").arrivalYawDeg, 0.01f)
+
+    assertEquals(-4.85f, byId.getValue("sanctuary").waypointX, 0.01f)
+    assertEquals(-8.30f, byId.getValue("sanctuary").waypointZ, 0.01f)
+    assertEquals(-90.0f, byId.getValue("sanctuary").arrivalYawDeg, 0.01f)
+
+    assertEquals(2.55f, byId.getValue("vault").waypointX, 0.01f)
+    assertEquals(-4.95f, byId.getValue("vault").waypointZ, 0.01f)
+    assertEquals(0.0f, byId.getValue("vault").arrivalYawDeg, 0.01f)
+
+    assertEquals(0.0f, byId.getValue("aicore").waypointX, 0.01f)
+    assertEquals(6.50f, byId.getValue("aicore").waypointZ, 0.01f)
+    assertEquals(180.0f, byId.getValue("aicore").arrivalYawDeg, 0.01f)
+
+    assertEquals(5.35f, byId.getValue("arena").waypointX, 0.01f)
+    assertEquals(8.75f, byId.getValue("arena").waypointZ, 0.01f)
+
+    // Contextual returns to Ship Deck land inside the corresponding doorway facing inward
+    val bridge = byId.getValue("bridge")
+    val fromFoundry = NavigationAndPhysics.resolveZoneArrivalPose(-9.0f, 0.0f, 1.62f, bridge, world)
+    assertEquals(-3.45f, fromFoundry.x, 0.01f)
+    assertEquals(0.0f, fromFoundry.z, 0.01f)
+    assertEquals(90.0f, fromFoundry.yawDeg, 0.01f)
+
+    val fromVault = NavigationAndPhysics.resolveZoneArrivalPose(2.0f, -8.0f, 1.62f, bridge, world)
+    assertEquals(2.55f, fromVault.x, 0.01f)
+    assertEquals(-3.45f, fromVault.z, 0.01f)
+    assertEquals(180.0f, fromVault.yawDeg, 0.01f)
+
+    val fromSanctuary = NavigationAndPhysics.resolveZoneArrivalPose(-7.5f, -7.0f, 3.82f, bridge, world)
+    assertEquals(-3.20f, fromSanctuary.x, 0.01f)
+    assertEquals(-3.45f, fromSanctuary.z, 0.01f)
+    assertEquals(180.0f, fromSanctuary.yawDeg, 0.01f)
+
+    for (wing in listOf("foundry", "studio", "sanctuary", "vault", "aicore", "arena")) {
+      val w = byId.getValue(wing)
+      val ret = NavigationAndPhysics.resolveZoneArrivalPose(w.waypointX, w.waypointZ, w.baseFloorY + 1.62f, bridge, world)
+      assertTrue(
+        "Contextual return from $wing (${ret.x}, ${ret.z}) must be on walkable Bridge floor",
+        NavigationAndPhysics.isInsideWalkableFloor(ret.x, ret.z, world.floorZones),
+      )
+    }
+  }
+
+  @Test
+  fun `every dynamic socket rail slot clears all stations and interior furniture without wall overlap`() {
+    assertEquals(7, world.socketRails.size)
+    val zonesById = world.zones.associateBy { it.id }
+
+    fun boxesOverlap(a: Aabb3, b: Aabb3): Boolean {
+      return a.minX < b.maxX && a.maxX > b.minX &&
+        a.minY < b.maxY && a.maxY > b.minY &&
+        a.minZ < b.maxZ && a.maxZ > b.minZ
+    }
+
+    for (rail in world.socketRails) {
+      val zone = zonesById.getValue(rail.zoneId)
+      val zoneStations = world.stations.filter { it.zoneId == rail.zoneId }
+      val interiorProps = world.architectureBoxes.filter { box ->
+        box.zoneId == rail.zoneId &&
+          !box.isSkyGlass &&
+          (box.maxY - box.minY) < 3.0f && // skip full-height perimeter walls
+          box.minY > zone.baseFloorY - 0.1f // skip floor slabs
+      }
+
+      for (idx in 0 until rail.maxSlots) {
+        val sx = rail.originX + rail.stepX * idx
+        val sy = rail.originY
+        val sz = rail.originZ + rail.stepZ * idx
+        val half = 0.22f
+        val depth = 0.08f
+        val minX = sx - if (rail.normalX == 0f) half else depth
+        val maxX = sx + if (rail.normalX == 0f) half else depth
+        val minZ = sz - if (rail.normalZ == 0f) half else depth
+        val maxZ = sz + if (rail.normalZ == 0f) half else depth
+        val slotBox = Aabb3(minX - 0.05f, sy - 0.25f, minZ - 0.05f, maxX + 0.05f, sy + 0.25f, maxZ + 0.05f)
+
+        assertTrue(
+          "Socket ${rail.id}[$idx] at ($sx, $sy, $sz) must stay inside ${rail.zoneId} bounds",
+          sx in (zone.minX + 0.15f)..(zone.maxX - 0.15f) &&
+            sz in (zone.minZ + 0.15f)..(zone.maxZ - 0.15f) &&
+            sy > zone.baseFloorY + 0.8f,
+        )
+
+        for (station in zoneStations) {
+          assertTrue(
+            "Socket ${rail.id}[$idx] overlaps station ${station.id}",
+            !boxesOverlap(slotBox, station.hitBox),
+          )
+        }
+
+        for (prop in interiorProps) {
+          val pBox = Aabb3(prop.minX, prop.minY, prop.minZ, prop.maxX, prop.maxY, prop.maxZ)
+          assertTrue(
+            "Socket ${rail.id}[$idx] overlaps interior prop (${prop.minX}..${prop.maxX}, ${prop.minY}..${prop.maxY}, ${prop.minZ}..${prop.maxZ})",
+            !boxesOverlap(slotBox, pBox),
+          )
+        }
+      }
+    }
+  }
+
+  @Test
+  fun `decramped library and garage preserve clear walking aisles around doorways`() {
+    val byId = world.zones.associateBy { it.id }
+    val sanctuaryDoor = byId.getValue("sanctuary")
+    val docPress = world.stations.first { it.id == "sanctuary_doc_press" }
+    val notesDesk = world.stations.first { it.id == "sanctuary_notes_desk" }
+    assertTrue("Library doc press must clear South-East doorway aisle", docPress.hitBox.minZ > sanctuaryDoor.waypointZ + 1.0f || docPress.hitBox.maxX < sanctuaryDoor.waypointX - 0.5f)
+    assertTrue("Library notes desk must stay clear of doorway", notesDesk.hitBox.maxZ - notesDesk.hitBox.minZ <= 1.5f)
+
+    val arenaDoor = byId.getValue("arena")
+    val warTable = world.stations.first { it.id == "arena_war_table" }
+    val distToTable = kotlin.math.hypot(
+      (warTable.hitBox.centerX - arenaDoor.waypointX).toDouble(),
+      (warTable.hitBox.centerZ - arenaDoor.waypointZ).toDouble(),
+    )
+    assertTrue("Garage war table should sit well into the room (dist=$distToTable)", distToTable >= 1.6)
+  }
+
+  @Test
+  fun `automatic stairway traversal detects all three stairways in both directions and respects 360 stick`() {
+    // 1. AI Core ramp descending South -> North
+    val aiDown = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = 0f,
+      prevZ = 4.65f,
+      curX = 0f,
+      curZ = 4.72f,
+      currentFloorY = 0.0f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan descending into AI Lab", aiDown)
+    assertEquals("aicore", aiDown!!.targetZoneId)
+    val aiEnd = aiDown.waypoints.last()
+    assertTrue(NavigationAndPhysics.resolveFloorElevation(aiEnd.first, aiEnd.second, world.floorZones, -0.8f) < -0.5f)
+
+    // AI Core ramp ascending North -> South
+    val aiUp = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = 0f,
+      prevZ = 5.75f,
+      curX = 0f,
+      curZ = 5.65f,
+      currentFloorY = -0.8f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan ascending out of AI Lab", aiUp)
+    assertEquals("bridge", aiUp!!.targetZoneId)
+    val bridgeFromAi = aiUp.waypoints.last()
+    assertEquals(0f, NavigationAndPhysics.resolveFloorElevation(bridgeFromAi.first, bridgeFromAi.second, world.floorZones, 0.0f), 0.01f)
+
+    // 2. Timber Library ramp ascending & descending
+    val libUp = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = -3.2f,
+      prevZ = -4.55f,
+      curX = -3.2f,
+      curZ = -4.65f,
+      currentFloorY = 0.0f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan ascending to Timber Library", libUp)
+    assertEquals("sanctuary", libUp!!.targetZoneId)
+    val libEnd = libUp.waypoints.last()
+    assertEquals(2.2f, NavigationAndPhysics.resolveFloorElevation(libEnd.first, libEnd.second, world.floorZones, 2.2f), 0.01f)
+
+    val libDown = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = -3.8f,
+      prevZ = -8.3f,
+      curX = -3.65f,
+      curZ = -8.3f,
+      currentFloorY = 2.2f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan descending from Timber Library", libDown)
+    assertEquals("bridge", libDown!!.targetZoneId)
+
+    // 3. Pit-Lane Garage L-bend descending & ascending
+    val garageDown = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = 3.2f,
+      prevZ = 4.65f,
+      curX = 3.2f,
+      curZ = 4.75f,
+      currentFloorY = 0.0f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan descending to Pit-Lane Garage", garageDown)
+    assertEquals("arena", garageDown!!.targetZoneId)
+    val garageEnd = garageDown.waypoints.last()
+    assertEquals(-2.4f, NavigationAndPhysics.resolveFloorElevation(garageEnd.first, garageEnd.second, world.floorZones, -2.4f), 0.01f)
+
+    val garageUp = NavigationAndPhysics.detectAutoStairTraverse(
+      prevX = 5.35f,
+      prevZ = 7.90f,
+      curX = 5.35f,
+      curZ = 7.80f,
+      currentFloorY = -2.4f,
+      world = world,
+    )
+    assertNotNull("Expected auto-stair plan ascending from Pit-Lane Garage", garageUp)
+    assertEquals("bridge", garageUp!!.targetZoneId)
+
+    // 4. Backward or idle delta does not trigger auto-climb
+    assertNull(
+      NavigationAndPhysics.detectAutoStairTraverse(
+        prevX = 0f,
+        prevZ = 4.72f,
+        curX = 0f,
+        curZ = 4.72f,
+        currentFloorY = 0.0f,
+        world = world,
+      )
+    )
+
+    // 5. 360 Analog Move Stick tests
+    assertEquals(0f to 0f, NavigationAndPhysics.computeAnalogMoveStick(0.05f, 0.06f))
+    val nearNorth = NavigationAndPhysics.computeAnalogMoveStick(0.06f, 0.90f)
+    assertEquals(0f, nearNorth.first, 0.0001f)
+    assertTrue(nearNorth.second > 0.7f)
+    val diagonal = NavigationAndPhysics.computeAnalogMoveStick(0.75f, 0.75f)
+    assertEquals(diagonal.first, diagonal.second, 0.01f)
+    assertTrue(diagonal.first > 0.5f)
+  }
+
+  @Test
+  fun `gl frame pacer and home press policy respect battery thermal and double-tap home rules`() {
+    assertEquals(
+      FramePacingAction.SLEEP_INDEFINITE,
+      GLFramePacer.decide(isAnimating = true, isPowerSave = false, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = true).action,
+    )
+    assertEquals(
+      FramePacingAction.SLEEP_INDEFINITE,
+      GLFramePacer.decide(isAnimating = false, isPowerSave = true, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false).action,
+    )
+    val idleNormal = GLFramePacer.decide(isAnimating = false, isPowerSave = false, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false)
+    assertEquals(FramePacingAction.SLEEP_MS, idleNormal.action)
+    assertEquals(350L, idleNormal.delayMs)
+
+    val ecoActive = GLFramePacer.decide(isAnimating = true, isPowerSave = true, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false)
+    assertEquals(FramePacingAction.ACTIVE_INTERVAL_MS, ecoActive.action)
+    assertEquals(33L, ecoActive.delayMs)
+
+    val normalActive = GLFramePacer.decide(isAnimating = true, isPowerSave = false, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false)
+    assertEquals(16L, normalActive.delayMs)
+
+    assertTrue(!HomePressPolicy.shouldResetToDeck(wasAlreadyForeground = false, lastHomeElapsedMs = 100L, nowElapsedMs = 400L))
+    assertTrue(!HomePressPolicy.shouldResetToDeck(wasAlreadyForeground = true, lastHomeElapsedMs = -1L, nowElapsedMs = 400L))
+    assertTrue(!HomePressPolicy.shouldResetToDeck(wasAlreadyForeground = true, lastHomeElapsedMs = 1000L, nowElapsedMs = 2200L))
+    assertTrue(HomePressPolicy.shouldResetToDeck(wasAlreadyForeground = true, lastHomeElapsedMs = 1000L, nowElapsedMs = 1450L))
+  }
 }

@@ -167,6 +167,8 @@ data class BoxSpec(
   val isConduit: Boolean = false,
   val isSkyGlass: Boolean = false,
   val isTerrainMesh: Boolean = false,
+  val isAcousticAccent: Boolean = false,
+  val isShadowQuad: Boolean = false,
   val zoneId: String? = null,
 )
 
@@ -235,7 +237,7 @@ object AtelierWorldConfig {
       "compactLabel": "Ship Deck",
       "minX": -4.2, "minZ": -4.2, "maxX": 4.2, "maxZ": 4.2,
       "baseFloorY": 0.0, "ceilingY": 4.0,
-      "waypointX": 0.0, "waypointZ": 2.45,
+      "waypointX": 0.0, "waypointZ": 3.45,
       "arrivalYaw": 0.0, "arrivalPitch": -6.0,
       "floorColor": "#634631",
       "wallColor": "#28201A",
@@ -252,8 +254,8 @@ object AtelierWorldConfig {
       "compactLabel": "AI Lab",
       "minX": -3.6, "minZ": 6.2, "maxX": 3.6, "maxZ": 12.6,
       "baseFloorY": -0.8, "ceilingY": 3.6,
-      "waypointX": 0.0, "waypointZ": 6.48,
-      "arrivalYaw": 180.0, "arrivalPitch": -10.0,
+      "waypointX": 0.0, "waypointZ": 6.50,
+      "arrivalYaw": 180.0, "arrivalPitch": -8.0,
       "floorColor": "#141D26",
       "wallColor": "#18222D",
       "ceilingColor": "#101720",
@@ -269,7 +271,7 @@ object AtelierWorldConfig {
       "compactLabel": "Workshop",
       "minX": -11.2, "minZ": -3.6, "maxX": -4.2, "maxZ": 3.6,
       "baseFloorY": 0.0, "ceilingY": 3.8,
-      "waypointX": -6.6, "waypointZ": 0.0,
+      "waypointX": -4.85, "waypointZ": 0.0,
       "arrivalYaw": -90.0, "arrivalPitch": -6.0,
       "floorColor": "#24252A",
       "wallColor": "#282623",
@@ -286,8 +288,8 @@ object AtelierWorldConfig {
       "compactLabel": "Studio",
       "minX": 4.2, "minZ": -3.6, "maxX": 11.2, "maxZ": 3.6,
       "baseFloorY": 0.0, "ceilingY": 3.8,
-      "waypointX": 6.2, "waypointZ": 0.0,
-      "arrivalYaw": 82.0, "arrivalPitch": -6.0,
+      "waypointX": 4.85, "waypointZ": 0.0,
+      "arrivalYaw": 90.0, "arrivalPitch": -6.0,
       "floorColor": "#362B23",
       "wallColor": "#2F2621",
       "ceilingColor": "#1B1714",
@@ -303,8 +305,8 @@ object AtelierWorldConfig {
       "compactLabel": "Library",
       "minX": -11.0, "minZ": -9.4, "maxX": -4.2, "maxZ": -4.2,
       "baseFloorY": 2.2, "ceilingY": 5.6,
-      "waypointX": -6.1, "waypointZ": -7.6,
-      "arrivalYaw": -102.0, "arrivalPitch": -6.0,
+      "waypointX": -4.85, "waypointZ": -8.3,
+      "arrivalYaw": -90.0, "arrivalPitch": -6.0,
       "floorColor": "#6A4B34",
       "wallColor": "#344239",
       "ceilingColor": "#242D28",
@@ -320,8 +322,8 @@ object AtelierWorldConfig {
       "compactLabel": "Vault",
       "minX": -1.8, "minZ": -11.2, "maxX": 4.6, "maxZ": -4.2,
       "baseFloorY": 0.0, "ceilingY": 3.8,
-      "waypointX": 1.5, "waypointZ": -6.8,
-      "arrivalYaw": -24.0, "arrivalPitch": -6.0,
+      "waypointX": 2.55, "waypointZ": -4.95,
+      "arrivalYaw": 0.0, "arrivalPitch": -6.0,
       "floorColor": "#1C2127",
       "wallColor": "#24262B",
       "ceilingColor": "#14161A",
@@ -337,8 +339,8 @@ object AtelierWorldConfig {
       "compactLabel": "Garage",
       "minX": 4.2, "minZ": 8.2, "maxX": 11.4, "maxZ": 14.2,
       "baseFloorY": -2.4, "ceilingY": 2.4,
-      "waypointX": 5.6, "waypointZ": 9.8,
-      "arrivalYaw": 108.0, "arrivalPitch": -6.0,
+      "waypointX": 5.35, "waypointZ": 8.75,
+      "arrivalYaw": 148.0, "arrivalPitch": -6.0,
       "floorColor": "#25262E",
       "wallColor": "#1E2028",
       "ceilingColor": "#111218",
@@ -357,23 +359,25 @@ object AtelierWorldConfig {
     { "id": "fz_ramp_sanctuary", "zoneId": "sanctuary", "minX": -4.2, "minZ": -9.4, "maxX": -2.2, "maxZ": -4.2, "yStart": 2.2, "yEnd": 0.0, "slopeAxis": "Z" },
     { "id": "fz_sanctuary", "zoneId": "sanctuary", "minX": -11.0, "minZ": -9.4, "maxX": -4.2, "maxZ": -4.2, "yStart": 2.2, "yEnd": 2.2, "slopeAxis": "NONE" },
     { "id": "fz_vault", "zoneId": "vault", "minX": -1.8, "minZ": -11.2, "maxX": 4.6, "maxZ": -4.2, "yStart": 0.0, "yEnd": 0.0, "slopeAxis": "NONE" },
-    { "id": "fz_arena_vestibule", "zoneId": "arena", "minX": 2.2, "minZ": 4.2, "maxX": 4.2, "maxZ": 6.2, "yStart": 0.0, "yEnd": 0.0, "slopeAxis": "NONE" },
-    { "id": "fz_ramp_arena", "zoneId": "arena", "minX": 4.2, "minZ": 4.2, "maxX": 6.4, "maxZ": 8.2, "yStart": 0.0, "yEnd": -2.4, "slopeAxis": "Z" },
+    { "id": "fz_arena_vestibule", "zoneId": "arena", "minX": 2.2, "minZ": 4.15, "maxX": 4.35, "maxZ": 6.15, "yStart": 0.0, "yEnd": 0.0, "slopeAxis": "NONE" },
+    { "id": "fz_arena_chamfer_top", "zoneId": "arena", "minX": 3.85, "minZ": 4.15, "maxX": 4.65, "maxZ": 6.00, "yStart": 0.0, "yEnd": 0.0, "slopeAxis": "NONE" },
+    { "id": "fz_ramp_arena", "zoneId": "arena", "minX": 4.15, "minZ": 4.2, "maxX": 6.45, "maxZ": 8.25, "yStart": 0.0, "yEnd": -2.4, "slopeAxis": "Z" },
+    { "id": "fz_arena_chamfer_bot", "zoneId": "arena", "minX": 4.2, "minZ": 7.95, "maxX": 6.75, "maxZ": 8.55, "yStart": -2.4, "yEnd": -2.4, "slopeAxis": "NONE" },
     { "id": "fz_arena", "zoneId": "arena", "minX": 4.2, "minZ": 8.2, "maxX": 11.4, "maxZ": 14.2, "yStart": -2.4, "yEnd": -2.4, "slopeAxis": "NONE" }
   ],
   "portals": [
-    { "from": "bridge", "to": "aicore", "via": [[0.0, 3.6], [0.0, 6.48]] },
-    { "from": "aicore", "to": "bridge", "via": [[0.0, 6.48], [0.0, 2.8]] },
-    { "from": "bridge", "to": "foundry", "via": [[-3.4, 0.2], [-5.2, 0.2]] },
-    { "from": "foundry", "to": "bridge", "via": [[-5.2, 0.2], [-3.0, 0.2]] },
-    { "from": "bridge", "to": "studio", "via": [[3.4, 0.2], [5.2, 0.2]] },
-    { "from": "studio", "to": "bridge", "via": [[5.2, 0.2], [3.0, 0.2]] },
-    { "from": "bridge", "to": "sanctuary", "via": [[-3.2, -3.6], [-3.2, -7.8], [-5.4, -7.2]] },
-    { "from": "sanctuary", "to": "bridge", "via": [[-5.0, -7.2], [-3.2, -7.8], [-3.2, -3.2]] },
-    { "from": "bridge", "to": "vault", "via": [[2.5, -3.5], [2.5, -5.2]] },
-    { "from": "vault", "to": "bridge", "via": [[2.5, -5.2], [2.5, -3.2]] },
-    { "from": "bridge", "to": "arena", "via": [[3.2, 3.5], [3.2, 5.2], [5.3, 5.2], [5.3, 8.8]] },
-    { "from": "arena", "to": "bridge", "via": [[5.3, 8.8], [5.3, 5.2], [3.2, 5.2], [3.2, 2.8]] }
+    { "from": "bridge", "to": "aicore", "via": [[0.0, 3.6], [0.0, 6.50]] },
+    { "from": "aicore", "to": "bridge", "via": [[0.0, 6.50], [0.0, 3.45]] },
+    { "from": "bridge", "to": "foundry", "via": [[-3.45, 0.0], [-4.85, 0.0]] },
+    { "from": "foundry", "to": "bridge", "via": [[-4.85, 0.0], [-3.45, 0.0]] },
+    { "from": "bridge", "to": "studio", "via": [[3.45, 0.0], [4.85, 0.0]] },
+    { "from": "studio", "to": "bridge", "via": [[4.85, 0.0], [3.45, 0.0]] },
+    { "from": "bridge", "to": "sanctuary", "via": [[-3.2, -3.5], [-3.2, -8.3], [-4.85, -8.3]] },
+    { "from": "sanctuary", "to": "bridge", "via": [[-4.85, -8.3], [-3.2, -8.3], [-3.2, -3.45]] },
+    { "from": "bridge", "to": "vault", "via": [[2.55, -3.45], [2.55, -4.95]] },
+    { "from": "vault", "to": "bridge", "via": [[2.55, -4.95], [2.55, -3.45]] },
+    { "from": "bridge", "to": "arena", "via": [[3.2, 3.5], [3.2, 5.2], [5.35, 5.2], [5.35, 8.75]] },
+    { "from": "arena", "to": "bridge", "via": [[5.35, 8.75], [5.35, 5.2], [3.2, 5.2], [3.2, 3.45]] }
   ]
 }
 """
@@ -534,16 +538,16 @@ object AtelierWorldConfig {
     // - NW opening X = [-4.2, -2.2] leads to Timber Library Ramp
     // - Center Panoramic Ocean Weather Window X = [-2.0, 1.4]
     // - NE Captain's Safe opening X = [1.4, 3.8]
-    wall(-2.25f, 0f, -4.35f, -2.0f, 4.0f, -4.1f, shipBrass, collider = true)
-    wall(-2.0f, 0f, -4.35f, 1.4f, 1.05f, -4.1f, walnutDark, TextureKind.OAK_TIMBER)
-    wall(-2.0f, 3.55f, -4.35f, 1.4f, 4.0f, -4.1f, walnutMid, collider = false)
+    wall(-2.25f, 0f, -4.28f, -2.0f, 4.0f, -4.1f, shipBrass, collider = true)
+    wall(-2.0f, 0f, -4.28f, 1.4f, 1.05f, -4.1f, walnutDark, TextureKind.OAK_TIMBER)
+    wall(-2.0f, 3.55f, -4.28f, 1.4f, 4.0f, -4.1f, walnutMid, collider = false)
     // Bow Brass Rail below panoramic window
     boxes.add(BoxSpec(-1.95f, 1.05f, -4.08f, 1.35f, 1.13f, -3.98f, shipBrass, emissive = 0.25f, zoneId = "bridge"))
-    // Panoramic Bow Ocean Window Glass (time-of-day + weather mood shader)
+    // Panoramic Bow Ocean Window Glass (positioned cleanly in front of Vault's recessed steel backing)
     boxes.add(
       BoxSpec(
-        minX = -2.0f, minY = 1.13f, minZ = -4.26f,
-        maxX = 1.4f, maxY = 3.55f, maxZ = -4.18f,
+        minX = -2.0f, minY = 1.13f, minZ = -4.22f,
+        maxX = 1.4f, maxY = 3.55f, maxZ = -4.12f,
         color = 0xFF88B4CC.toInt(),
         texture = TextureKind.GLASS_SKY,
         emissive = 0.72f,
@@ -624,10 +628,20 @@ object AtelierWorldConfig {
     wall(11.15f, 0f, -3.7f, 11.35f, 3.8f, 3.7f, studioWall)
     wall(4.2f, 0f, -3.75f, 11.2f, 3.8f, -3.55f, studioWall)
     wall(4.2f, 0f, 3.55f, 11.2f, 3.8f, 3.75f, studioWall)
-    // Acoustic oak wall baffles
+    // Acoustic oak wall baffles + subtle audio-reactive acoustic accent strips
     for (i in 0 until 5) {
       val bz = -2.6f + i * 1.25f
       wall(11.02f, 0.9f, bz, 11.14f, 3.1f, bz + 0.45f, oakTimber, TextureKind.OAK_TIMBER, collider = false)
+      boxes.add(
+        BoxSpec(
+          minX = 11.00f, minY = 1.05f, minZ = bz + 0.16f,
+          maxX = 11.03f, maxY = 2.95f, maxZ = bz + 0.29f,
+          color = copperTrim,
+          emissive = 0.28f,
+          isAcousticAccent = true,
+          zoneId = "studio",
+        )
+      )
     }
     boxes.add(BoxSpec(4.2f, 0.002f, -0.06f, 10.6f, 0.014f, 0.06f, copperTrim, emissive = 0.45f, isConduit = true, zoneId = "studio"))
 
@@ -654,25 +668,27 @@ object AtelierWorldConfig {
     wall(-1.95f, 0f, -11.3f, -1.75f, 3.8f, -4.2f, vaultWall)
     wall(4.55f, 0f, -11.3f, 4.75f, 3.8f, -4.2f, vaultWall)
     wall(-1.8f, 0f, -11.35f, 4.6f, 3.8f, -11.15f, vaultWall)
-    wall(-1.8f, 0f, -4.35f, 1.4f, 3.8f, -4.15f, steelTrim, collider = false)
+    // Vault south bulkhead recessed behind Ship Deck's bow ocean window (solid dark steel inside Vault)
+    wall(-1.8f, 0f, -4.42f, 1.4f, 3.8f, -4.30f, steelTrim, collider = true)
     boxes.add(BoxSpec(2.45f, 0.002f, -10.6f, 2.60f, 0.014f, -4.2f, shipBrass, emissive = 0.55f, isConduit = true, zoneId = "vault"))
 
-    // === 7. PIT-LANE GARAGE & CINEMA (Downstairs, Y = -2.4) + L-BAFFLE SCREEN ===
+    // === 7. PIT-LANE GARAGE & CINEMA (Downstairs, Y = -2.4) + CHAMFERED L-BAFFLE STAIRWELL ===
     currentWallZone = "arena"
-    wall(2.1f, 0f, 4.15f, 2.3f, 4.0f, 6.25f, walnutDark)
-    wall(2.2f, 0f, 6.15f, 4.4f, 4.0f, 6.35f, walnutDark)
+    wall(2.1f, 0f, 4.15f, 2.3f, 4.0f, 6.20f, walnutDark)
+    wall(2.2f, 0f, 6.15f, 4.12f, 4.0f, 6.35f, walnutDark)
     for (step in 0 until 8) {
       val sz0 = 4.2f + step * 0.50f
       val sz1 = sz0 + 0.52f
       val sy = -0.30f * (step + 1)
       wall(4.2f, -2.6f, sz0, 6.4f, sy, sz1, concreteMid, collider = false)
     }
-    wall(4.15f, -2.5f, 6.2f, 4.35f, 2.4f, 8.2f, steelTrim)
-    wall(6.35f, -2.5f, 4.2f, 6.55f, 2.4f, 8.2f, steelTrim)
+    // Chamfered stair walls (recessed slightly at top/bottom turns so walking never snags)
+    wall(4.08f, -2.5f, 6.32f, 4.28f, 2.4f, 8.20f, steelTrim)
+    wall(6.42f, -2.5f, 4.2f, 6.62f, 2.4f, 7.98f, steelTrim)
     wall(4.05f, -2.5f, 8.2f, 4.25f, 2.4f, 14.3f, arenaWall)
     wall(11.35f, -2.5f, 8.1f, 11.55f, 2.4f, 14.3f, arenaWall)
     wall(4.2f, -2.5f, 14.15f, 11.4f, 2.4f, 14.35f, arenaWall)
-    wall(6.4f, -2.5f, 8.05f, 11.4f, 2.4f, 8.25f, arenaWall)
+    wall(6.58f, -2.5f, 8.05f, 11.4f, 2.4f, 8.25f, arenaWall)
     // Pit-Lane Garage red & brass racing stripes + stacked tire stacks + tool chest
     boxes.add(BoxSpec(4.26f, -1.65f, 8.3f, 4.32f, -1.48f, 14.1f, racingRed, emissive = 0.30f, zoneId = "arena"))
     boxes.add(BoxSpec(11.28f, -1.65f, 8.3f, 11.34f, -1.48f, 14.1f, shipBrass, emissive = 0.28f, zoneId = "arena"))
@@ -785,10 +801,10 @@ object AtelierWorldConfig {
         subtitle = "Tap window to cycle weather mood",
         categoryHint = "weather",
         action = PropAction.CYCLE_WEATHER,
-        hitBox = Aabb3(-1.95f, 1.15f, -4.32f, 1.35f, 3.55f, -4.02f),
+        hitBox = Aabb3(-1.95f, 1.15f, -4.24f, 1.35f, 3.55f, -4.00f),
         parts = listOf(
-          BoxSpec(-1.95f, 1.15f, -4.16f, -1.85f, 3.50f, -4.10f, brass),
-          BoxSpec(1.25f, 1.15f, -4.16f, 1.35f, 3.50f, -4.10f, brass),
+          BoxSpec(-1.95f, 1.15f, -4.12f, -1.85f, 3.50f, -4.06f, brass),
+          BoxSpec(1.25f, 1.15f, -4.12f, 1.35f, 3.50f, -4.06f, brass),
         ),
       )
     )
@@ -1304,7 +1320,7 @@ object AtelierWorldConfig {
         colliderBox = Aabb2D(6.4f, -2.95f, 8.6f, -1.65f),
         parts = listOf(
           BoxSpec(6.5f, 0.0f, -2.85f, 8.5f, 0.78f, -1.75f, oak),
-          BoxSpec(6.7f, 0.80f, -2.70f, 8.3f, 1.38f, -2.50f, 0xFFFFFFFF.toInt(), TextureKind.DRAFTING_CANVAS, emissive = 0.55f),
+          BoxSpec(6.7f, 0.80f, -2.70f, 8.3f, 1.38f, -2.50f, 0xFFFFFFFF.toInt(), TextureKind.DRAFTING_CANVAS, emissive = 0.22f),
         ),
       )
     )
@@ -1321,7 +1337,7 @@ object AtelierWorldConfig {
         hitBox = Aabb3(9.4f, 0.85f, -3.55f, 10.9f, 2.35f, -3.15f),
         parts = listOf(
           BoxSpec(9.45f, 0.95f, -3.52f, 10.85f, 2.25f, -3.40f, steel),
-          BoxSpec(9.53f, 1.03f, -3.40f, 10.77f, 2.17f, -3.35f, 0xFFFFFFFF.toInt(), TextureKind.DRAFTING_CANVAS, emissive = 0.62f),
+          BoxSpec(9.53f, 1.03f, -3.40f, 10.77f, 2.17f, -3.35f, 0xFFFFFFFF.toInt(), TextureKind.DRAFTING_CANVAS, emissive = 0.26f),
         ),
       )
     )
@@ -1495,11 +1511,11 @@ object AtelierWorldConfig {
         categoryHint = "productivity",
         action = PropAction.LAUNCH_STATION_APP,
         keywords = listOf("pdf", "ilovepdf", "compress pdf", "docs", "sheets", "slides"),
-        hitBox = Aabb3(-7.0f, 2.2f, -5.9f, -5.2f, 3.7f, -4.6f),
-        colliderBox = Aabb2D(-7.0f, -5.9f, -5.2f, -4.6f),
+        hitBox = Aabb3(-6.75f, 2.2f, -5.75f, -5.00f, 3.7f, -4.55f),
+        colliderBox = Aabb2D(-6.75f, -5.75f, -5.00f, -4.55f),
         parts = listOf(
-          BoxSpec(-6.9f, 2.2f, -5.8f, -5.3f, 2.98f, -4.7f, oak, TextureKind.OAK_TIMBER),
-          BoxSpec(-6.6f, 3.00f, -5.6f, -5.6f, 3.55f, -5.4f, 0xFFFFFFFF.toInt(), TextureKind.SANCTUARY_SHELF, emissive = 0.42f),
+          BoxSpec(-6.65f, 2.2f, -5.65f, -5.10f, 2.98f, -4.65f, oak, TextureKind.OAK_TIMBER),
+          BoxSpec(-6.38f, 3.00f, -5.45f, -5.38f, 3.55f, -5.25f, 0xFFFFFFFF.toInt(), TextureKind.SANCTUARY_SHELF, emissive = 0.42f),
         ),
       )
     )
@@ -1513,11 +1529,11 @@ object AtelierWorldConfig {
         categoryHint = "productivity",
         action = PropAction.LAUNCH_STATION_APP,
         keywords = listOf("notion", "keep", "notebook", "notepad", "inkwell", "unwind"),
-        hitBox = Aabb3(-8.8f, 2.2f, -7.1f, -7.2f, 3.55f, -5.8f),
-        colliderBox = Aabb2D(-8.8f, -7.1f, -7.2f, -5.8f),
+        hitBox = Aabb3(-9.05f, 2.2f, -7.25f, -7.55f, 3.55f, -6.00f),
+        colliderBox = Aabb2D(-9.05f, -7.25f, -7.55f, -6.00f),
         parts = listOf(
-          BoxSpec(-8.7f, 2.2f, -7.0f, -7.3f, 2.96f, -5.9f, oak, TextureKind.OAK_TIMBER),
-          BoxSpec(-8.4f, 2.98f, -6.7f, -7.6f, 3.32f, -6.1f, 0xFFFFFFFF.toInt(), TextureKind.SANCTUARY_LECTERN, emissive = 0.35f),
+          BoxSpec(-8.95f, 2.2f, -7.15f, -7.65f, 2.96f, -6.10f, oak, TextureKind.OAK_TIMBER),
+          BoxSpec(-8.65f, 2.98f, -6.88f, -7.95f, 3.32f, -6.30f, 0xFFFFFFFF.toInt(), TextureKind.SANCTUARY_LECTERN, emissive = 0.35f),
         ),
       )
     )
@@ -1583,10 +1599,10 @@ object AtelierWorldConfig {
         action = PropAction.OPEN_DOOR,
         targetZoneId = "bridge",
         accentColor = brass,
-        hitBox = Aabb3(-1.65f, 0.0f, -4.50f, -0.15f, 2.55f, -4.05f),
+        hitBox = Aabb3(-1.65f, 0.0f, -4.60f, -0.15f, 2.55f, -4.35f),
         parts = listOf(
-          BoxSpec(-1.58f, 0.0f, -4.38f, -0.22f, 2.40f, -4.22f, oak, TextureKind.OAK_TIMBER),
-          BoxSpec(-1.46f, 0.85f, -4.44f, -0.34f, 2.25f, -4.38f, 0xFFFFFFFF.toInt(), TextureKind.DOOR_BRIDGE, emissive = 0.54f),
+          BoxSpec(-1.58f, 0.0f, -4.48f, -0.22f, 2.40f, -4.40f, oak, TextureKind.OAK_TIMBER),
+          BoxSpec(-1.46f, 0.85f, -4.54f, -0.34f, 2.25f, -4.48f, 0xFFFFFFFF.toInt(), TextureKind.DOOR_BRIDGE, emissive = 0.54f),
         ),
       )
     )
@@ -1751,11 +1767,11 @@ object AtelierWorldConfig {
         categoryHint = "games",
         action = PropAction.LAUNCH_STATION_APP,
         keywords = listOf("iron marines", "kingdom rush", "kr battles", "mw2", "bombsquad"),
-        hitBox = Aabb3(6.8f, -2.4f, 9.8f, 8.7f, -0.8f, 11.6f),
-        colliderBox = Aabb2D(6.8f, 9.8f, 8.7f, 11.6f),
+        hitBox = Aabb3(7.05f, -2.4f, 9.65f, 8.75f, -0.8f, 11.30f),
+        colliderBox = Aabb2D(7.05f, 9.65f, 8.75f, 11.30f),
         parts = listOf(
-          BoxSpec(6.95f, -2.4f, 9.95f, 8.55f, -1.55f, 11.45f, steel),
-          BoxSpec(7.05f, -1.55f, 10.05f, 8.45f, -1.42f, 11.35f, 0xFFFFFFFF.toInt(), TextureKind.WAR_TABLE, emissive = 0.65f),
+          BoxSpec(7.18f, -2.4f, 9.78f, 8.62f, -1.55f, 11.18f, steel),
+          BoxSpec(7.28f, -1.55f, 9.88f, 8.52f, -1.42f, 11.08f, 0xFFFFFFFF.toInt(), TextureKind.WAR_TABLE, emissive = 0.65f),
         ),
       )
     )
@@ -1840,16 +1856,16 @@ object AtelierWorldConfig {
       SocketRailSpec(
         id = "rail_bridge",
         zoneId = "bridge",
-        originX = -3.98f, originY = 2.75f, originZ = -2.2f,
-        stepX = 0f, stepZ = 0.65f,
-        normalX = 1f, normalZ = 0f,
+        originX = -3.72f, originY = 1.75f, originZ = 4.00f,
+        stepX = 0.56f, stepZ = 0f,
+        normalX = 0f, normalZ = -1f,
         maxSlots = 4,
         categoryBuckets = listOf("social", "news", "maps", "comms", "browser"),
       ),
       SocketRailSpec(
         id = "rail_aicore",
         zoneId = "aicore",
-        originX = -2.2f, originY = 0.70f, originZ = 12.38f,
+        originX = -1.80f, originY = 0.70f, originZ = 12.40f,
         stepX = 0.72f, stepZ = 0f,
         normalX = 0f, normalZ = -1f,
         maxSlots = 6,
@@ -1858,46 +1874,46 @@ object AtelierWorldConfig {
       SocketRailSpec(
         id = "rail_foundry",
         zoneId = "foundry",
-        originX = -8.6f, originY = 1.45f, originZ = -3.40f,
-        stepX = 0.65f, stepZ = 0f,
-        normalX = 0f, normalZ = 1f,
+        originX = -9.60f, originY = 2.05f, originZ = 3.40f,
+        stepX = 0.72f, stepZ = 0f,
+        normalX = 0f, normalZ = -1f,
         maxSlots = 6,
         categoryBuckets = listOf("code", "tools"),
       ),
       SocketRailSpec(
         id = "rail_studio",
         zoneId = "studio",
-        originX = 5.4f, originY = 1.45f, originZ = 3.40f,
-        stepX = 0.68f, stepZ = 0f,
-        normalX = 0f, normalZ = -1f,
+        originX = 6.36f, originY = 1.68f, originZ = -3.40f,
+        stepX = 0.54f, stepZ = 0f,
+        normalX = 0f, normalZ = 1f,
         maxSlots = 6,
         categoryBuckets = listOf("image", "audio", "creative", "media"),
       ),
       SocketRailSpec(
         id = "rail_sanctuary",
         zoneId = "sanctuary",
-        originX = -8.2f, originY = 3.65f, originZ = -9.22f,
-        stepX = 0.68f, stepZ = 0f,
-        normalX = 0f, normalZ = 1f,
+        originX = -7.05f, originY = 4.10f, originZ = -4.36f,
+        stepX = 0.50f, stepZ = 0f,
+        normalX = 0f, normalZ = -1f,
         maxSlots = 6,
         categoryBuckets = listOf("productivity", "books"),
       ),
       SocketRailSpec(
         id = "rail_vault",
         zoneId = "vault",
-        originX = 3.25f, originY = 1.45f, originZ = -5.6f,
-        stepX = 0f, stepZ = 0.65f,
+        originX = 4.44f, originY = 1.55f, originZ = -6.08f,
+        stepX = 0f, stepZ = 0.48f,
         normalX = -1f, normalZ = 0f,
-        maxSlots = 6,
+        maxSlots = 4,
         categoryBuckets = listOf("files", "settings", "finance", "security", "network"),
       ),
       SocketRailSpec(
         id = "rail_arena",
         zoneId = "arena",
-        originX = 4.35f, originY = -0.95f, originZ = 8.8f,
-        stepX = 0f, stepZ = 0.65f,
+        originX = 4.35f, originY = -0.65f, originZ = 8.65f,
+        stepX = 0f, stepZ = 0.56f,
         normalX = 1f, normalZ = 0f,
-        maxSlots = 6,
+        maxSlots = 5,
         categoryBuckets = listOf("game", "video"),
       ),
     )

@@ -3,13 +3,20 @@ package com.example
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
+import android.content.ComponentCallbacks2
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.LauncherApps
 import android.graphics.Bitmap
 import android.media.AudioManager
+import android.media.AudioPlaybackConfiguration
+import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
+import android.os.PowerManager
+import android.os.SystemClock
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.ViewGroup
@@ -25,14 +32,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.core.content.ContextCompat
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.theme.AtriumTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -50,6 +60,12 @@ class MainActivity : ComponentActivity() {
   private val uiState = MutableStateFlow(AtriumUiState())
   private var receiversRegistered = false
   private var launcherAppsCallbackRegistered = false
+  private var audioPlaybackCallbackRegistered = false
+  private var thermalListenerRegistered = false
+  private var lastMusicPlaying = false
+  private var lastPosePersistElapsedMs = 0L
+  private var isForegroundResumed = false
+  private var lastHomeIntentElapsedMs = -1L
 
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
@@ -57,6 +73,27 @@ class MainActivity : ComponentActivity() {
   private var pendingPhotoPosterPropId: String? = null
 
   private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
+  private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
+  private val audioPlaybackCallback: Any? by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      object : AudioManager.AudioPlaybackCallback() {
+        override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
+          syncAudioPlaybackState()
+        }
+      }
+    } else {
+      null
+    }
+  }
+  private val thermalStatusListener: Any? by lazy {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      PowerManager.OnThermalStatusChangedListener {
+        mainHandler.post { syncPowerAndThermalState() }
+      }
+    } else {
+      null
+    }
+  }
 
   private val pickPosterPhotoLauncher = registerForActivityResult(
     ActivityResultContracts.PickVisualMedia()
@@ -163,6 +200,9 @@ class MainActivity : ComponentActivity() {
 
   private val telemetryReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
+      if (intent?.action == PowerManager.ACTION_POWER_SAVE_MODE_CHANGED) {
+        syncPowerAndThermalState()
+      }
       pushTelemetryToRendererAsync()
     }
   }
@@ -183,6 +223,14 @@ class MainActivity : ComponentActivity() {
     val initialLamp = router.getLampPreset()
     val initialEyeHeight = router.getEyeHeight()
     val initialAutoLevelPitch = router.isAutoLevelPitchEnabled()
+    val initialViewMode = router.getHomeViewMode()
+    val savedPose = router.getLastCameraPose()
+    val initialPoseX = savedPose?.x ?: world.spawnX
+    val initialPoseZ = savedPose?.z ?: world.spawnZ
+    val initialYaw = savedPose?.yawDeg ?: world.spawnYawDeg
+    val initialPitch = savedPose?.pitchDeg ?: world.spawnPitchDeg
+    val initialZone = NavigationAndPhysics.findZoneAt(initialPoseX, initialPoseZ, world.zones)
+      ?: world.zones.firstOrNull()
 
     renderer = GLAtelierRenderer(
       initialWorld = world,
@@ -236,9 +284,25 @@ class MainActivity : ComponentActivity() {
         }
       },
       onPoseChanged = { x, z, yaw, pitch ->
+        val nowMs = SystemClock.elapsedRealtime()
+        if (nowMs - lastPosePersistElapsedMs >= 1400L) {
+          lastPosePersistElapsedMs = nowMs
+          router.saveLastCameraPose(x, z, yaw, pitch)
+        }
         uiState.update {
           if (it.playerX == x && it.playerZ == z && it.playerYawDeg == yaw && it.playerPitchDeg == pitch) it
           else it.copy(playerX = x, playerZ = z, playerYawDeg = yaw, playerPitchDeg = pitch)
+        }
+      },
+      onAutoStairChanged = { active, label ->
+        uiState.update {
+          it.copy(
+            isAutoStairActive = active,
+            autoStairLabel = label,
+          )
+        }
+        if (::glTextureView.isInitialized) {
+          glTextureView.requestWake()
         }
       },
     )
@@ -247,15 +311,25 @@ class MainActivity : ComponentActivity() {
     renderer.setActiveAiPropId(router.getLastLaunchedAiPropId())
     renderer.setEyeHeight(initialEyeHeight)
     renderer.setAutoLevelPitchEnabled(initialAutoLevelPitch)
+    if (savedPose != null) {
+      renderer.restorePose(initialPoseX, initialPoseZ, initialYaw, initialPitch)
+    }
     if (initialLamp.windowBrightness >= 0f) {
       applyWindowBrightness(initialLamp)
     }
 
-    glTextureView = GLTextureView(this, renderer)
+    glTextureView = GLTextureView(this, renderer).apply {
+      setActivityChecker { renderer.isRenderAnimationActive() }
+      setPowerSaveOrThermal(
+        isPowerSave = false,
+        isThermalThrottled = false,
+        isReducedBackdrop = initialViewMode == HomeViewMode.EASY_HOME,
+      )
+    }
 
     uiState.update {
       it.copy(
-        currentZone = world.zones.firstOrNull(),
+        currentZone = initialZone,
         activeStations = world.stations,
         lampPreset = initialLamp,
         skyMoodPreset = initialSkyMood,
@@ -265,18 +339,28 @@ class MainActivity : ComponentActivity() {
         stationBindings = router.getBindings(),
         widgets = widgetPosterStore.getWidgets(),
         wallPosters = widgetPosterStore.getPosters(),
-        playerX = world.spawnX,
-        playerZ = world.spawnZ,
-        playerYawDeg = world.spawnYawDeg,
-        playerPitchDeg = world.spawnPitchDeg,
+        playerX = initialPoseX,
+        playerZ = initialPoseZ,
+        playerYawDeg = initialYaw,
+        playerPitchDeg = initialPitch,
         eyeHeight = initialEyeHeight,
         autoLevelPitch = initialAutoLevelPitch,
+        viewMode = initialViewMode,
       )
     }
 
     lifecycleScope.launch {
       ActiveNotificationRegistry.activePackages.collectLatest {
         refreshAlertStationGlows()
+      }
+    }
+
+    lifecycleScope.launch {
+      repeatOnLifecycle(Lifecycle.State.RESUMED) {
+        while (isActive) {
+          syncAudioPlaybackState()
+          delay(700L)
+        }
       }
     }
 
@@ -293,15 +377,31 @@ class MainActivity : ComponentActivity() {
             }
           }
 
+          val opaqueCovered = state.isDrawerOpen ||
+            state.isWidgetsOpen ||
+            state.isRoomCustomizerOpen ||
+            state.editingPosterPropId != null
+          LaunchedEffect(opaqueCovered, state.viewMode, state.powerSaveActive, state.thermalWarningLabel) {
+            glTextureView.setOpaqueOverlayCover(opaqueCovered)
+            glTextureView.setPowerSaveOrThermal(
+              isPowerSave = state.powerSaveActive,
+              isThermalThrottled = state.thermalWarningLabel != null,
+              isReducedBackdrop = state.viewMode == HomeViewMode.EASY_HOME,
+            )
+            glTextureView.requestWake()
+          }
+
           BackHandler(
             enabled = state.isDrawerOpen ||
               state.isWidgetsOpen ||
               state.isRoomCustomizerOpen ||
+              state.isMoreToolsOpen ||
               state.editingPosterPropId != null ||
               state.appPendingStationBind != null ||
               state.stationPendingAppPick != null ||
               state.isRoomDockOpen ||
-              state.isEyeLevelPanelOpen
+              state.isEyeLevelPanelOpen ||
+              (state.viewMode == HomeViewMode.EASY_HOME && state.searchQuery.isNotBlank())
           ) {
             uiState.update {
               when {
@@ -311,7 +411,9 @@ class MainActivity : ComponentActivity() {
                 it.isWidgetsOpen -> it.copy(isWidgetsOpen = false, widgetFocusSlot = null)
                 it.isRoomCustomizerOpen -> it.copy(isRoomCustomizerOpen = false, customizingZoneId = null)
                 it.isDrawerOpen -> it.copy(isDrawerOpen = false, searchQuery = "")
+                it.isMoreToolsOpen -> it.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false)
                 it.isEyeLevelPanelOpen -> it.copy(isEyeLevelPanelOpen = false)
+                it.viewMode == HomeViewMode.EASY_HOME && it.searchQuery.isNotBlank() -> it.copy(searchQuery = "")
                 else -> it.copy(isRoomDockOpen = false)
               }
             }
@@ -320,12 +422,25 @@ class MainActivity : ComponentActivity() {
           AtriumOverlay(
             state = state,
             world = world,
-            onMoveInput = { strafe, forward -> renderer.setMoveInput(strafe, forward) },
-            onLookDelta = { dyaw, dpitch -> renderer.addLookDelta(dyaw, dpitch) },
-            onSurfaceTap = { x, y -> renderer.handleTap(x, y) },
-            onInspectAt = { x, y -> renderer.handleInspectTap(x, y) },
+            onMoveInput = { strafe, forward ->
+              renderer.setMoveInput(strafe, forward)
+              glTextureView.requestWake()
+            },
+            onLookDelta = { dyaw, dpitch ->
+              renderer.addLookDelta(dyaw, dpitch)
+              glTextureView.requestWake()
+            },
+            onSurfaceTap = { x, y ->
+              renderer.handleTap(x, y)
+              glTextureView.requestWake()
+            },
+            onInspectAt = { x, y ->
+              renderer.handleInspectTap(x, y)
+              glTextureView.requestWake()
+            },
             onInspectStation = { station ->
               renderer.focusStation(station)
+              glTextureView.requestWake()
               uiState.update { it.copy(statusBanner = "Focused on ${station.title}") }
             },
             onCycleRoomStation = { step ->
@@ -338,11 +453,13 @@ class MainActivity : ComponentActivity() {
               )
               if (nextStation != null) {
                 renderer.focusStation(nextStation)
+                glTextureView.requestWake()
                 uiState.update { it.copy(statusBanner = nextStation.title) }
               }
             },
             onVisitStation = { station ->
               renderer.focusStation(station)
+              glTextureView.requestWake()
               uiState.update {
                 it.copy(
                   isDrawerOpen = false,
@@ -353,12 +470,15 @@ class MainActivity : ComponentActivity() {
             },
             onQuickCamera = { launchCameraWithFeedback() },
             onResetSpawn = {
-              renderer.resetToSpawn()
+              renderer.glideToSpawn()
+              glTextureView.requestWake()
               val bridge = world.zones.firstOrNull { it.id == "bridge" }
               uiState.update {
                 it.copy(
                   isRoomDockOpen = false,
-                  statusBanner = "Returned to ${bridge?.name ?: "The Ship Deck"}",
+                  isMoreToolsOpen = false,
+                  isEyeLevelPanelOpen = false,
+                  statusBanner = "Returning to ${bridge?.name ?: "The Ship Deck"}",
                 )
               }
             },
@@ -369,10 +489,16 @@ class MainActivity : ComponentActivity() {
             onCloseRoomDock = {
               uiState.update { it.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) }
             },
-            onOpenDrawer = { uiState.update { it.copy(isDrawerOpen = true, isRoomDockOpen = false) } },
+            onOpenMoreTools = {
+              uiState.update { it.copy(isRoomDockOpen = false, isMoreToolsOpen = true) }
+            },
+            onCloseMoreTools = {
+              uiState.update { it.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) }
+            },
+            onOpenDrawer = { uiState.update { it.copy(isDrawerOpen = true, isRoomDockOpen = false, isMoreToolsOpen = false) } },
             onCloseDrawer = { uiState.update { it.copy(isDrawerOpen = false, searchQuery = "") } },
             onOpenWidgets = { slot ->
-              uiState.update { it.copy(isWidgetsOpen = true, widgetFocusSlot = slot) }
+              uiState.update { it.copy(isWidgetsOpen = true, isMoreToolsOpen = false, widgetFocusSlot = slot) }
               refreshWidgetProvidersAsync()
             },
             onCloseWidgets = { uiState.update { it.copy(isWidgetsOpen = false, widgetFocusSlot = null) } },
@@ -466,9 +592,11 @@ class MainActivity : ComponentActivity() {
             },
             onWalkToZone = { zone ->
               renderer.walkToZone(zone, instant = true)
+              glTextureView.requestWake()
               uiState.update {
                 it.copy(
                   isRoomDockOpen = false,
+                  isMoreToolsOpen = false,
                   isEyeLevelPanelOpen = false,
                   statusBanner = "Teleported to ${zone.name}",
                 )
@@ -476,9 +604,11 @@ class MainActivity : ComponentActivity() {
             },
             onTravelToZone = { zone, _ ->
               renderer.walkToZone(zone, instant = true)
+              glTextureView.requestWake()
               uiState.update {
                 it.copy(
                   isRoomDockOpen = false,
+                  isMoreToolsOpen = false,
                   isEyeLevelPanelOpen = false,
                   statusBanner = "Teleported to ${zone.name}",
                 )
@@ -487,6 +617,7 @@ class MainActivity : ComponentActivity() {
             onSelectVista = { vista ->
               val zone = world.zones.firstOrNull { it.id == vista.zoneId }
               renderer.teleportToPose(vista.x, vista.z, vista.yawDeg, vista.pitchDeg, zone)
+              glTextureView.requestWake()
               uiState.update {
                 it.copy(
                   isRoomDockOpen = false,
@@ -531,6 +662,7 @@ class MainActivity : ComponentActivity() {
                 it.copy(
                   isRoomCustomizerOpen = true,
                   isRoomDockOpen = false,
+                  isMoreToolsOpen = false,
                   customizingZoneId = zoneId ?: it.currentZone?.id ?: "bridge",
                 )
               }
@@ -584,10 +716,36 @@ class MainActivity : ComponentActivity() {
               val next = !uiState.value.autoLevelPitch
               router.setAutoLevelPitchEnabled(next)
               renderer.setAutoLevelPitchEnabled(next)
+              glTextureView.requestWake()
               uiState.update {
                 it.copy(
                   autoLevelPitch = next,
                   statusBanner = if (next) "Auto-level horizon enabled" else "Free look pitch locked",
+                )
+              }
+            },
+            onToggleViewMode = {
+              val next = if (uiState.value.viewMode == HomeViewMode.SPATIAL_3D) {
+                HomeViewMode.EASY_HOME
+              } else {
+                HomeViewMode.SPATIAL_3D
+              }
+              router.setHomeViewMode(next)
+              renderer.setMoveInput(0f, 0f)
+              glTextureView.setPowerSaveOrThermal(
+                isPowerSave = uiState.value.powerSaveActive,
+                isThermalThrottled = uiState.value.thermalWarningLabel != null,
+                isReducedBackdrop = next == HomeViewMode.EASY_HOME,
+              )
+              glTextureView.requestWake()
+              uiState.update {
+                it.copy(
+                  viewMode = next,
+                  isRoomDockOpen = false,
+                  isMoreToolsOpen = false,
+                  isEyeLevelPanelOpen = false,
+                  searchQuery = "",
+                  statusBanner = if (next == HomeViewMode.EASY_HOME) "Easy Navigation Mode" else "Full 3D Atelier",
                 )
               }
             },
@@ -622,9 +780,22 @@ class MainActivity : ComponentActivity() {
 
   override fun onNewIntent(intent: Intent) {
     super.onNewIntent(intent)
+    setIntent(intent)
+    val nowMs = SystemClock.elapsedRealtime()
+    val isHomeIntent = intent.action == Intent.ACTION_MAIN && intent.hasCategory(Intent.CATEGORY_HOME)
+    val shouldReturnToDeck = isHomeIntent && HomePressPolicy.shouldResetToDeck(
+      wasAlreadyForeground = isForegroundResumed,
+      lastHomeElapsedMs = lastHomeIntentElapsedMs,
+      nowElapsedMs = nowMs,
+    )
+    if (isHomeIntent) {
+      lastHomeIntentElapsedMs = if (shouldReturnToDeck) -1L else nowMs
+    }
+
     uiState.update {
       it.copy(
         isRoomDockOpen = false,
+        isMoreToolsOpen = false,
         isRoomCustomizerOpen = false,
         customizingZoneId = null,
         isEyeLevelPanelOpen = false,
@@ -637,7 +808,14 @@ class MainActivity : ComponentActivity() {
         stationPendingAppPick = null,
       )
     }
-    renderer.resetToSpawn()
+
+    if (shouldReturnToDeck) {
+      renderer.glideToSpawn()
+      glTextureView.requestWake()
+      uiState.update { it.copy(statusBanner = "Returning to Ship Deck") }
+    } else {
+      glTextureView.requestWake()
+    }
   }
 
   override fun onStart() {
@@ -651,8 +829,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onResume() {
     super.onResume()
+    isForegroundResumed = true
     glTextureView.onResume()
     registerReceivers()
+    syncPowerAndThermalState()
     uiState.update {
       it.copy(notificationAccessGranted = ActiveNotificationRegistry.isListenerEnabled(this))
     }
@@ -665,6 +845,9 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onPause() {
+    isForegroundResumed = false
+    val s = uiState.value
+    router.saveLastCameraPose(s.playerX, s.playerZ, s.playerYawDeg, s.playerPitchDeg)
     unregisterReceivers()
     glTextureView.onPause()
     super.onPause()
@@ -673,6 +856,18 @@ class MainActivity : ComponentActivity() {
   override fun onStop() {
     widgetPosterStore.stopListening()
     super.onStop()
+  }
+
+  override fun onTrimMemory(level: Int) {
+    super.onTrimMemory(level)
+    if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+      level >= ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW
+    ) {
+      if (wallWidgetSnapshots.isNotEmpty()) {
+        wallWidgetSnapshots.values.forEach { runCatching { it.recycle() } }
+        wallWidgetSnapshots.clear()
+      }
+    }
   }
 
   private fun cycleWeatherAndSkyMood() {
@@ -1010,11 +1205,31 @@ class MainActivity : ComponentActivity() {
     return result
   }
 
+  private fun isSystemAudioPlaying(): Boolean {
+    return runCatching {
+      val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return false
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+        audioManager.isMusicActive || audioManager.activePlaybackConfigurations.isNotEmpty()
+      } else {
+        audioManager.isMusicActive
+      }
+    }.getOrDefault(false)
+  }
+
+  private fun syncAudioPlaybackState() {
+    val playing = isSystemAudioPlaying()
+    renderer.setAudioPlaying(playing)
+    if (playing != lastMusicPlaying) {
+      lastMusicPlaying = playing
+      refreshAlertStationGlows()
+    }
+  }
+
   private fun refreshAlertStationGlows() {
     val activePkgs = ActiveNotificationRegistry.activePackages.value
-    val musicPlaying = runCatching {
-      (getSystemService(Context.AUDIO_SERVICE) as? AudioManager)?.isMusicActive == true
-    }.getOrDefault(false)
+    val musicPlaying = isSystemAudioPlaying()
+    renderer.setAudioPlaying(musicPlaying)
+    lastMusicPlaying = musicPlaying
 
     val installed = uiState.value.installedApps
     val stations = uiState.value.activeStations.ifEmpty { world.stations }
@@ -1032,7 +1247,15 @@ class MainActivity : ComponentActivity() {
       }
     }
     renderer.setActiveAlertStationIds(alertIds)
-    uiState.update { it.copy(activeAlertStationIds = alertIds) }
+    uiState.update {
+      it.copy(
+        activeAlertStationIds = alertIds,
+        activeAlertPackages = activePkgs,
+      )
+    }
+    if (::glTextureView.isInitialized) {
+      glTextureView.requestWake()
+    }
   }
 
   private fun pushHaloAndSocketsToRenderer(
@@ -1132,6 +1355,44 @@ class MainActivity : ComponentActivity() {
         router.readTelemetrySnapshot()
       }
       renderer.updateTelemetry(snapshot)
+      uiState.update { it.copy(telemetry = snapshot) }
+      if (::glTextureView.isInitialized) {
+        glTextureView.requestWake()
+      }
+    }
+  }
+
+  private fun syncPowerAndThermalState() {
+    val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+    val powerSave = pm?.isPowerSaveMode == true
+    val animatorZero = runCatching {
+      Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
+    }.getOrDefault(false)
+    val thermalLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      when (pm?.currentThermalStatus) {
+        PowerManager.THERMAL_STATUS_SEVERE,
+        PowerManager.THERMAL_STATUS_CRITICAL,
+        PowerManager.THERMAL_STATUS_EMERGENCY,
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> "THERMAL ECO"
+        PowerManager.THERMAL_STATUS_MODERATE -> "WARM"
+        else -> null
+      }
+    } else {
+      null
+    }
+    val thermalThrottled = thermalLabel == "THERMAL ECO" || animatorZero
+    uiState.update {
+      it.copy(
+        powerSaveActive = powerSave,
+        thermalWarningLabel = thermalLabel,
+      )
+    }
+    if (::glTextureView.isInitialized) {
+      glTextureView.setPowerSaveOrThermal(
+        isPowerSave = powerSave,
+        isThermalThrottled = thermalThrottled,
+        isReducedBackdrop = uiState.value.viewMode == HomeViewMode.EASY_HOME,
+      )
     }
   }
 
@@ -1160,6 +1421,7 @@ class MainActivity : ComponentActivity() {
         addAction(Intent.ACTION_BATTERY_CHANGED)
         addAction(Intent.ACTION_TIME_TICK)
         addAction(Intent.ACTION_TIME_CHANGED)
+        addAction(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED)
       }
       ContextCompat.registerReceiver(
         this,
@@ -1179,6 +1441,29 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
+
+    if (!audioPlaybackCallbackRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      val cb = audioPlaybackCallback as? AudioManager.AudioPlaybackCallback
+      if (audioManager != null && cb != null) {
+        runCatching {
+          audioManager.registerAudioPlaybackCallback(cb, mainHandler)
+          audioPlaybackCallbackRegistered = true
+        }
+      }
+    }
+
+    if (!thermalListenerRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+      val listener = thermalStatusListener as? PowerManager.OnThermalStatusChangedListener
+      if (pm != null && listener != null) {
+        runCatching {
+          pm.addThermalStatusListener(listener)
+          thermalListenerRegistered = true
+        }
+      }
+    }
+    syncAudioPlaybackState()
   }
 
   private fun unregisterReceivers() {
@@ -1192,5 +1477,35 @@ class MainActivity : ComponentActivity() {
       runCatching { la?.unregisterCallback(launcherAppsCallback) }
       launcherAppsCallbackRegistered = false
     }
+    if (audioPlaybackCallbackRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+      val audioManager = getSystemService(Context.AUDIO_SERVICE) as? AudioManager
+      val cb = audioPlaybackCallback as? AudioManager.AudioPlaybackCallback
+      if (audioManager != null && cb != null) {
+        runCatching { audioManager.unregisterAudioPlaybackCallback(cb) }
+      }
+      audioPlaybackCallbackRegistered = false
+    }
+    if (thermalListenerRegistered && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+      val listener = thermalStatusListener as? PowerManager.OnThermalStatusChangedListener
+      if (pm != null && listener != null) {
+        runCatching { pm.removeThermalStatusListener(listener) }
+      }
+      thermalListenerRegistered = false
+    }
+  }
+}
+
+object HomePressPolicy {
+  const val DOUBLE_TAP_WINDOW_MS = 900L
+
+  fun shouldResetToDeck(
+    wasAlreadyForeground: Boolean,
+    lastHomeElapsedMs: Long,
+    nowElapsedMs: Long,
+  ): Boolean {
+    if (!wasAlreadyForeground || lastHomeElapsedMs < 0L) return false
+    val delta = nowElapsedMs - lastHomeElapsedMs
+    return delta in 0L..DOUBLE_TAP_WINDOW_MS
   }
 }

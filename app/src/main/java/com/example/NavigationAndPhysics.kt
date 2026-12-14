@@ -200,6 +200,137 @@ object NavigationAndPhysics {
     }
   }
 
+  /**
+   * 360-degree analog thumb stick with circular deadzone and soft cardinal stabilization (±14°),
+   * enabling effortless straight corridor walking and fluid diagonal navigation.
+   */
+  fun computeAnalogMoveStick(
+    rawStrafe: Float,
+    rawForward: Float,
+    deadzone: Float = 0.12f,
+    cardinalAssistDeg: Float = 14f,
+  ): Pair<Float, Float> {
+    val rawMag = hypot(rawStrafe, rawForward)
+    if (rawMag < deadzone) return 0f to 0f
+    val normMag = ((rawMag - deadzone) / (1f - deadzone).coerceAtLeast(0.01f)).coerceIn(0.25f, 1f)
+    val ux = rawStrafe / rawMag
+    val uy = rawForward / rawMag
+    val assistSin = sin(Math.toRadians(cardinalAssistDeg.toDouble())).toFloat()
+    return when {
+      abs(ux) <= assistSin && abs(uy) >= abs(ux) -> {
+        0f to (if (uy >= 0f) normMag else -normMag)
+      }
+      abs(uy) <= assistSin && abs(ux) > abs(uy) -> {
+        (if (ux >= 0f) normMag else -normMag) to 0f
+      }
+      else -> {
+        (ux * normMag) to (uy * normMag)
+      }
+    }
+  }
+
+  data class StairAutoTraversePlan(
+    val targetZoneId: String,
+    val waypoints: List<Pair<Float, Float>>,
+    val arrivalYawDeg: Float,
+    val arrivalPitchDeg: Float,
+    val label: String,
+  )
+
+  /**
+   * Detects when manual walking steps onto any stairway or L-turn stair threshold and returns a
+   * smooth multi-point traversal plan to glide cleanly up or down onto the opposite landing.
+   */
+  fun detectAutoStairTraverse(
+    prevX: Float,
+    prevZ: Float,
+    curX: Float,
+    curZ: Float,
+    currentFloorY: Float,
+    world: AtelierWorld,
+  ): StairAutoTraversePlan? {
+    val dx = curX - prevX
+    val dz = curZ - prevZ
+    if (hypot(dx, dz) < 0.0015f) return null
+
+    // 1. AI Observatory Stairs (Z = 4.2..6.2, X = -1.5..1.5, Y = 0.0 -> -0.8)
+    if (curX in -1.42f..1.42f) {
+      if (curZ in 4.22f..4.95f && dz > 0.0015f && currentFloorY > -0.35f) {
+        val ai = world.zones.firstOrNull { it.id == "aicore" }
+        return StairAutoTraversePlan(
+          targetZoneId = "aicore",
+          waypoints = listOf((ai?.waypointX ?: 0.0f) to (ai?.waypointZ ?: 6.50f)),
+          arrivalYawDeg = ai?.arrivalYawDeg ?: 180f,
+          arrivalPitchDeg = ai?.arrivalPitchDeg ?: -8f,
+          label = "AI Lab Stairs",
+        )
+      }
+      if (curZ in 5.45f..6.18f && dz < -0.0015f && currentFloorY < -0.45f) {
+        return StairAutoTraversePlan(
+          targetZoneId = "bridge",
+          waypoints = listOf(0.0f to 3.45f),
+          arrivalYawDeg = 0f,
+          arrivalPitchDeg = -6f,
+          label = "Ship Deck Stairs",
+        )
+      }
+    }
+
+    // 2. Timber Library Mezzanine Stairs (X = -4.2..-2.2, Z = -9.4..-4.2, Y = 0.0 -> +2.2)
+    if (curX in -4.16f..-2.24f && curZ in -5.20f..-4.22f && dz < -0.0015f && currentFloorY < 0.85f) {
+      val sanctuary = world.zones.firstOrNull { it.id == "sanctuary" }
+      return StairAutoTraversePlan(
+        targetZoneId = "sanctuary",
+        waypoints = listOf(-3.20f to -8.30f, (sanctuary?.waypointX ?: -4.85f) to (sanctuary?.waypointZ ?: -8.30f)),
+        arrivalYawDeg = sanctuary?.arrivalYawDeg ?: -90f,
+        arrivalPitchDeg = sanctuary?.arrivalPitchDeg ?: -6f,
+        label = "Library Stairs",
+      )
+    }
+    if (curZ in -9.32f..-7.25f && curX in -4.18f..-3.10f && dx > 0.0015f && currentFloorY > 1.55f) {
+      return StairAutoTraversePlan(
+        targetZoneId = "bridge",
+        waypoints = listOf(-3.20f to -8.30f, -3.20f to -3.45f),
+        arrivalYawDeg = 180f,
+        arrivalPitchDeg = -6f,
+        label = "Ship Deck Stairs",
+      )
+    }
+
+    // 3. Pit-Lane Garage L-Bend & Stairs (Vestibule X=2.2..4.35 Z=4.15..6.15 -> Ramp X=4.15..6.45 Z=4.2..8.25, Y=0.0 -> -2.4)
+    val arena = world.zones.firstOrNull { it.id == "arena" }
+    val arenaEnd = (arena?.waypointX ?: 5.35f) to (arena?.waypointZ ?: 8.75f)
+    if (curX in 2.22f..4.20f && curZ in 4.22f..5.10f && dz > 0.0015f && currentFloorY > -0.50f) {
+      return StairAutoTraversePlan(
+        targetZoneId = "arena",
+        waypoints = listOf(3.20f to 5.20f, 5.35f to 5.20f, arenaEnd),
+        arrivalYawDeg = arena?.arrivalYawDeg ?: 148f,
+        arrivalPitchDeg = arena?.arrivalPitchDeg ?: -6f,
+        label = "Garage Stairs",
+      )
+    }
+    if (curX in 4.20f..6.40f && curZ in 4.85f..5.95f && dz > 0.0015f && currentFloorY > -0.80f) {
+      return StairAutoTraversePlan(
+        targetZoneId = "arena",
+        waypoints = listOf(5.35f to 5.45f, arenaEnd),
+        arrivalYawDeg = arena?.arrivalYawDeg ?: 148f,
+        arrivalPitchDeg = arena?.arrivalPitchDeg ?: -6f,
+        label = "Garage Stairs",
+      )
+    }
+    if (curX in 4.22f..6.42f && curZ in 7.35f..8.22f && dz < -0.0015f && currentFloorY < -1.55f) {
+      return StairAutoTraversePlan(
+        targetZoneId = "bridge",
+        waypoints = listOf(5.35f to 5.20f, 3.20f to 5.20f, 3.20f to 3.45f),
+        arrivalYawDeg = 0f,
+        arrivalPitchDeg = -6f,
+        label = "Ship Deck Stairs",
+      )
+    }
+
+    return null
+  }
+
   fun cardinalDirectionOf(strafe: Float, forward: Float): CardinalDirection {
     if (abs(strafe) < 0.05f && abs(forward) < 0.05f) return CardinalDirection.NONE
     return if (abs(forward) >= abs(strafe)) {
@@ -249,10 +380,12 @@ object NavigationAndPhysics {
     stationBuffers: List<Aabb2D>,
     bufferRadius: Float = STATION_VIEWING_BUFFER,
     edgeMargin: Float = FLOOR_EDGE_MARGIN,
+    passThroughStations: Boolean = false,
   ): Pair<Float, Float> {
+    val activeBuffers = if (passThroughStations) emptyList() else stationBuffers
     fun canStandAt(x: Float, z: Float): Boolean {
       if (!isInsideWalkableFloor(x, z, floorZones, edgeMargin)) return false
-      if (isInsideStationViewingBuffer(x, z, stationBuffers, bufferRadius)) return false
+      if (isInsideStationViewingBuffer(x, z, activeBuffers, bufferRadius)) return false
       return true
     }
 
@@ -271,11 +404,37 @@ object NavigationAndPhysics {
       return currentX to targetZ
     }
 
+    // Chamfered corner-sliding: when snagging on a doorway jamb / stairwell wall turn
+    // (or pushing obliquely into a corner), project along ±30°/±52°/±76° beveled tangents.
+    // Pure orthogonal approaches strictly into a desk's viewing buffer stop squarely instead.
+    val stepLen = hypot(deltaX, deltaZ)
+    val hitFloorBoundary = !isInsideWalkableFloor(targetX, targetZ, floorZones, edgeMargin)
+    val isObliquePush = abs(deltaX) > 1e-5f && abs(deltaZ) > 1e-5f
+    if (stepLen > 1e-5f && (hitFloorBoundary || isObliquePush)) {
+      val baseAngle = atan2(deltaZ.toDouble(), deltaX.toDouble())
+      val chamferOffsetsRad = doubleArrayOf(
+        Math.toRadians(30.0),
+        Math.toRadians(-30.0),
+        Math.toRadians(52.0),
+        Math.toRadians(-52.0),
+        Math.toRadians(76.0),
+        Math.toRadians(-76.0),
+      )
+      for (offset in chamferOffsetsRad) {
+        val ang = baseAngle + offset
+        val cx = (currentX + (cos(ang) * stepLen * 0.85).toFloat()).coerceIn(-11.0f, 11.2f)
+        val cz = (currentZ + (sin(ang) * stepLen * 0.85).toFloat()).coerceIn(-11.0f, 14.0f)
+        if (canStandAt(cx, cz)) {
+          return cx to cz
+        }
+      }
+    }
+
     // If somehow already inside a buffer, gently step toward nearest free edge if target moves outward
     val curBlocked = !canStandAt(currentX, currentZ)
     if (curBlocked) {
-      val curPen = bufferPenetrationScore(currentX, currentZ, stationBuffers, bufferRadius)
-      val nextPen = bufferPenetrationScore(targetX, targetZ, stationBuffers, bufferRadius)
+      val curPen = bufferPenetrationScore(currentX, currentZ, activeBuffers, bufferRadius)
+      val nextPen = bufferPenetrationScore(targetX, targetZ, activeBuffers, bufferRadius)
       if (isInsideWalkableFloor(targetX, targetZ, floorZones, edgeMargin) && nextPen < curPen) {
         return targetX to targetZ
       }
@@ -437,6 +596,38 @@ object NavigationAndPhysics {
       targetX = targetZone.waypointX,
       targetZ = targetZone.waypointZ,
       world = world,
+    )
+  }
+
+  /**
+   * Resolves the doorway-threshold landing pose for entering [targetZone].
+   * When returning to the Ship Deck ("bridge") from an adjacent wing, places the camera
+   * just inside that wing's Ship Deck doorway facing inward across the deck.
+   */
+  fun resolveZoneArrivalPose(
+    fromX: Float,
+    fromZ: Float,
+    fromCameraY: Float,
+    targetZone: ZoneConfig,
+    world: AtelierWorld,
+  ): StationFocusPose {
+    val startZoneId = findZoneAt(fromX, fromZ, world.zones, fromCameraY)?.id
+    if (targetZone.id == "bridge" && startZoneId != null && startZoneId != "bridge") {
+      return when (startZoneId) {
+        "foundry" -> StationFocusPose(-3.45f, 0.0f, 90.0f, -6.0f)
+        "studio" -> StationFocusPose(3.45f, 0.0f, -90.0f, -6.0f)
+        "sanctuary" -> StationFocusPose(-3.20f, -3.45f, 180.0f, -6.0f)
+        "vault" -> StationFocusPose(2.55f, -3.45f, 180.0f, -6.0f)
+        "aicore" -> StationFocusPose(0.0f, 3.45f, 0.0f, -6.0f)
+        "arena" -> StationFocusPose(3.20f, 3.45f, 0.0f, -6.0f)
+        else -> StationFocusPose(targetZone.waypointX, targetZone.waypointZ, targetZone.arrivalYawDeg, targetZone.arrivalPitchDeg)
+      }
+    }
+    return StationFocusPose(
+      x = targetZone.waypointX,
+      z = targetZone.waypointZ,
+      yawDeg = targetZone.arrivalYawDeg,
+      pitchDeg = targetZone.arrivalPitchDeg,
     )
   }
 

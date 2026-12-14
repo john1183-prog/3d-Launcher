@@ -2,17 +2,20 @@ package com.example
 
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ExperimentalLayoutApi
-import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -41,11 +44,14 @@ import androidx.compose.material.icons.filled.CameraAlt
 import androidx.compose.material.icons.filled.ChevronLeft
 import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Height
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.MoreHoriz
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.ViewInAr
 import androidx.compose.material.icons.filled.WbTwilight
 import androidx.compose.material.icons.filled.Widgets
 import androidx.compose.material3.Icon
@@ -57,6 +63,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -72,6 +79,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -85,18 +93,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AmberGlow
-import com.example.ui.theme.CompassTeal
-import com.example.ui.theme.ConcreteObsidian
-import com.example.ui.theme.CopperPrimary
-import com.example.ui.theme.CyanConduit
-import com.example.ui.theme.GunmetalSurface
-import com.example.ui.theme.SailclothInk
+import com.example.ui.theme.AnodizedSlate
+import com.example.ui.theme.ArchitecturalCharcoal
+import com.example.ui.theme.BrushedCopper
+import com.example.ui.theme.ConcentricRadii
+import com.example.ui.theme.CyberMotion
+import com.example.ui.theme.HairlineBevel
+import com.example.ui.theme.MachinedChassis
+import com.example.ui.theme.MachinedInk
+import com.example.ui.theme.PhosphorCyan
 import com.example.ui.theme.SanctuarySage
-import com.example.ui.theme.ShipBrass
-import com.example.ui.theme.SteelElevated
-import com.example.ui.theme.SteelOutline
-import com.example.ui.theme.TitaniumInk
-import com.example.ui.theme.TitaniumMuted
+import com.example.ui.theme.SteelEtch
+import com.example.ui.theme.TabularMonoStyle
+import com.example.ui.theme.cyberCornerBrackets
+import com.example.ui.theme.cyberTapScale
+import com.example.ui.theme.luminousTopRim
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.cos
@@ -104,8 +115,8 @@ import kotlin.math.hypot
 import kotlin.math.sin
 
 /**
- * Pure glowing bottom curve handle — swipe up or tap to reveal the horizontal room teleporter & utilities.
- * Has zero rectangular button framing so the 3D viewport stays uncluttered.
+ * Pure glowing bottom curve handle — swipe up or tap to reveal the horizontal room teleporter & 4 primary actions.
+ * Leaves the 3D viewport completely unobstructed at rest.
  */
 @Composable
 fun BottomCurveHandle(
@@ -120,7 +131,7 @@ fun BottomCurveHandle(
   Box(
     contentAlignment = Alignment.Center,
     modifier = modifier
-      .width(124.dp)
+      .width(128.dp)
       .height(48.dp)
       .semantics { contentDescription = "Swipe up for rooms and launcher dock" }
       .testTag("bottom_dock_handle")
@@ -165,8 +176,8 @@ fun BottomCurveHandle(
   ) {
     Canvas(
       modifier = Modifier
-        .width(116.dp)
-        .height(22.dp),
+        .width(112.dp)
+        .height(20.dp),
     ) {
       val path = Path().apply {
         moveTo(size.width * 0.08f, size.height * 0.72f)
@@ -177,32 +188,80 @@ fun BottomCurveHandle(
           size.height * 0.72f,
         )
       }
-      // Soft espresso backdrop halo for readability over any timber/steel floor shader
       drawPath(
         path = path,
-        color = ConcreteObsidian.copy(alpha = 0.68f),
+        color = ArchitecturalCharcoal.copy(alpha = 0.78f),
         style = Stroke(width = 7.dp.toPx(), cap = StrokeCap.Round),
       )
-      // Glowing Nautilus Ship Brass -> Compass Teal -> Sailcloth refractive arc
       drawPath(
         path = path,
         brush = Brush.horizontalGradient(
           colors = listOf(
-            ShipBrass.copy(alpha = 0.90f),
-            CompassTeal.copy(alpha = 0.96f),
-            SailclothInk.copy(alpha = 0.88f),
-            ShipBrass.copy(alpha = 0.90f),
+            BrushedCopper.copy(alpha = 0.90f),
+            PhosphorCyan.copy(alpha = 0.96f),
+            MachinedInk.copy(alpha = 0.85f),
+            BrushedCopper.copy(alpha = 0.90f),
           )
         ),
-        style = Stroke(width = 3.2.dp.toPx(), cap = StrokeCap.Round),
+        style = Stroke(width = 3.dp.toPx(), cap = StrokeCap.Round),
       )
     }
   }
 }
 
 /**
- * Lower-screen 4-way cardinal motion zone.
- * Remains completely invisible at rest and shows a subtle directional reticle only while dragging.
+ * Compact persistent HUD pill switching seamlessly between Full 3D Mode and Easy Navigation Mode.
+ */
+@Composable
+fun HudModeSwitchPill(
+  viewMode: HomeViewMode,
+  onToggleViewMode: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val isEasy = viewMode == HomeViewMode.EASY_HOME
+  val accent = if (isEasy) PhosphorCyan else BrushedCopper
+
+  Surface(
+    shape = RoundedCornerShape(999.dp),
+    color = ArchitecturalCharcoal.copy(alpha = 0.62f),
+    border = BorderStroke(1.dp, accent.copy(alpha = 0.68f)),
+    modifier = modifier
+      .minimumInteractiveComponentSize()
+      .cyberTapScale(interactionSource)
+      .clip(RoundedCornerShape(999.dp))
+      .luminousTopRim(16.dp, accentColor = accent, rimAlpha = 0.42f)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.material3.ripple(color = accent),
+        onClick = onToggleViewMode,
+      )
+      .testTag("hud_mode_toggle_pill"),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      horizontalArrangement = Arrangement.spacedBy(5.dp),
+      modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
+    ) {
+      Icon(
+        imageVector = if (isEasy) Icons.Filled.ViewInAr else Icons.Filled.GridView,
+        contentDescription = if (isEasy) "Switch to Full 3D Mode" else "Switch to Easy Mode",
+        tint = accent,
+        modifier = Modifier.size(15.dp),
+      )
+      Text(
+        text = if (isEasy) "3D VIEW" else "EASY",
+        style = TabularMonoStyle,
+        fontWeight = FontWeight.Bold,
+        color = MachinedInk,
+      )
+    }
+  }
+}
+
+/**
+ * Lower-screen floating 360-degree analog thumb stick with soft cardinal assist.
+ * Invisible at rest; renders a crisp cyan-copper directional ring only while dragging.
  */
 @Composable
 fun BottomMotionZone(
@@ -213,11 +272,11 @@ fun BottomMotionZone(
   val view = LocalView.current
   val density = LocalDensity.current
   val dragSlopPx = with(density) { 8.dp.toPx() }
-  val maxRadiusPx = with(density) { 56.dp.toPx() }
+  val maxRadiusPx = with(density) { 54.dp.toPx() }
 
   var rootOrigin by remember { mutableStateOf(Offset.Zero) }
   var activeAnchor by remember { mutableStateOf<Offset?>(null) }
-  var activeDir by remember { mutableStateOf(NavigationAndPhysics.CardinalDirection.NONE) }
+  var activeStick by remember { mutableStateOf(0f to 0f) }
 
   Box(
     modifier = modifier
@@ -254,20 +313,21 @@ fun BottomMotionZone(
               if (isDragging) {
                 val rawStrafe = (dx / maxRadiusPx).coerceIn(-1f, 1f)
                 val rawForward = (-dy / maxRadiusPx).coerceIn(-1f, 1f)
-                val (lockedStrafe, lockedForward) = NavigationAndPhysics.lockToCardinal4Way(
+                val (strafe, forward) = NavigationAndPhysics.computeAnalogMoveStick(
                   rawStrafe = rawStrafe,
                   rawForward = rawForward,
-                  deadzone = 0.14f,
+                  deadzone = 0.12f,
+                  cardinalAssistDeg = 14f,
                 )
-                activeDir = NavigationAndPhysics.cardinalDirectionOf(lockedStrafe, lockedForward)
-                onMoveInput(lockedStrafe, lockedForward)
+                activeStick = strafe to forward
+                onMoveInput(strafe, forward)
                 change.consume()
               }
             }
           }
 
           activeAnchor = null
-          activeDir = NavigationAndPhysics.CardinalDirection.NONE
+          activeStick = 0f to 0f
           onMoveInput(0f, 0f)
 
           val elapsed = System.currentTimeMillis() - downTime
@@ -279,40 +339,37 @@ fun BottomMotionZone(
       },
   ) {
     val anchor = activeAnchor
-    val dir = activeDir
-    if (anchor != null && dir != NavigationAndPhysics.CardinalDirection.NONE) {
+    val (strafe, forward) = activeStick
+    if (anchor != null && (abs(strafe) > 0.01f || abs(forward) > 0.01f)) {
       Canvas(modifier = Modifier.fillMaxSize()) {
-        val ringRadius = 32.dp.toPx()
+        val ringRadius = 34.dp.toPx()
         drawCircle(
-          color = ConcreteObsidian.copy(alpha = 0.42f),
+          color = ArchitecturalCharcoal.copy(alpha = 0.56f),
           radius = ringRadius,
           center = anchor,
         )
         drawCircle(
-          color = CyanConduit.copy(alpha = 0.36f),
+          color = PhosphorCyan.copy(alpha = 0.45f),
           radius = ringRadius,
           center = anchor,
           style = Stroke(width = 1.5.dp.toPx()),
         )
 
-        val offsetDist = 20.dp.toPx()
-        val tip = when (dir) {
-          NavigationAndPhysics.CardinalDirection.FORWARD -> Offset(anchor.x, anchor.y - offsetDist)
-          NavigationAndPhysics.CardinalDirection.BACKWARD -> Offset(anchor.x, anchor.y + offsetDist)
-          NavigationAndPhysics.CardinalDirection.LEFT -> Offset(anchor.x - offsetDist, anchor.y)
-          NavigationAndPhysics.CardinalDirection.RIGHT -> Offset(anchor.x + offsetDist, anchor.y)
-          NavigationAndPhysics.CardinalDirection.NONE -> anchor
-        }
+        val maxOffset = 22.dp.toPx()
+        val tip = Offset(
+          anchor.x + strafe * maxOffset,
+          anchor.y - forward * maxOffset,
+        )
         drawLine(
-          color = CyanConduit.copy(alpha = 0.85f),
+          color = PhosphorCyan.copy(alpha = 0.92f),
           start = anchor,
           end = tip,
           strokeWidth = 2.5.dp.toPx(),
           cap = StrokeCap.Round,
         )
         drawCircle(
-          color = AmberGlow.copy(alpha = 0.92f),
-          radius = 5.dp.toPx(),
+          color = BrushedCopper.copy(alpha = 0.96f),
+          radius = 5.5.dp.toPx(),
           center = tip,
         )
       }
@@ -321,70 +378,78 @@ fun BottomMotionZone(
 }
 
 /**
- * Swipe-up Room Teleporter & Utility Dock.
- * Houses the horizontal room strip (Bridge, AI Core, Foundry, Studio, Sanctuary, Vault, Arena)
- * plus compact 1-tap Camera, Apps Drawer, Widgets, Wall Art, Eye Level, and Home Spawn tools.
+ * Smoked 60% Glass Bottom-Curve Dock:
+ * - Semi-transparent dark glass (alpha ~0.60) letting the live 3D room shine cleanly behind it.
+ * - Crisp Cyan + Brushed Copper corner L-brackets + 1px luminous top rim + concentric radii.
+ * - Horizontal row of Saved Vistas + Frosted Dark Crystal Diorama cards + quick Easy Mode toggle.
+ * - Ruthless Subtraction: strictly 4 primary buttons (Camera, All Apps, Ship Deck, Settings)
+ *   + 1 "More" button opening the MoreToolsOverflowSheet.
  */
-@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun RoomTeleportDock(
   zones: List<ZoneConfig>,
   currentZone: ZoneConfig?,
-  eyeHeight: Float,
-  autoLevelPitch: Boolean,
-  isEyeLevelPanelOpen: Boolean,
   onSelectRoom: (ZoneConfig) -> Unit,
   onQuickCamera: () -> Unit,
   onOpenDrawer: () -> Unit,
-  onOpenWidgets: () -> Unit,
-  onOpenWallArt: () -> Unit,
   onResetSpawn: () -> Unit,
-  onToggleEyeLevelPanel: () -> Unit,
-  onEyeHeightChange: (Float) -> Unit,
-  onToggleAutoLevelPitch: () -> Unit,
+  onOpenSettings: () -> Unit,
+  onOpenMoreTools: () -> Unit,
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
+  viewMode: HomeViewMode = HomeViewMode.SPATIAL_3D,
+  onToggleViewMode: () -> Unit = {},
   savedVistas: List<CameraVista> = emptyList(),
-  skyMoodPreset: SkyMoodPreset = SkyMoodPreset.AUTO,
-  currentTargetedStation: StationProp? = null,
   zoneAppCounts: Map<String, Int> = emptyMap(),
   onSelectVista: (CameraVista) -> Unit = {},
-  onSaveVista: () -> Unit = {},
   onDeleteVista: (CameraVista) -> Unit = {},
-  onOpenRoomCustomizer: () -> Unit = {},
-  onOpenSettings: () -> Unit = {},
-  onCycleSkyMood: () -> Unit = {},
-  onCycleRoomStation: (Int) -> Unit = {},
 ) {
   val density = LocalDensity.current
   val swipeDownThresholdPx = with(density) { 42.dp.toPx() }
+  val dockShape = RoundedCornerShape(
+    topStart = ConcentricRadii.DockOuterTop,
+    topEnd = ConcentricRadii.DockOuterTop,
+  )
 
   Surface(
-    shape = RoundedCornerShape(topStart = 30.dp, topEnd = 30.dp),
-    color = ConcreteObsidian.copy(alpha = 0.86f),
-    border = BorderStroke(
-      width = 1.2.dp,
-      brush = Brush.linearGradient(
-        colors = listOf(
-          SailclothInk.copy(alpha = 0.34f),
-          CompassTeal.copy(alpha = 0.45f),
-          ShipBrass.copy(alpha = 0.42f),
-        ),
-      ),
-    ),
+    shape = dockShape,
+    color = ArchitecturalCharcoal.copy(alpha = 0.60f),
+    border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.34f)),
     modifier = modifier
       .fillMaxWidth()
       .widthIn(max = 720.dp)
-      .heightIn(max = 540.dp)
+      .heightIn(max = 420.dp)
+      .clip(dockShape)
+      .background(
+        Brush.verticalGradient(
+          colors = listOf(
+            MachinedChassis.copy(alpha = 0.56f),
+            ArchitecturalCharcoal.copy(alpha = 0.68f),
+          )
+        )
+      )
+      .luminousTopRim(
+        cornerRadius = ConcentricRadii.DockOuterTop,
+        accentColor = PhosphorCyan,
+        rimAlpha = 0.54f,
+      )
+      .cyberCornerBrackets(
+        bracketLength = 15.dp,
+        strokeWidth = 1.6.dp,
+        inset = 8.dp,
+        topColor = PhosphorCyan,
+        bottomColor = BrushedCopper,
+        alpha = 0.85f,
+      )
       .testTag("room_teleport_dock"),
   ) {
     Column(
       modifier = Modifier
         .fillMaxWidth()
         .windowInsetsPadding(WindowInsets.navigationBars)
-        .padding(top = 8.dp, bottom = 12.dp),
+        .padding(top = 8.dp, bottom = ConcentricRadii.DockPadding),
     ) {
-      // Swipe-down dismiss drag handle & active room header
+      // Swipe-down dismiss header
       Column(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier
@@ -405,14 +470,18 @@ fun RoomTeleportDock(
               }
             }
           }
-          .padding(horizontal = 16.dp),
+          .padding(horizontal = ConcentricRadii.DockPadding),
       ) {
         Box(
           modifier = Modifier
-            .width(48.dp)
+            .width(44.dp)
             .height(4.dp)
             .clip(CircleShape)
-            .background(ShipBrass.copy(alpha = 0.65f)),
+            .background(
+              Brush.horizontalGradient(
+                listOf(BrushedCopper.copy(alpha = 0.85f), PhosphorCyan.copy(alpha = 0.90f))
+              )
+            ),
         )
         Spacer(modifier = Modifier.height(6.dp))
         Row(
@@ -420,298 +489,523 @@ fun RoomTeleportDock(
           horizontalArrangement = Arrangement.SpaceBetween,
           verticalAlignment = Alignment.CenterVertically,
         ) {
-          Column(modifier = Modifier.weight(1f)) {
+          Column(modifier = Modifier.weight(1f).padding(start = 4.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+              Text(
+                text = (currentZone?.name ?: "The Ship Deck").uppercase(),
+                style = MaterialTheme.typography.titleMedium,
+                color = MachinedInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              if (currentZone != null) {
+                Text(
+                  text = currentZone.shortCode,
+                  style = TabularMonoStyle,
+                  color = PhosphorCyan,
+                  maxLines = 1,
+                )
+              }
+            }
             Text(
-              text = currentZone?.name ?: "The Ship Deck",
-              style = MaterialTheme.typography.titleMedium,
-              color = TitaniumInk,
-              maxLines = 1,
-              overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-              text = "Crystal room preview • Tap any crystal room to teleport or walk through its door",
+              text = "Smoked deck optics • Tap any space to teleport",
               style = MaterialTheme.typography.bodySmall,
-              color = TitaniumMuted,
+              color = SteelEtch,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )
           }
-          IconButton(
-            onClick = onClose,
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .testTag("room_dock_close_button"),
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp),
           ) {
-            Icon(
-              imageVector = Icons.Filled.Close,
-              contentDescription = "Close Room Dock",
-              tint = TitaniumInk,
-            )
+            Surface(
+              shape = RoundedCornerShape(999.dp),
+              color = AnodizedSlate.copy(alpha = 0.72f),
+              border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.55f)),
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .clip(RoundedCornerShape(999.dp))
+                .clickable { onToggleViewMode() }
+                .testTag("dock_easy_mode_toggle"),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              ) {
+                Icon(
+                  imageVector = Icons.Filled.GridView,
+                  contentDescription = "Easy Navigation Mode",
+                  tint = PhosphorCyan,
+                  modifier = Modifier.size(14.dp),
+                )
+                Text(
+                  text = if (viewMode == HomeViewMode.EASY_HOME) "3D MODE" else "EASY MODE",
+                  style = TabularMonoStyle,
+                  color = MachinedInk,
+                )
+              }
+            }
+            IconButton(
+              onClick = onClose,
+              modifier = Modifier
+                .minimumInteractiveComponentSize()
+                .testTag("room_dock_close_button"),
+            ) {
+              Icon(
+                imageVector = Icons.Filled.Close,
+                contentDescription = "Close Room Dock",
+                tint = MachinedInk,
+              )
+            }
           }
         }
       }
 
-      Column(
+      Spacer(modifier = Modifier.height(8.dp))
+
+      // Horizontal List of Saved Camera Vistas + 7 Frosted Dark Crystal Diorama Cards
+      LazyRow(
+        contentPadding = PaddingValues(horizontal = ConcentricRadii.DockPadding),
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
         modifier = Modifier
           .fillMaxWidth()
-          .weight(1f, fill = false)
-          .verticalScroll(rememberScrollState()),
+          .testTag("room_teleport_list"),
       ) {
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Horizontal List of Saved Camera Vistas + 7 Liquid-Glass Crystal Rooms
-        LazyRow(
-          contentPadding = PaddingValues(horizontal = 16.dp),
-          horizontalArrangement = Arrangement.spacedBy(10.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .testTag("room_teleport_list"),
-        ) {
-          items(savedVistas, key = { "vista_${it.id}" }) { vista ->
-            Surface(
-              shape = RoundedCornerShape(20.dp),
-              color = ShipBrass.copy(alpha = 0.16f),
-              border = BorderStroke(1.dp, ShipBrass.copy(alpha = 0.72f)),
+        items(savedVistas, key = { "vista_${it.id}" }) { vista ->
+          val vistaInteraction = remember { MutableInteractionSource() }
+          Surface(
+            shape = RoundedCornerShape(ConcentricRadii.CrystalOuter),
+            color = MachinedChassis.copy(alpha = 0.60f),
+            border = BorderStroke(1.dp, BrushedCopper.copy(alpha = 0.68f)),
+            modifier = Modifier
+              .width(150.dp)
+              .height(126.dp)
+              .cyberTapScale(vistaInteraction)
+              .minimumInteractiveComponentSize()
+              .clip(RoundedCornerShape(ConcentricRadii.CrystalOuter))
+              .luminousTopRim(ConcentricRadii.CrystalOuter, accentColor = BrushedCopper, rimAlpha = 0.42f)
+              .cyberCornerBrackets(
+                bracketLength = 9.dp,
+                strokeWidth = 1.2.dp,
+                inset = 4.dp,
+                topColor = BrushedCopper,
+                bottomColor = PhosphorCyan,
+                alpha = 0.72f,
+              )
+              .clickable(
+                interactionSource = vistaInteraction,
+                indication = androidx.compose.material3.ripple(color = BrushedCopper),
+              ) { onSelectVista(vista) }
+              .testTag("teleport_vista_${vista.id}"),
+          ) {
+            Column(
+              verticalArrangement = Arrangement.SpaceBetween,
               modifier = Modifier
-                .width(148.dp)
-                .height(126.dp)
-                .minimumInteractiveComponentSize()
-                .clip(RoundedCornerShape(20.dp))
-                .clickable { onSelectVista(vista) }
-                .testTag("teleport_vista_${vista.id}"),
+                .fillMaxSize()
+                .padding(ConcentricRadii.CrystalPadding),
             ) {
-              Column(
-                verticalArrangement = Arrangement.SpaceBetween,
-                modifier = Modifier
-                  .fillMaxSize()
-                  .padding(10.dp),
+              Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
               ) {
                 Row(
-                  modifier = Modifier.fillMaxWidth(),
-                  horizontalArrangement = Arrangement.SpaceBetween,
                   verticalAlignment = Alignment.CenterVertically,
+                  modifier = Modifier.weight(1f),
                 ) {
-                  Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.weight(1f),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.Bookmark,
-                      contentDescription = "Saved Vista",
-                      tint = AmberGlow,
-                      modifier = Modifier.size(14.dp),
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                    Text(
-                      text = "VISTA",
-                      style = MaterialTheme.typography.labelSmall,
-                      fontWeight = FontWeight.Bold,
-                      color = AmberGlow,
-                    )
-                  }
-                  Box(
-                    contentAlignment = Alignment.Center,
-                    modifier = Modifier
-                      .size(22.dp)
-                      .clip(CircleShape)
-                      .clickable { onDeleteVista(vista) }
-                      .testTag("delete_vista_${vista.id}"),
-                  ) {
-                    Icon(
-                      imageVector = Icons.Filled.Close,
-                      contentDescription = "Remove Vista",
-                      tint = TitaniumMuted,
-                      modifier = Modifier.size(13.dp),
-                    )
-                  }
-                }
-                Column {
-                  Text(
-                    text = vista.name,
-                    style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.Bold,
-                    color = TitaniumInk,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
+                  Icon(
+                    imageVector = Icons.Filled.Bookmark,
+                    contentDescription = "Saved Vista",
+                    tint = AmberGlow,
+                    modifier = Modifier.size(14.dp),
                   )
+                  Spacer(modifier = Modifier.width(4.dp))
                   Text(
-                    text = "Tap to jump angle",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = TitaniumMuted,
-                    maxLines = 1,
+                    text = "VISTA",
+                    style = TabularMonoStyle,
+                    color = AmberGlow,
+                  )
+                }
+                Box(
+                  contentAlignment = Alignment.Center,
+                  modifier = Modifier
+                    .size(28.dp)
+                    .clip(CircleShape)
+                    .clickable { onDeleteVista(vista) }
+                    .testTag("delete_vista_${vista.id}"),
+                ) {
+                  Icon(
+                    imageVector = Icons.Filled.Close,
+                    contentDescription = "Remove Vista",
+                    tint = SteelEtch,
+                    modifier = Modifier.size(14.dp),
                   )
                 }
               }
+              Column {
+                Text(
+                  text = vista.name,
+                  style = MaterialTheme.typography.titleSmall,
+                  fontWeight = FontWeight.Bold,
+                  color = MachinedInk,
+                  maxLines = 1,
+                  overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                  text = "Tap to jump angle",
+                  style = MaterialTheme.typography.bodySmall,
+                  color = SteelEtch,
+                  maxLines = 1,
+                )
+              }
             }
-          }
-
-          items(zones, key = { it.id }) { zone ->
-            val isCurrent = zone.id == currentZone?.id
-            val accent = Color(zone.accentColor or 0xFF000000.toInt())
-            val floorTint = Color(zone.floorColor or 0xFF000000.toInt())
-            val archetype = RoomThemeArchetype.forZone(zone.id)
-            val appCount = zoneAppCounts[zone.id] ?: 0
-            LiquidGlassCrystalRoomCard(
-              zone = zone,
-              archetype = archetype,
-              accent = accent,
-              floorTint = floorTint,
-              isCurrent = isCurrent,
-              appCount = appCount,
-              onClick = { onSelectRoom(zone) },
-            )
           }
         }
 
-        Spacer(modifier = Modifier.height(8.dp))
+        items(zones, key = { it.id }) { zone ->
+          val isCurrent = zone.id == currentZone?.id
+          val accent = Color(zone.accentColor or 0xFF000000.toInt())
+          val floorTint = Color(zone.floorColor or 0xFF000000.toInt())
+          val archetype = RoomThemeArchetype.forZone(zone.id)
+          val appCount = zoneAppCounts[zone.id] ?: 0
+          FrostedDarkCrystalRoomCard(
+            zone = zone,
+            archetype = archetype,
+            accent = accent,
+            floorTint = floorTint,
+            isCurrent = isCurrent,
+            appCount = appCount,
+            onClick = { onSelectRoom(zone) },
+          )
+        }
+      }
 
-        // Station Carousel Stepper for the Current Room (Prev / Next Desk)
-        Row(
-          verticalAlignment = Alignment.CenterVertically,
-          horizontalArrangement = Arrangement.spacedBy(8.dp),
-          modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
-        ) {
-          Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, SteelOutline.copy(alpha = 0.7f)),
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(999.dp))
-              .clickable { onCycleRoomStation(-1) }
-              .testTag("dock_prev_station_button"),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-              Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous Desk", tint = CyanConduit, modifier = Modifier.size(16.dp))
-              Text("Prev Desk", style = MaterialTheme.typography.labelSmall, color = TitaniumInk)
-            }
-          }
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // Ruthless Subtraction: 4 primary controls (Camera, All Apps, Ship Deck, Settings) + 1 More Tools trigger
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = ConcentricRadii.DockPadding),
+      ) {
+        DockPrimaryActionButton(
+          label = "Camera",
+          icon = Icons.Filled.CameraAlt,
+          tint = AmberGlow,
+          onClick = onQuickCamera,
+          testTag = "dock_camera_button",
+          modifier = Modifier.weight(1f),
+        )
+        DockPrimaryActionButton(
+          label = "All Apps",
+          icon = Icons.Filled.Apps,
+          tint = PhosphorCyan,
+          onClick = onOpenDrawer,
+          testTag = "dock_apps_button",
+          modifier = Modifier.weight(1f),
+        )
+        DockPrimaryActionButton(
+          label = "Ship Deck",
+          icon = Icons.Filled.Home,
+          tint = BrushedCopper,
+          onClick = onResetSpawn,
+          testTag = "dock_spawn_button",
+          modifier = Modifier.weight(1f),
+        )
+        DockPrimaryActionButton(
+          label = "Settings",
+          icon = Icons.Filled.Settings,
+          tint = SteelEtch,
+          onClick = onOpenSettings,
+          testTag = "dock_settings_button",
+          modifier = Modifier.weight(1f),
+        )
+        DockPrimaryActionButton(
+          label = "More",
+          icon = Icons.Filled.MoreHoriz,
+          tint = PhosphorCyan,
+          onClick = onOpenMoreTools,
+          testTag = "dock_more_button",
+          highlighted = true,
+          modifier = Modifier.weight(0.92f),
+        )
+      }
+    }
+  }
+}
+
+/**
+ * Single Overflow Sheet holding secondary spatial customization & ergonomics tools
+ * (Widgets, Wall Art, Room Customizer, Save Vista, Weather Mood, Eye Level, and Room Desk Stepper).
+ */
+@Composable
+fun MoreToolsOverflowSheet(
+  currentZone: ZoneConfig?,
+  eyeHeight: Float,
+  autoLevelPitch: Boolean,
+  isEyeLevelPanelOpen: Boolean,
+  skyMoodPreset: SkyMoodPreset,
+  currentTargetedStation: StationProp?,
+  onOpenWidgets: () -> Unit,
+  onOpenWallArt: () -> Unit,
+  onOpenRoomCustomizer: () -> Unit,
+  onSaveVista: () -> Unit,
+  onCycleSkyMood: () -> Unit,
+  onToggleEyeLevelPanel: () -> Unit,
+  onEyeHeightChange: (Float) -> Unit,
+  onToggleAutoLevelPitch: () -> Unit,
+  onCycleRoomStation: (Int) -> Unit,
+  onClose: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val sheetShape = RoundedCornerShape(
+    topStart = ConcentricRadii.SheetOuter,
+    topEnd = ConcentricRadii.SheetOuter,
+  )
+
+  val scrollState = rememberScrollState()
+  LaunchedEffect(isEyeLevelPanelOpen) {
+    if (isEyeLevelPanelOpen) {
+      scrollState.animateScrollTo(scrollState.maxValue)
+    }
+  }
+
+  Surface(
+    shape = sheetShape,
+    color = ArchitecturalCharcoal.copy(alpha = 0.64f),
+    border = BorderStroke(1.dp, BrushedCopper.copy(alpha = 0.36f)),
+    modifier = modifier
+      .fillMaxWidth()
+      .widthIn(max = 680.dp)
+      .heightIn(max = 560.dp)
+      .clip(sheetShape)
+      .luminousTopRim(ConcentricRadii.SheetOuter, accentColor = BrushedCopper, rimAlpha = 0.50f)
+      .cyberCornerBrackets(
+        bracketLength = 14.dp,
+        strokeWidth = 1.5.dp,
+        inset = 8.dp,
+        topColor = BrushedCopper,
+        bottomColor = PhosphorCyan,
+        alpha = 0.82f,
+      )
+      .testTag("more_tools_sheet"),
+  ) {
+    Column(
+      modifier = Modifier
+        .fillMaxWidth()
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(ConcentricRadii.SheetPadding)
+        .verticalScroll(scrollState),
+    ) {
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Column(modifier = Modifier.weight(1f)) {
           Text(
-            text = currentTargetedStation?.title ?: "${currentZone?.compactLabel ?: "Bridge"} Stations",
-            style = MaterialTheme.typography.labelMedium,
-            color = TitaniumMuted,
+            text = "MORE TOOLS",
+            style = MaterialTheme.typography.titleMedium,
+            color = MachinedInk,
+          )
+          Text(
+            text = "Space customization, wall mounts & camera ergonomics",
+            style = MaterialTheme.typography.bodySmall,
+            color = SteelEtch,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f),
           )
-          Surface(
-            shape = RoundedCornerShape(999.dp),
-            color = GunmetalSurface,
-            border = BorderStroke(1.dp, SteelOutline.copy(alpha = 0.7f)),
-            modifier = Modifier
-              .minimumInteractiveComponentSize()
-              .clip(RoundedCornerShape(999.dp))
-              .clickable { onCycleRoomStation(1) }
-              .testTag("dock_next_station_button"),
-          ) {
-            Row(
-              verticalAlignment = Alignment.CenterVertically,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
-            ) {
-              Text("Next Desk", style = MaterialTheme.typography.labelSmall, color = TitaniumInk)
-              Icon(Icons.Filled.ChevronRight, contentDescription = "Next Desk", tint = CyanConduit, modifier = Modifier.size(16.dp))
-            }
-          }
         }
-
-        AnimatedVisibility(visible = isEyeLevelPanelOpen) {
-          Column(modifier = Modifier.padding(horizontal = 16.dp)) {
-            Spacer(modifier = Modifier.height(8.dp))
-            EyeLevelControlCard(
-              eyeHeight = eyeHeight,
-              autoLevelPitch = autoLevelPitch,
-              onEyeHeightChange = onEyeHeightChange,
-              onToggleAutoLevel = onToggleAutoLevelPitch,
-              onClose = onToggleEyeLevelPanel,
-            )
-          }
-        }
-
-        Spacer(modifier = Modifier.height(8.dp))
-
-        // Quick Launcher Tools Grid (compact so all tools stay reachable even on budget phones)
-        FlowRow(
-          horizontalArrangement = Arrangement.spacedBy(6.dp),
-          verticalArrangement = Arrangement.spacedBy(6.dp),
+        IconButton(
+          onClick = onClose,
           modifier = Modifier
-            .fillMaxWidth()
-            .padding(horizontal = 16.dp),
+            .minimumInteractiveComponentSize()
+            .testTag("more_tools_close_button"),
         ) {
-          DockUtilityChip(
-            label = "Camera",
-            icon = Icons.Filled.CameraAlt,
-            tint = AmberGlow,
-            onClick = onQuickCamera,
-            testTag = "dock_camera_button",
+          Icon(
+            imageVector = Icons.Filled.Close,
+            contentDescription = "Close More Tools",
+            tint = MachinedInk,
           )
-          DockUtilityChip(
-            label = "Apps",
-            icon = Icons.Filled.Apps,
-            tint = CyanConduit,
-            onClick = onOpenDrawer,
-            testTag = "dock_apps_button",
+        }
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+
+      // Room Station Stepper (Prev / Next Desk)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        val prevInteraction = remember { MutableInteractionSource() }
+        Surface(
+          shape = RoundedCornerShape(ConcentricRadii.SheetInnerRow),
+          color = MachinedChassis,
+          border = BorderStroke(1.dp, HairlineBevel),
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .cyberTapScale(prevInteraction)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(ConcentricRadii.SheetInnerRow))
+            .clickable(
+              interactionSource = prevInteraction,
+              indication = androidx.compose.material3.ripple(color = PhosphorCyan),
+            ) { onCycleRoomStation(-1) }
+            .testTag("dock_prev_station_button"),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          ) {
+            Icon(Icons.Filled.ChevronLeft, contentDescription = "Previous Desk", tint = PhosphorCyan, modifier = Modifier.size(18.dp))
+            Text("Prev", style = MaterialTheme.typography.labelMedium, color = MachinedInk)
+          }
+        }
+        Column(
+          horizontalAlignment = Alignment.CenterHorizontally,
+          modifier = Modifier.weight(1f),
+        ) {
+          Text(
+            text = currentTargetedStation?.title ?: "${currentZone?.compactLabel ?: "Bridge"} Stations",
+            style = MaterialTheme.typography.labelLarge,
+            color = MachinedInk,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
           )
-          DockUtilityChip(
-            label = "Widgets",
-            icon = Icons.Filled.Widgets,
-            tint = SanctuarySage,
-            onClick = onOpenWidgets,
-            testTag = "dock_widgets_button",
+          Text(
+            text = "ACTIVE DESK FOCUS",
+            style = TabularMonoStyle,
+            color = SteelEtch,
           )
-          DockUtilityChip(
-            label = "Wall Art",
-            icon = Icons.Filled.Image,
-            tint = AmberGlow,
-            onClick = onOpenWallArt,
-            testTag = "dock_art_button",
-          )
-          DockUtilityChip(
-            label = "Customize",
-            icon = Icons.Filled.Palette,
-            tint = CyanConduit,
-            onClick = onOpenRoomCustomizer,
-            testTag = "dock_customize_room_button",
-          )
-          DockUtilityChip(
-            label = "Save Vista",
-            icon = Icons.Filled.BookmarkAdd,
-            tint = AmberGlow,
-            onClick = onSaveVista,
-            testTag = "dock_save_vista_button",
-          )
-          DockUtilityChip(
-            label = skyMoodPreset.label,
-            icon = Icons.Filled.WbTwilight,
-            tint = AmberGlow,
-            onClick = onCycleSkyMood,
-            testTag = "dock_sky_mood_button",
-          )
-          DockUtilityChip(
-            label = String.format(Locale.US, "Eye %.1fm", eyeHeight),
-            icon = Icons.Filled.Height,
-            tint = if (isEyeLevelPanelOpen) AmberGlow else CyanConduit,
-            highlighted = isEyeLevelPanelOpen,
-            onClick = onToggleEyeLevelPanel,
-            testTag = "dock_eye_level_button",
-          )
-          DockUtilityChip(
-            label = "Ship Deck",
-            icon = Icons.Filled.Home,
-            tint = CopperPrimary,
-            onClick = onResetSpawn,
-            testTag = "dock_spawn_button",
-          )
-          DockUtilityChip(
-            label = "Settings",
-            icon = Icons.Filled.Settings,
-            tint = ShipBrass,
-            onClick = onOpenSettings,
-            testTag = "dock_settings_button",
+        }
+        val nextInteraction = remember { MutableInteractionSource() }
+        Surface(
+          shape = RoundedCornerShape(ConcentricRadii.SheetInnerRow),
+          color = MachinedChassis,
+          border = BorderStroke(1.dp, HairlineBevel),
+          modifier = Modifier
+            .heightIn(min = 48.dp)
+            .cyberTapScale(nextInteraction)
+            .minimumInteractiveComponentSize()
+            .clip(RoundedCornerShape(ConcentricRadii.SheetInnerRow))
+            .clickable(
+              interactionSource = nextInteraction,
+              indication = androidx.compose.material3.ripple(color = PhosphorCyan),
+            ) { onCycleRoomStation(1) }
+            .testTag("dock_next_station_button"),
+        ) {
+          Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+          ) {
+            Text("Next", style = MaterialTheme.typography.labelMedium, color = MachinedInk)
+            Icon(Icons.Filled.ChevronRight, contentDescription = "Next Desk", tint = PhosphorCyan, modifier = Modifier.size(18.dp))
+          }
+        }
+      }
+
+      Spacer(modifier = Modifier.height(10.dp))
+
+      // Secondary Tools Grid (2 columns x 3 rows, all >= 48dp touch targets & concentric 14.dp corners)
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        OverflowToolTile(
+          title = "Widgets",
+          subtitle = "Mount live panels",
+          icon = Icons.Filled.Widgets,
+          tint = SanctuarySage,
+          onClick = onOpenWidgets,
+          testTag = "dock_widgets_button",
+          modifier = Modifier.weight(1f),
+        )
+        OverflowToolTile(
+          title = "Wall Art",
+          subtitle = "Edit frames & notes",
+          icon = Icons.Filled.Image,
+          tint = AmberGlow,
+          onClick = onOpenWallArt,
+          testTag = "dock_art_button",
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        OverflowToolTile(
+          title = "Customize",
+          subtitle = currentZone?.compactLabel ?: "Room Finish",
+          icon = Icons.Filled.Palette,
+          tint = PhosphorCyan,
+          onClick = onOpenRoomCustomizer,
+          testTag = "dock_customize_room_button",
+          modifier = Modifier.weight(1f),
+        )
+        OverflowToolTile(
+          title = "Save Vista",
+          subtitle = "Bookmark camera",
+          icon = Icons.Filled.BookmarkAdd,
+          tint = BrushedCopper,
+          onClick = onSaveVista,
+          testTag = "dock_save_vista_button",
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      Spacer(modifier = Modifier.height(8.dp))
+
+      Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+      ) {
+        OverflowToolTile(
+          title = "Weather",
+          subtitle = skyMoodPreset.label,
+          icon = Icons.Filled.WbTwilight,
+          tint = AmberGlow,
+          onClick = onCycleSkyMood,
+          testTag = "dock_sky_mood_button",
+          modifier = Modifier.weight(1f),
+        )
+        OverflowToolTile(
+          title = "Eye Level",
+          subtitle = String.format(Locale.US, "%.2fm", eyeHeight),
+          icon = Icons.Filled.Height,
+          tint = PhosphorCyan,
+          highlighted = isEyeLevelPanelOpen,
+          onClick = onToggleEyeLevelPanel,
+          testTag = "dock_eye_level_button",
+          modifier = Modifier.weight(1f),
+        )
+      }
+
+      AnimatedVisibility(
+        visible = isEyeLevelPanelOpen,
+        enter = expandVertically(animationSpec = CyberMotion.easeOutTween()) + fadeIn(animationSpec = CyberMotion.easeOutTween(160)),
+        exit = shrinkVertically(animationSpec = CyberMotion.easeOutTween(180)) + fadeOut(animationSpec = CyberMotion.easeOutTween(140)),
+      ) {
+        Column {
+          Spacer(modifier = Modifier.height(10.dp))
+          EyeLevelControlCard(
+            eyeHeight = eyeHeight,
+            autoLevelPitch = autoLevelPitch,
+            onEyeHeightChange = onEyeHeightChange,
+            onToggleAutoLevel = onToggleAutoLevelPitch,
+            onClose = onToggleEyeLevelPanel,
           )
         }
       }
@@ -720,12 +1014,11 @@ fun RoomTeleportDock(
 }
 
 /**
- * Liquid-Glass Crystal Room Card:
- * Translucent refractive glass housing + lightweight Compose Canvas miniature crystal diorama
- * visually representing each room's distinct identity without expensive blur/offscreen overhead.
+ * Frosted Dark Crystal Diorama Card:
+ * Translucent dark architectural chassis + 1px luminous top-edge rim + concentric inner crystal preview (20.dp = 12.dp + 8.dp).
  */
 @Composable
-private fun LiquidGlassCrystalRoomCard(
+private fun FrostedDarkCrystalRoomCard(
   zone: ZoneConfig,
   archetype: RoomThemeArchetype,
   accent: Color,
@@ -734,83 +1027,102 @@ private fun LiquidGlassCrystalRoomCard(
   appCount: Int,
   onClick: () -> Unit,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
   val elevText = when {
-    zone.baseFloorY > 0.1f -> String.format(Locale.US, "Y+%.1fm", zone.baseFloorY)
-    zone.baseFloorY < -0.1f -> String.format(Locale.US, "Y%.1fm", zone.baseFloorY)
-    else -> "DECK"
+    zone.baseFloorY > 0.1f -> String.format(Locale.US, "+%.1fm", zone.baseFloorY)
+    zone.baseFloorY < -0.1f -> String.format(Locale.US, "%.1fm", zone.baseFloorY)
+    else -> "0.0m"
   }
-  val glassFill = Brush.linearGradient(
+  val frostedFill = Brush.verticalGradient(
     colors = listOf(
-      accent.copy(alpha = if (isCurrent) 0.28f else 0.14f),
-      GunmetalSurface.copy(alpha = 0.80f),
+      if (isCurrent) accent.copy(alpha = 0.24f) else AnodizedSlate.copy(alpha = 0.46f),
+      MachinedChassis.copy(alpha = 0.62f),
       floorTint.copy(alpha = 0.24f),
-    ),
-  )
-  val crystalRim = Brush.linearGradient(
-    colors = listOf(
-      SailclothInk.copy(alpha = if (isCurrent) 0.78f else 0.42f),
-      accent.copy(alpha = if (isCurrent) 0.92f else 0.45f),
-      SailclothInk.copy(alpha = 0.22f),
     ),
   )
 
   Surface(
-    shape = RoundedCornerShape(20.dp),
+    shape = RoundedCornerShape(ConcentricRadii.CrystalOuter),
     color = Color.Transparent,
-    border = BorderStroke(if (isCurrent) 1.6.dp else 1.dp, crystalRim),
+    border = BorderStroke(
+      width = if (isCurrent) 1.4.dp else 1.dp,
+      color = if (isCurrent) accent.copy(alpha = 0.90f) else PhosphorCyan.copy(alpha = 0.24f),
+    ),
     modifier = Modifier
       .width(154.dp)
       .height(126.dp)
+      .cyberTapScale(interactionSource)
       .minimumInteractiveComponentSize()
-      .clip(RoundedCornerShape(20.dp))
-      .background(glassFill)
-      .clickable(onClick = onClick)
+      .clip(RoundedCornerShape(ConcentricRadii.CrystalOuter))
+      .background(frostedFill)
+      .luminousTopRim(
+        cornerRadius = ConcentricRadii.CrystalOuter,
+        accentColor = accent,
+        rimAlpha = if (isCurrent) 0.72f else 0.40f,
+      )
+      .cyberCornerBrackets(
+        bracketLength = 9.dp,
+        strokeWidth = 1.2.dp,
+        inset = 4.dp,
+        topColor = accent,
+        bottomColor = BrushedCopper,
+        alpha = if (isCurrent) 0.95f else 0.62f,
+      )
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.material3.ripple(color = accent),
+        onClick = onClick,
+      )
       .testTag("teleport_room_${zone.id}"),
   ) {
     Column(
       verticalArrangement = Arrangement.SpaceBetween,
       modifier = Modifier
         .fillMaxSize()
-        .padding(9.dp),
+        .padding(ConcentricRadii.CrystalPadding),
     ) {
-      // Crystal Prism Miniature Viewport
+      // Inner Concentric Crystal Diorama Viewport (20.dp outer - 8.dp padding = 12.dp)
       Box(
         modifier = Modifier
           .fillMaxWidth()
           .height(54.dp)
-          .clip(RoundedCornerShape(13.dp))
+          .clip(RoundedCornerShape(ConcentricRadii.CrystalInnerPreview))
           .background(
             Brush.verticalGradient(
               colors = listOf(
-                ConcreteObsidian.copy(alpha = 0.82f),
-                floorTint.copy(alpha = 0.55f),
+                ArchitecturalCharcoal.copy(alpha = 0.56f),
+                floorTint.copy(alpha = 0.34f),
               ),
             )
+          )
+          .luminousTopRim(
+            cornerRadius = ConcentricRadii.CrystalInnerPreview,
+            accentColor = accent,
+            rimAlpha = 0.24f,
           )
           .testTag("crystal_preview_${zone.id}"),
       ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
           val w = size.width
           val h = size.height
-          // Diagonal liquid-glass specular sheen
+          // Diagonal frosted refraction glint
           drawLine(
-            color = SailclothInk.copy(alpha = 0.20f),
+            color = MachinedInk.copy(alpha = 0.12f),
             start = Offset(w * 0.08f, 0f),
-            end = Offset(w * 0.42f, h),
+            end = Offset(w * 0.40f, h),
             strokeWidth = 6.dp.toPx(),
           )
           drawLine(
-            color = SailclothInk.copy(alpha = 0.10f),
+            color = MachinedInk.copy(alpha = 0.06f),
             start = Offset(w * 0.26f, 0f),
-            end = Offset(w * 0.58f, h),
+            end = Offset(w * 0.56f, h),
             strokeWidth = 2.dp.toPx(),
           )
 
           when (archetype) {
             RoomThemeArchetype.SHIP_DECK -> {
-              // Horizon window + bow swell + 4 brass pedestals
               drawRect(
-                color = CompassTeal.copy(alpha = 0.28f),
+                color = PhosphorCyan.copy(alpha = 0.24f),
                 topLeft = Offset(w * 0.22f, h * 0.14f),
                 size = Size(w * 0.56f, h * 0.38f),
               )
@@ -832,11 +1144,10 @@ private fun LiquidGlassCrystalRoomCard(
             }
 
             RoomThemeArchetype.GARAGE -> {
-              // Checkered Pit-Lane floor + racing red arch
               val cellW = w / 6f
               for (col in 0 until 6) {
                 drawRect(
-                  color = if (col % 2 == 0) SailclothInk.copy(alpha = 0.42f) else ConcreteObsidian.copy(alpha = 0.7f),
+                  color = if (col % 2 == 0) MachinedInk.copy(alpha = 0.38f) else ArchitecturalCharcoal.copy(alpha = 0.78f),
                   topLeft = Offset(col * cellW, h * 0.68f),
                   size = Size(cellW, h * 0.32f),
                 )
@@ -851,14 +1162,13 @@ private fun LiquidGlassCrystalRoomCard(
                 style = Stroke(width = 3.dp.toPx()),
               )
               drawCircle(
-                color = ShipBrass,
+                color = BrushedCopper,
                 radius = 4.dp.toPx(),
                 center = Offset(w * 0.50f, h * 0.52f),
               )
             }
 
             RoomThemeArchetype.AI_LAB -> {
-              // Faceted neural crystal core + orbital ring
               val cx = w * 0.5f
               val cy = h * 0.50f
               val diamond = Path().apply {
@@ -869,7 +1179,7 @@ private fun LiquidGlassCrystalRoomCard(
                 close()
               }
               drawPath(path = diamond, color = accent.copy(alpha = 0.78f))
-              drawPath(path = diamond, color = SailclothInk.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx()))
+              drawPath(path = diamond, color = MachinedInk.copy(alpha = 0.7f), style = Stroke(width = 1.2.dp.toPx()))
               drawOval(
                 color = accent.copy(alpha = 0.48f),
                 topLeft = Offset(w * 0.22f, h * 0.32f),
@@ -879,8 +1189,7 @@ private fun LiquidGlassCrystalRoomCard(
             }
 
             RoomThemeArchetype.LIBRARY -> {
-              // Warm timber bookcase spines + glowing reading dome
-              val spineCols = listOf(Color(0xFF9C4B3E), Color(0xFF70967B), ShipBrass, Color(0xFF4B6C8B))
+              val spineCols = listOf(Color(0xFF9C4B3E), SanctuarySage, BrushedCopper, Color(0xFF4B6C8B))
               for (b in 0 until 6) {
                 drawRoundRect(
                   color = spineCols[b % spineCols.size].copy(alpha = 0.85f),
@@ -890,18 +1199,17 @@ private fun LiquidGlassCrystalRoomCard(
                 )
               }
               drawCircle(
-                color = ShipBrass.copy(alpha = 0.35f),
+                color = BrushedCopper.copy(alpha = 0.35f),
                 radius = 12.dp.toPx(),
                 center = Offset(w * 0.82f, h * 0.28f),
               )
             }
 
             RoomThemeArchetype.WORKSHOP -> {
-              // Terminal raster lines + anvil copper bar
               for (row in 0 until 3) {
                 val y = h * (0.28f + row * 0.20f)
                 drawLine(
-                  color = if (row == 0) accent else CompassTeal.copy(alpha = 0.72f),
+                  color = if (row == 0) accent else PhosphorCyan.copy(alpha = 0.72f),
                   start = Offset(w * 0.18f, y),
                   end = Offset(w * (0.82f - row * 0.16f), y),
                   strokeWidth = 2.6.dp.toPx(),
@@ -911,13 +1219,12 @@ private fun LiquidGlassCrystalRoomCard(
             }
 
             RoomThemeArchetype.STUDIO -> {
-              // Acoustic EQ bars inside brass frame
               val bars = floatArrayOf(0.38f, 0.78f, 0.55f, 0.88f, 0.48f, 0.70f)
               bars.forEachIndexed { idx, frac ->
                 val bx = w * (0.18f + idx * 0.115f)
                 val barH = h * 0.68f * frac
                 drawRoundRect(
-                  color = if (idx % 2 == 0) accent else ShipBrass,
+                  color = if (idx % 2 == 0) accent else PhosphorCyan,
                   topLeft = Offset(bx, h * 0.82f - barH),
                   size = Size(6.dp.toPx(), barH),
                   cornerRadius = CornerRadius(3.dp.toPx()),
@@ -926,7 +1233,6 @@ private fun LiquidGlassCrystalRoomCard(
             }
 
             RoomThemeArchetype.VAULT -> {
-              // Biometric safe wheel & radial spokes
               val center = Offset(w * 0.5f, h * 0.5f)
               val r = h * 0.33f
               drawCircle(
@@ -940,49 +1246,48 @@ private fun LiquidGlassCrystalRoomCard(
                 val dx = (cos(rad) * r).toFloat()
                 val dy = (sin(rad) * r).toFloat()
                 drawLine(
-                  color = SailclothInk.copy(alpha = 0.62f),
+                  color = MachinedInk.copy(alpha = 0.62f),
                   start = Offset(center.x - dx, center.y - dy),
                   end = Offset(center.x + dx, center.y + dy),
                   strokeWidth = 1.4.dp.toPx(),
                 )
               }
-              drawCircle(color = CompassTeal, radius = 4.dp.toPx(), center = center)
+              drawCircle(color = PhosphorCyan, radius = 4.dp.toPx(), center = center)
             }
           }
         }
 
-        // Current-room crystal badge pill in corner
+        // Tabular monospace badge pill in corner
         Surface(
           shape = RoundedCornerShape(999.dp),
-          color = ConcreteObsidian.copy(alpha = 0.72f),
-          border = BorderStroke(0.8.dp, accent.copy(alpha = 0.7f)),
+          color = ArchitecturalCharcoal.copy(alpha = 0.82f),
+          border = BorderStroke(0.8.dp, accent.copy(alpha = 0.72f)),
           modifier = Modifier
             .align(Alignment.TopEnd)
             .padding(5.dp),
         ) {
           Text(
-            text = if (isCurrent) "HERE" else if (appCount > 0) "$appCount apps" else elevText,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Bold,
-            color = if (isCurrent) accent else SailclothInk,
+            text = if (isCurrent) "HERE" else if (appCount > 0) "$appCount" else elevText,
+            style = TabularMonoStyle,
+            color = if (isCurrent) accent else MachinedInk,
             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
           )
         }
       }
 
-      Column {
+      Column(modifier = Modifier.padding(horizontal = 2.dp)) {
         Text(
           text = zone.compactLabel,
           style = MaterialTheme.typography.titleSmall,
           fontWeight = FontWeight.Bold,
-          color = TitaniumInk,
+          color = MachinedInk,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
         Text(
           text = archetype.doorSubtitle,
           style = MaterialTheme.typography.bodySmall,
-          color = TitaniumMuted,
+          color = SteelEtch,
           maxLines = 1,
           overflow = TextOverflow.Ellipsis,
         )
@@ -992,44 +1297,122 @@ private fun LiquidGlassCrystalRoomCard(
 }
 
 @Composable
-private fun DockUtilityChip(
+private fun DockPrimaryActionButton(
   label: String,
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
+  icon: ImageVector,
   tint: Color,
   onClick: () -> Unit,
   testTag: String,
+  modifier: Modifier = Modifier,
   highlighted: Boolean = false,
 ) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val shape = RoundedCornerShape(ConcentricRadii.DockInnerSection)
   Surface(
-    shape = RoundedCornerShape(999.dp),
-    color = if (highlighted) tint.copy(alpha = 0.22f) else SteelElevated,
-    border = BorderStroke(
-      1.dp,
-      if (highlighted) tint else SteelOutline.copy(alpha = 0.72f),
-    ),
-    modifier = Modifier
+    shape = shape,
+    color = if (highlighted) tint.copy(alpha = 0.24f) else MachinedChassis.copy(alpha = 0.64f),
+    border = BorderStroke(1.dp, if (highlighted) tint.copy(alpha = 0.85f) else PhosphorCyan.copy(alpha = 0.22f)),
+    modifier = modifier
+      .heightIn(min = 54.dp)
+      .cyberTapScale(interactionSource)
       .minimumInteractiveComponentSize()
-      .clip(RoundedCornerShape(999.dp))
-      .clickable { onClick() }
+      .clip(shape)
+      .luminousTopRim(ConcentricRadii.DockInnerSection, accentColor = tint, rimAlpha = 0.38f)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.material3.ripple(color = tint),
+        onClick = onClick,
+      )
       .testTag(testTag),
   ) {
-    Row(
-      modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-      verticalAlignment = Alignment.CenterVertically,
+    Column(
+      horizontalAlignment = Alignment.CenterHorizontally,
+      verticalArrangement = Arrangement.Center,
+      modifier = Modifier.padding(horizontal = 4.dp, vertical = 7.dp),
     ) {
       Icon(
         imageVector = icon,
         contentDescription = label,
         tint = tint,
-        modifier = Modifier.size(15.dp),
+        modifier = Modifier.size(18.dp),
       )
-      Spacer(modifier = Modifier.width(5.dp))
+      Spacer(modifier = Modifier.height(3.dp))
       Text(
         text = label,
         style = MaterialTheme.typography.labelSmall,
-        fontWeight = FontWeight.SemiBold,
-        color = TitaniumInk,
+        color = MachinedInk,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
       )
+    }
+  }
+}
+
+@Composable
+private fun OverflowToolTile(
+  title: String,
+  subtitle: String,
+  icon: ImageVector,
+  tint: Color,
+  onClick: () -> Unit,
+  testTag: String,
+  modifier: Modifier = Modifier,
+  highlighted: Boolean = false,
+) {
+  val interactionSource = remember { MutableInteractionSource() }
+  val shape = RoundedCornerShape(ConcentricRadii.SheetInnerRow)
+  Surface(
+    shape = shape,
+    color = if (highlighted) tint.copy(alpha = 0.22f) else MachinedChassis.copy(alpha = 0.66f),
+    border = BorderStroke(1.dp, if (highlighted) tint else PhosphorCyan.copy(alpha = 0.22f)),
+    modifier = modifier
+      .heightIn(min = 56.dp)
+      .cyberTapScale(interactionSource)
+      .minimumInteractiveComponentSize()
+      .clip(shape)
+      .luminousTopRim(ConcentricRadii.SheetInnerRow, accentColor = tint, rimAlpha = 0.36f)
+      .clickable(
+        interactionSource = interactionSource,
+        indication = androidx.compose.material3.ripple(color = tint),
+        onClick = onClick,
+      )
+      .testTag(testTag),
+  ) {
+    Row(
+      verticalAlignment = Alignment.CenterVertically,
+      modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
+    ) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(32.dp)
+          .clip(RoundedCornerShape(10.dp))
+          .background(tint.copy(alpha = 0.16f)),
+      ) {
+        Icon(
+          imageVector = icon,
+          contentDescription = title,
+          tint = tint,
+          modifier = Modifier.size(18.dp),
+        )
+      }
+      Spacer(modifier = Modifier.width(10.dp))
+      Column(modifier = Modifier.weight(1f)) {
+        Text(
+          text = title,
+          style = MaterialTheme.typography.labelLarge,
+          color = MachinedInk,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+          text = subtitle,
+          style = TabularMonoStyle,
+          color = SteelEtch,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
+      }
     }
   }
 }
@@ -1052,11 +1435,12 @@ fun EyeLevelControlCard(
   }
 
   Surface(
-    shape = RoundedCornerShape(18.dp),
-    color = GunmetalSurface.copy(alpha = 0.96f),
-    border = BorderStroke(1.dp, CyanConduit.copy(alpha = 0.65f)),
+    shape = RoundedCornerShape(ConcentricRadii.SheetInnerRow),
+    color = MachinedChassis,
+    border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.60f)),
     modifier = modifier
       .fillMaxWidth()
+      .luminousTopRim(ConcentricRadii.SheetInnerRow, accentColor = PhosphorCyan, rimAlpha = 0.36f)
       .testTag("eye_level_panel"),
   ) {
     Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)) {
@@ -1069,14 +1453,14 @@ fun EyeLevelControlCard(
           Icon(
             imageVector = Icons.Filled.Height,
             contentDescription = null,
-            tint = CyanConduit,
+            tint = PhosphorCyan,
             modifier = Modifier.size(16.dp),
           )
           Spacer(modifier = Modifier.width(6.dp))
           Text(
-            text = String.format(Locale.US, "Eye Level • %.2f m", eyeHeight),
-            style = MaterialTheme.typography.titleSmall,
-            color = TitaniumInk,
+            text = String.format(Locale.US, "EYE %.2f m", eyeHeight),
+            style = TabularMonoStyle,
+            color = MachinedInk,
           )
         }
 
@@ -1086,10 +1470,10 @@ fun EyeLevelControlCard(
         ) {
           Surface(
             shape = RoundedCornerShape(999.dp),
-            color = if (autoLevelPitch) SanctuarySage.copy(alpha = 0.28f) else SteelElevated,
+            color = if (autoLevelPitch) SanctuarySage.copy(alpha = 0.24f) else AnodizedSlate,
             border = BorderStroke(
               1.dp,
-              if (autoLevelPitch) SanctuarySage else SteelOutline.copy(alpha = 0.7f),
+              if (autoLevelPitch) SanctuarySage else HairlineBevel,
             ),
             modifier = Modifier
               .minimumInteractiveComponentSize()
@@ -1101,8 +1485,8 @@ fun EyeLevelControlCard(
               text = if (autoLevelPitch) "Auto-Level ON" else "Auto-Level OFF",
               style = MaterialTheme.typography.labelSmall,
               fontWeight = FontWeight.SemiBold,
-              color = if (autoLevelPitch) TitaniumInk else TitaniumMuted,
-              modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+              color = if (autoLevelPitch) MachinedInk else SteelEtch,
+              modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
             )
           }
 
@@ -1110,14 +1494,13 @@ fun EyeLevelControlCard(
             onClick = onClose,
             modifier = Modifier
               .minimumInteractiveComponentSize()
-              .size(32.dp)
               .testTag("eye_level_close_button"),
           ) {
             Icon(
               imageVector = Icons.Filled.Close,
               contentDescription = "Close Eye Level Controls",
-              tint = TitaniumMuted,
-              modifier = Modifier.size(16.dp),
+              tint = SteelEtch,
+              modifier = Modifier.size(18.dp),
             )
           }
         }
@@ -1133,8 +1516,8 @@ fun EyeLevelControlCard(
           val selected = abs(eyeHeight - presetHeight) < 0.08f
           Surface(
             shape = RoundedCornerShape(999.dp),
-            color = if (selected) CyanConduit.copy(alpha = 0.26f) else SteelElevated,
-            border = BorderStroke(1.dp, if (selected) CyanConduit else SteelOutline.copy(alpha = 0.65f)),
+            color = if (selected) PhosphorCyan.copy(alpha = 0.24f) else AnodizedSlate,
+            border = BorderStroke(1.dp, if (selected) PhosphorCyan else HairlineBevel),
             modifier = Modifier
               .weight(1f)
               .minimumInteractiveComponentSize()
@@ -1144,13 +1527,13 @@ fun EyeLevelControlCard(
           ) {
             Box(
               contentAlignment = Alignment.Center,
-              modifier = Modifier.padding(vertical = 8.dp, horizontal = 6.dp),
+              modifier = Modifier.padding(vertical = 10.dp, horizontal = 6.dp),
             ) {
               Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                color = if (selected) CyanConduit else TitaniumInk,
+                color = if (selected) PhosphorCyan else MachinedInk,
               )
             }
           }
@@ -1162,9 +1545,9 @@ fun EyeLevelControlCard(
         onValueChange = onEyeHeightChange,
         valueRange = AppRouterAndStorage.MIN_EYE_HEIGHT..AppRouterAndStorage.MAX_EYE_HEIGHT,
         colors = SliderDefaults.colors(
-          thumbColor = AmberGlow,
-          activeTrackColor = CyanConduit,
-          inactiveTrackColor = ConcreteObsidian,
+          thumbColor = BrushedCopper,
+          activeTrackColor = PhosphorCyan,
+          inactiveTrackColor = ArchitecturalCharcoal,
         ),
         modifier = Modifier
           .fillMaxWidth()

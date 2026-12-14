@@ -76,16 +76,18 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
-import com.example.ui.theme.BrassAccent
-import com.example.ui.theme.ErrorTerracotta
-import com.example.ui.theme.OutlineWarm
-import com.example.ui.theme.ParchmentLight
-import com.example.ui.theme.ParchmentMuted
-import com.example.ui.theme.SageSecondary
-import com.example.ui.theme.TerracottaPrimary
-import com.example.ui.theme.WalnutDeep
-import com.example.ui.theme.WalnutElevated
-import com.example.ui.theme.WalnutSurface
+import com.example.ui.theme.AnodizedSlate
+import com.example.ui.theme.ArchitecturalCharcoal
+import com.example.ui.theme.BrushedCopper
+import com.example.ui.theme.HairlineBevel
+import com.example.ui.theme.MachinedChassis
+import com.example.ui.theme.MachinedInk
+import com.example.ui.theme.PhosphorCyan
+import com.example.ui.theme.SanctuarySage
+import com.example.ui.theme.SignalTerracotta
+import com.example.ui.theme.SteelEtch
+import com.example.ui.theme.cyberCornerBrackets
+import com.example.ui.theme.luminousTopRim
 import java.util.Locale
 import kotlinx.coroutines.delay
 
@@ -114,18 +116,28 @@ fun WidgetsSheet(
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(WalnutDeep.copy(alpha = 0.50f))
+        .background(ArchitecturalCharcoal.copy(alpha = 0.44f))
         .clickable(onClick = onClose)
     )
     Surface(
-      color = WalnutDeep.copy(alpha = 0.95f),
+      color = ArchitecturalCharcoal.copy(alpha = 0.86f),
       shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-      border = BorderStroke(1.dp, OutlineWarm),
+      border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.40f)),
       modifier = Modifier
         .fillMaxWidth()
         .widthIn(max = 700.dp)
         .fillMaxHeight(0.88f)
         .imePadding()
+        .clip(RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp))
+        .luminousTopRim(28.dp, accentColor = PhosphorCyan, rimAlpha = 0.45f)
+        .cyberCornerBrackets(
+          bracketLength = 14.dp,
+          strokeWidth = 1.4.dp,
+          inset = 8.dp,
+          topColor = PhosphorCyan,
+          bottomColor = BrushedCopper,
+          alpha = 0.78f,
+        )
         .testTag("widgets_sheet"),
     ) {
       Column(
@@ -143,13 +155,13 @@ fun WidgetsSheet(
             Text(
               text = "App Widgets",
               style = MaterialTheme.typography.headlineMedium,
-              color = ParchmentLight,
+              color = MachinedInk,
             )
             Text(
               text = focusWallSlot?.let { "Mounted board: ${it.label}" }
                 ?: "Add Android widgets, resize, style & mount to walls",
               style = MaterialTheme.typography.bodyMedium,
-              color = ParchmentMuted,
+              color = SteelEtch,
             )
           }
           IconButton(
@@ -161,7 +173,7 @@ fun WidgetsSheet(
             Icon(
               imageVector = Icons.Filled.Close,
               contentDescription = "Close Widgets",
-              tint = ParchmentLight,
+              tint = MachinedInk,
             )
           }
         }
@@ -174,7 +186,7 @@ fun WidgetsSheet(
         ) {
           Button(
             onClick = { showProviderBrowser = !showProviderBrowser },
-            colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary),
+            colors = ButtonDefaults.buttonColors(containerColor = BrushedCopper),
             modifier = Modifier
               .weight(1f)
               .minimumInteractiveComponentSize()
@@ -191,14 +203,14 @@ fun WidgetsSheet(
                 focusWallSlot ?: WidgetWallSlot.NONE,
               )
             },
-            border = BorderStroke(1.dp, BrassAccent),
+            border = BorderStroke(1.dp, PhosphorCyan),
             modifier = Modifier
               .minimumInteractiveComponentSize()
               .testTag("add_smart_widget_button"),
           ) {
-            Icon(Icons.Filled.Add, contentDescription = null, tint = BrassAccent, modifier = Modifier.size(18.dp))
+            Icon(Icons.Filled.Add, contentDescription = null, tint = PhosphorCyan, modifier = Modifier.size(18.dp))
             Spacer(modifier = Modifier.width(4.dp))
-            Text("Smart Note", color = BrassAccent)
+            Text("Smart Note", color = PhosphorCyan)
           }
         }
 
@@ -225,7 +237,7 @@ fun WidgetsSheet(
             Text(
               text = "No widgets yet. Tap Add Android Widget or Smart Note above.",
               style = MaterialTheme.typography.bodyLarge,
-              color = ParchmentMuted,
+              color = SteelEtch,
             )
           }
         } else {
@@ -278,8 +290,8 @@ private fun WidgetProviderBrowser(
 
   Surface(
     shape = RoundedCornerShape(18.dp),
-    color = WalnutSurface,
-    border = BorderStroke(1.dp, BrassAccent.copy(alpha = 0.5f)),
+    color = MachinedChassis,
+    border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.5f)),
     modifier = Modifier
       .fillMaxWidth()
       .padding(top = 10.dp)
@@ -294,13 +306,13 @@ private fun WidgetProviderBrowser(
         Text(
           text = "Installed Widgets (${filtered.size})",
           style = MaterialTheme.typography.titleSmall,
-          color = BrassAccent,
+          color = PhosphorCyan,
         )
         OutlinedButton(
           onClick = onOpenSystemPicker,
           contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         ) {
-          Text("System Picker", style = MaterialTheme.typography.labelSmall, color = ParchmentLight)
+          Text("System Picker", style = MaterialTheme.typography.labelSmall, color = MachinedInk)
         }
       }
       Spacer(modifier = Modifier.height(6.dp))
@@ -308,7 +320,7 @@ private fun WidgetProviderBrowser(
         value = filter,
         onValueChange = { filter = it },
         singleLine = true,
-        placeholder = { Text("Search widgets…", color = ParchmentMuted) },
+        placeholder = { Text("Search widgets…", color = SteelEtch) },
         shape = RoundedCornerShape(12.dp),
         modifier = Modifier.fillMaxWidth(),
       )
@@ -318,7 +330,7 @@ private fun WidgetProviderBrowser(
           val label = remember(info) { info.loadLabel(pm) }
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = WalnutElevated,
+            color = AnodizedSlate,
             modifier = Modifier
               .fillMaxWidth()
               .minimumInteractiveComponentSize()
@@ -330,11 +342,11 @@ private fun WidgetProviderBrowser(
               verticalAlignment = Alignment.CenterVertically,
             ) {
               Column(modifier = Modifier.weight(1f)) {
-                Text(label, style = MaterialTheme.typography.titleSmall, color = ParchmentLight)
+                Text(label, style = MaterialTheme.typography.titleSmall, color = MachinedInk)
                 Text(
                   text = info.provider.packageName,
                   style = MaterialTheme.typography.bodyMedium,
-                  color = ParchmentMuted,
+                  color = SteelEtch,
                   maxLines = 1,
                   overflow = TextOverflow.Ellipsis,
                 )
@@ -342,7 +354,7 @@ private fun WidgetProviderBrowser(
               Text(
                 text = "Add",
                 style = MaterialTheme.typography.labelMedium,
-                color = TerracottaPrimary,
+                color = BrushedCopper,
               )
             }
           }
@@ -392,7 +404,7 @@ private fun CustomizableWidgetCard(
           Text(
             text = "${item.span.label}$mountText",
             style = MaterialTheme.typography.labelSmall,
-            color = ParchmentMuted,
+            color = SteelEtch,
           )
         }
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,7 +417,7 @@ private fun CustomizableWidgetCard(
             Icon(
               imageVector = Icons.Filled.Tune,
               contentDescription = "Customize Widget",
-              tint = if (isCustomizing) BrassAccent else ParchmentLight,
+              tint = if (isCustomizing) PhosphorCyan else MachinedInk,
             )
           }
           IconButton(
@@ -415,7 +427,7 @@ private fun CustomizableWidgetCard(
             Icon(
               imageVector = Icons.Filled.Delete,
               contentDescription = "Remove Widget",
-              tint = ErrorTerracotta,
+              tint = SignalTerracotta,
             )
           }
         }
@@ -432,7 +444,7 @@ private fun CustomizableWidgetCard(
                 .fillMaxWidth()
                 .height(item.span.heightDp.dp)
                 .clip(RoundedCornerShape(12.dp))
-                .background(WalnutDeep.copy(alpha = 0.45f)),
+                .background(ArchitecturalCharcoal.copy(alpha = 0.45f)),
             ) {
               AndroidView(
                 factory = {
@@ -451,7 +463,7 @@ private fun CustomizableWidgetCard(
           } else {
             Surface(
               shape = RoundedCornerShape(12.dp),
-              color = WalnutElevated,
+              color = AnodizedSlate,
               modifier = Modifier
                 .fillMaxWidth()
                 .height(84.dp),
@@ -460,7 +472,7 @@ private fun CustomizableWidgetCard(
                 Text(
                   text = "${item.label} (re-bind or customize)",
                   style = MaterialTheme.typography.bodyMedium,
-                  color = ParchmentMuted,
+                  color = SteelEtch,
                 )
               }
             }
@@ -470,7 +482,7 @@ private fun CustomizableWidgetCard(
         WidgetKind.SMART_NOTE -> {
           Surface(
             shape = RoundedCornerShape(12.dp),
-            color = WalnutDeep.copy(alpha = 0.45f),
+            color = ArchitecturalCharcoal.copy(alpha = 0.45f),
             modifier = Modifier
               .fillMaxWidth()
               .heightIn(min = item.span.heightDp.dp),
@@ -478,7 +490,7 @@ private fun CustomizableWidgetCard(
             Text(
               text = item.customNote.ifBlank { "Tap Customize to write your daily focus or checklist." },
               style = MaterialTheme.typography.bodyLarge,
-              color = ParchmentLight,
+              color = MachinedInk,
               modifier = Modifier.padding(12.dp),
             )
           }
@@ -523,7 +535,7 @@ private fun SmartFocusWidgetContent(
   val secs = remainingSeconds % 60
   Surface(
     shape = RoundedCornerShape(12.dp),
-    color = WalnutDeep.copy(alpha = 0.45f),
+    color = ArchitecturalCharcoal.copy(alpha = 0.45f),
     modifier = Modifier
       .fillMaxWidth()
       .heightIn(min = heightDp.dp),
@@ -539,12 +551,12 @@ private fun SmartFocusWidgetContent(
         Text(
           text = String.format(Locale.US, "%02d:%02d", mins, secs),
           style = MaterialTheme.typography.headlineMedium,
-          color = ParchmentLight,
+          color = MachinedInk,
         )
         Text(
           text = if (running) "Focus session active" else "Tap Start for 25m sprint",
           style = MaterialTheme.typography.bodyMedium,
-          color = ParchmentMuted,
+          color = SteelEtch,
         )
       }
       Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -555,7 +567,7 @@ private fun SmartFocusWidgetContent(
         ) {
           Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
           Spacer(modifier = Modifier.width(4.dp))
-          Text(if (running) "Pause" else "Start", color = WalnutDeep)
+          Text(if (running) "Pause" else "Start", color = ArchitecturalCharcoal)
         }
         OutlinedButton(
           onClick = {
@@ -564,7 +576,7 @@ private fun SmartFocusWidgetContent(
           },
           modifier = Modifier.minimumInteractiveComponentSize(),
         ) {
-          Text("Reset", color = ParchmentLight)
+          Text("Reset", color = MachinedInk)
         }
       }
     }
@@ -589,10 +601,10 @@ private fun WidgetCustomizerPanel(
       label = { Text("Widget Header") },
       singleLine = true,
       colors = OutlinedTextFieldDefaults.colors(
-        focusedTextColor = ParchmentLight,
-        unfocusedTextColor = ParchmentLight,
-        focusedBorderColor = BrassAccent,
-        unfocusedBorderColor = OutlineWarm,
+        focusedTextColor = MachinedInk,
+        unfocusedTextColor = MachinedInk,
+        focusedBorderColor = PhosphorCyan,
+        unfocusedBorderColor = HairlineBevel,
       ),
       modifier = Modifier
         .fillMaxWidth()
@@ -606,22 +618,22 @@ private fun WidgetCustomizerPanel(
         label = { Text("Widget Content") },
         maxLines = 3,
         colors = OutlinedTextFieldDefaults.colors(
-          focusedTextColor = ParchmentLight,
-          unfocusedTextColor = ParchmentLight,
-          focusedBorderColor = BrassAccent,
-          unfocusedBorderColor = OutlineWarm,
+          focusedTextColor = MachinedInk,
+          unfocusedTextColor = MachinedInk,
+          focusedBorderColor = PhosphorCyan,
+          unfocusedBorderColor = HairlineBevel,
         ),
         modifier = Modifier.fillMaxWidth(),
       )
     }
 
-    Text("Frame Style", style = MaterialTheme.typography.labelMedium, color = ParchmentMuted)
+    Text("Frame Style", style = MaterialTheme.typography.labelMedium, color = SteelEtch)
     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       items(WidgetFrameStyle.entries) { style ->
         val selected = item.frameStyle == style
         Surface(
           shape = RoundedCornerShape(999.dp),
-          color = if (selected) Color(style.borderColor) else WalnutElevated,
+          color = if (selected) Color(style.borderColor) else AnodizedSlate,
           border = BorderStroke(1.dp, Color(style.borderColor)),
           modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -631,7 +643,7 @@ private fun WidgetCustomizerPanel(
           Text(
             text = style.label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) WalnutDeep else ParchmentLight,
+            color = if (selected) ArchitecturalCharcoal else MachinedInk,
             fontWeight = FontWeight.Bold,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
           )
@@ -639,13 +651,13 @@ private fun WidgetCustomizerPanel(
       }
     }
 
-    Text("Widget Size", style = MaterialTheme.typography.labelMedium, color = ParchmentMuted)
+    Text("Widget Size", style = MaterialTheme.typography.labelMedium, color = SteelEtch)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       WidgetSpan.entries.forEach { span ->
         val selected = item.span == span
         Surface(
           shape = RoundedCornerShape(999.dp),
-          color = if (selected) TerracottaPrimary else WalnutElevated,
+          color = if (selected) BrushedCopper else AnodizedSlate,
           modifier = Modifier
             .minimumInteractiveComponentSize()
             .clickable { onUpdateWidget(item.copy(span = span)) },
@@ -653,20 +665,20 @@ private fun WidgetCustomizerPanel(
           Text(
             text = span.label,
             style = MaterialTheme.typography.labelSmall,
-            color = ParchmentLight,
+            color = MachinedInk,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
           )
         }
       }
     }
 
-    Text("3D Wall Mount", style = MaterialTheme.typography.labelMedium, color = ParchmentMuted)
+    Text("3D Wall Mount", style = MaterialTheme.typography.labelMedium, color = SteelEtch)
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
       WidgetWallSlot.entries.forEach { slot ->
         val selected = item.wallSlot == slot
         Surface(
           shape = RoundedCornerShape(999.dp),
-          color = if (selected) SageSecondary else WalnutElevated,
+          color = if (selected) SanctuarySage else AnodizedSlate,
           modifier = Modifier
             .minimumInteractiveComponentSize()
             .clickable { onUpdateWidget(item.copy(wallSlot = slot)) },
@@ -674,7 +686,7 @@ private fun WidgetCustomizerPanel(
           Text(
             text = slot.label,
             style = MaterialTheme.typography.labelSmall,
-            color = if (selected) WalnutDeep else ParchmentLight,
+            color = if (selected) ArchitecturalCharcoal else MachinedInk,
             modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
           )
         }
@@ -688,7 +700,7 @@ private fun WidgetCustomizerPanel(
       ) {
         Icon(Icons.Filled.Settings, contentDescription = null, modifier = Modifier.size(16.dp))
         Spacer(modifier = Modifier.width(6.dp))
-        Text("Open System Widget Settings", color = ParchmentLight)
+        Text("Open System Widget Settings", color = MachinedInk)
       }
     }
   }
@@ -736,19 +748,29 @@ fun PosterEditorDialog(
     Box(
       modifier = Modifier
         .fillMaxSize()
-        .background(WalnutDeep.copy(alpha = 0.72f))
+        .background(ArchitecturalCharcoal.copy(alpha = 0.72f))
         .clickable(onClick = onDismiss)
     )
     Surface(
       shape = RoundedCornerShape(24.dp),
-      color = WalnutSurface,
-      border = BorderStroke(1.dp, BrassAccent.copy(alpha = 0.65f)),
+      color = MachinedChassis.copy(alpha = 0.88f),
+      border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.54f)),
       modifier = Modifier
         .padding(18.dp)
         .fillMaxWidth()
         .widthIn(max = 560.dp)
         .heightIn(max = 620.dp)
         .imePadding()
+        .clip(RoundedCornerShape(24.dp))
+        .luminousTopRim(24.dp, accentColor = PhosphorCyan, rimAlpha = 0.44f)
+        .cyberCornerBrackets(
+          bracketLength = 12.dp,
+          strokeWidth = 1.4.dp,
+          inset = 6.dp,
+          topColor = PhosphorCyan,
+          bottomColor = BrushedCopper,
+          alpha = 0.80f,
+        )
         .testTag("poster_editor_dialog"),
     ) {
       Column(
@@ -765,10 +787,10 @@ fun PosterEditorDialog(
           Text(
             text = "Wall Write-Up & Poster",
             style = MaterialTheme.typography.titleMedium,
-            color = ParchmentLight,
+            color = MachinedInk,
           )
           IconButton(onClick = onDismiss, modifier = Modifier.minimumInteractiveComponentSize()) {
-            Icon(Icons.Filled.Close, contentDescription = "Close", tint = ParchmentLight)
+            Icon(Icons.Filled.Close, contentDescription = "Close", tint = MachinedInk)
           }
         }
 
@@ -778,7 +800,7 @@ fun PosterEditorDialog(
             val selected = activePropId == id
             Surface(
               shape = RoundedCornerShape(999.dp),
-              color = if (selected) BrassAccent else WalnutElevated,
+              color = if (selected) PhosphorCyan else AnodizedSlate,
               modifier = Modifier
                 .minimumInteractiveComponentSize()
                 .clickable { activePropId = id },
@@ -786,7 +808,7 @@ fun PosterEditorDialog(
               Text(
                 text = label,
                 style = MaterialTheme.typography.labelSmall,
-                color = if (selected) WalnutDeep else ParchmentLight,
+                color = if (selected) ArchitecturalCharcoal else MachinedInk,
                 fontWeight = FontWeight.Bold,
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
               )
@@ -805,7 +827,7 @@ fun PosterEditorDialog(
             val selected = mode == tabMode
             Surface(
               shape = RoundedCornerShape(12.dp),
-              color = if (selected) TerracottaPrimary else WalnutElevated,
+              color = if (selected) BrushedCopper else AnodizedSlate,
               modifier = Modifier
                 .weight(1f)
                 .minimumInteractiveComponentSize()
@@ -816,7 +838,7 @@ fun PosterEditorDialog(
                 Text(
                   text = tabLabel,
                   style = MaterialTheme.typography.labelMedium,
-                  color = ParchmentLight,
+                  color = MachinedInk,
                 )
               }
             }
@@ -829,10 +851,10 @@ fun PosterEditorDialog(
           label = { Text("Headline / Caption") },
           singleLine = true,
           colors = OutlinedTextFieldDefaults.colors(
-            focusedTextColor = ParchmentLight,
-            unfocusedTextColor = ParchmentLight,
-            focusedBorderColor = TerracottaPrimary,
-            unfocusedBorderColor = OutlineWarm,
+            focusedTextColor = MachinedInk,
+            unfocusedTextColor = MachinedInk,
+            focusedBorderColor = BrushedCopper,
+            unfocusedBorderColor = HairlineBevel,
           ),
           modifier = Modifier
             .fillMaxWidth()
@@ -848,17 +870,17 @@ fun PosterEditorDialog(
               minLines = 3,
               maxLines = 5,
               colors = OutlinedTextFieldDefaults.colors(
-                focusedTextColor = ParchmentLight,
-                unfocusedTextColor = ParchmentLight,
-                focusedBorderColor = TerracottaPrimary,
-                unfocusedBorderColor = OutlineWarm,
+                focusedTextColor = MachinedInk,
+                unfocusedTextColor = MachinedInk,
+                focusedBorderColor = BrushedCopper,
+                unfocusedBorderColor = HairlineBevel,
               ),
               modifier = Modifier
                 .fillMaxWidth()
                 .testTag("poster_body_input"),
             )
 
-            Text("Poster Theme", style = MaterialTheme.typography.labelMedium, color = ParchmentMuted)
+            Text("Poster Theme", style = MaterialTheme.typography.labelMedium, color = SteelEtch)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               items(PosterTheme.entries) { t ->
                 val selected = theme == t
@@ -882,13 +904,13 @@ fun PosterEditorDialog(
           }
 
           PosterMode.PRESET_ART -> {
-            Text("Mid-Century Art Prints", style = MaterialTheme.typography.labelMedium, color = ParchmentMuted)
+            Text("Mid-Century Art Prints", style = MaterialTheme.typography.labelMedium, color = SteelEtch)
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
               PosterArtPreset.entries.forEach { preset ->
                 val selected = artPreset == preset
                 Surface(
                   shape = RoundedCornerShape(12.dp),
-                  color = if (selected) SageSecondary else WalnutElevated,
+                  color = if (selected) SanctuarySage else AnodizedSlate,
                   modifier = Modifier
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
@@ -901,14 +923,14 @@ fun PosterEditorDialog(
                     Icon(
                       imageVector = Icons.Filled.Edit,
                       contentDescription = null,
-                      tint = if (selected) WalnutDeep else BrassAccent,
+                      tint = if (selected) ArchitecturalCharcoal else PhosphorCyan,
                       modifier = Modifier.size(18.dp),
                     )
                     Spacer(modifier = Modifier.width(10.dp))
                     Text(
                       text = preset.label,
                       style = MaterialTheme.typography.titleSmall,
-                      color = if (selected) WalnutDeep else ParchmentLight,
+                      color = if (selected) ArchitecturalCharcoal else MachinedInk,
                     )
                   }
                 }
@@ -930,17 +952,17 @@ fun PosterEditorDialog(
             }
             OutlinedButton(
               onClick = { onPickPhoto(activePropId) },
-              border = BorderStroke(1.dp, BrassAccent),
+              border = BorderStroke(1.dp, PhosphorCyan),
               modifier = Modifier
                 .fillMaxWidth()
                 .minimumInteractiveComponentSize()
                 .testTag("poster_pick_photo_button"),
             ) {
-              Icon(Icons.Filled.Image, contentDescription = null, tint = BrassAccent)
+              Icon(Icons.Filled.Image, contentDescription = null, tint = PhosphorCyan)
               Spacer(modifier = Modifier.width(8.dp))
               Text(
                 text = if (photoBmp != null) "Change Gallery Photo" else "Choose Photo from Gallery",
-                color = BrassAccent,
+                color = PhosphorCyan,
               )
             }
           }
@@ -959,13 +981,13 @@ fun PosterEditorDialog(
               )
             )
           },
-          colors = ButtonDefaults.buttonColors(containerColor = TerracottaPrimary),
+          colors = ButtonDefaults.buttonColors(containerColor = BrushedCopper),
           modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
             .testTag("poster_save_button"),
         ) {
-          Text("Save to Wall", color = ParchmentLight)
+          Text("Save to Wall", color = MachinedInk)
         }
       }
     }

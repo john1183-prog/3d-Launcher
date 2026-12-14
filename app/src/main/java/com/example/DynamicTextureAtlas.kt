@@ -50,7 +50,7 @@ class DynamicTextureAtlas {
     uploadTexture(TextureKind.GITHUB_MATRIX, createCommitMatrixBitmap(), repeat = false)
     uploadTexture(TextureKind.KINEMATICS_DECK, createPanelBitmap("KINEMATICS", "TIMELINE • RIGS • EDIT", 0xFFE2A84B.toInt()), repeat = false)
     uploadTexture(TextureKind.DRAFTING_CANVAS, createDraftingBitmap(), repeat = false)
-    uploadTexture(TextureKind.AUDIO_VU, createAudioVuBitmap(), repeat = false)
+    uploadTexture(TextureKind.AUDIO_VU, createAudioVuBitmap(audioLevel = 0f, phaseSec = 0f), repeat = false)
     uploadTexture(TextureKind.SANCTUARY_LECTERN, createSanctuaryCardBitmap("SANCTUARY", "STUDY • SCRIPTURE • NOTES"), repeat = false)
     uploadTexture(TextureKind.SANCTUARY_SHELF, createSanctuaryCardBitmap("ARCHIVE PRESS", "BOOKS • PDF • DOCS"), repeat = false)
     uploadTexture(TextureKind.SAFE_VAULT, createPanelBitmap("BIOMETRIC SAFE", "FINANCE • AUTH • GUARD", 0xFFE2A84B.toInt()), repeat = false)
@@ -58,7 +58,7 @@ class DynamicTextureAtlas {
     uploadTexture(TextureKind.RACING_COCKPIT, createPanelBitmap("APEX RIG", "ASPHALT • RACING", 0xFFDF6B52.toInt()), repeat = false)
     uploadTexture(TextureKind.WAR_TABLE, createPanelBitmap("ARENA TABLE", "STRATEGY • CHESS • BOARD", 0xFF4BB6B8.toInt()), repeat = false)
     uploadTexture(TextureKind.CINEMA_WALL, createPanelBitmap("CINEMA WALL", "YOUTUBE • VIDEO • STREAM", 0xFFD9794A.toInt()), repeat = false)
-    uploadTexture(TextureKind.JUKEBOX_TOWER, createAudioVuBitmap(), repeat = false)
+    uploadTexture(TextureKind.JUKEBOX_TOWER, createAudioVuBitmap(audioLevel = 0.62f, phaseSec = 0.4f), repeat = false)
     uploadTexture(TextureKind.AI_CRYSTAL_CORE, createCrystalCoreBitmap(), repeat = false)
     uploadTexture(TextureKind.DOOR_PORTAL, createDoorBitmap(), repeat = false)
     uploadTexture(TextureKind.DECK_LOGBOOK, createDeckLogbookBitmap(), repeat = false)
@@ -85,6 +85,12 @@ class DynamicTextureAtlas {
       uploadTexture(badge.textureKind, bmp, repeat = false)
       bmp.recycle()
     }
+  }
+
+  fun updateAudioVuTexture(audioLevel: Float, phaseSec: Float) {
+    val bmp = createAudioVuBitmap(audioLevel = audioLevel, phaseSec = phaseSec)
+    uploadTexture(TextureKind.AUDIO_VU, bmp, repeat = false)
+    bmp.recycle()
   }
 
   fun updateClockTexture(timeText: String, dateText: String) {
@@ -351,26 +357,27 @@ class DynamicTextureAtlas {
     }
 
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF2EFE9.toInt()
-      textSize = if (slot.displayTitle.length > 10) 19f else 22f
+      color = 0xFFF0ECE4.toInt()
       textAlign = Paint.Align.CENTER
       typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
-    c.drawText(slot.displayTitle.take(14), 96f, 166f, titlePaint)
+    val displayTitle = slot.displayTitle.take(18)
+    titlePaint.textSize = fitTextSize(titlePaint, displayTitle, maxWidth = 160f, maxSize = 21f, minSize = 12f)
+    c.drawText(displayTitle, 96f, 166f, titlePaint)
     return bmp
   }
 
   private fun renderAppCartridgeBitmap(appName: String, iconBitmap: Bitmap?, accentColor: Int): Bitmap {
     val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFF1A2027.toInt())
+    c.drawColor(0xFF181B20.toInt())
 
     val bar = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accentColor }
-    c.drawRect(0f, 0f, 256f, 18f, bar)
+    c.drawRect(0f, 0f, 256f, 16f, bar)
 
     val box = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
-      alpha = 40
+      alpha = 36
     }
     c.drawRoundRect(RectF(52f, 38f, 204f, 174f), 24f, 24f, box)
 
@@ -392,8 +399,8 @@ class DynamicTextureAtlas {
         .joinToString("") { it.first().uppercaseChar().toString() }
         .ifEmpty { "+" }
       val glyph = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = 0xFFF2EFE9.toInt()
-        textSize = 58f
+        color = 0xFFF0ECE4.toInt()
+        textSize = 56f
         textAlign = Paint.Align.CENTER
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       }
@@ -401,12 +408,13 @@ class DynamicTextureAtlas {
     }
 
     val lbl = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF2EFE9.toInt()
-      textSize = 25f
+      color = 0xFFF0ECE4.toInt()
       textAlign = Paint.Align.CENTER
       typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
     }
-    c.drawText(appName.take(15), 128f, 222f, lbl)
+    val safeName = appName.take(18)
+    lbl.textSize = fitTextSize(lbl, safeName, maxWidth = 220f, maxSize = 24f, minSize = 13f)
+    c.drawText(safeName, 128f, 222f, lbl)
     return bmp
   }
 
@@ -724,14 +732,14 @@ class DynamicTextureAtlas {
   private fun createConcreteFloorBitmap(): Bitmap {
     val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFFDEE2E6.toInt())
+    c.drawColor(0xFFC2C7CE.toInt())
     val seam = Paint().apply {
-      color = 0xFFB8C0C8.toInt()
+      color = 0xFF9EA6B0.toInt()
       strokeWidth = 3f
     }
     c.drawLine(0f, 128f, 256f, 128f, seam)
     c.drawLine(128f, 0f, 128f, 256f, seam)
-    val speck = Paint().apply { color = 0xFFC8CFD6.toInt() }
+    val speck = Paint().apply { color = 0xFFAEB5BE.toInt() }
     for (i in 0 until 24) {
       val x = ((i * 53) % 240).toFloat()
       val y = ((i * 97) % 240).toFloat()
@@ -743,9 +751,9 @@ class DynamicTextureAtlas {
   private fun createConcreteWallBitmap(): Bitmap {
     val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFFE5E8EC.toInt())
+    c.drawColor(0xFFCBCFD6.toInt())
     val tie = Paint().apply {
-      color = 0xFFBEC5CE.toInt()
+      color = 0xFFA3ABB5.toInt()
       strokeWidth = 2f
     }
     c.drawLine(0f, 85f, 256f, 85f, tie)
@@ -760,13 +768,13 @@ class DynamicTextureAtlas {
   private fun createOakTimberBitmap(): Bitmap {
     val bmp = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFFF6EFE5.toInt())
+    c.drawColor(0xFFDDCBB5.toInt())
     val seam = Paint().apply {
-      color = 0xFFD0BFA8.toInt()
+      color = 0xFFB09B82.toInt()
       strokeWidth = 3f
     }
     val grain = Paint().apply {
-      color = 0xFFE8DAC8.toInt()
+      color = 0xFFCCB8A0.toInt()
       strokeWidth = 2f
     }
     val plankHeight = 64f
@@ -859,9 +867,9 @@ class DynamicTextureAtlas {
   private fun createPanelBitmap(title: String, sub: String, accent: Int): Bitmap {
     val bmp = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFF14181E.toInt())
+    c.drawColor(0xFF14171C.toInt())
     val bar = Paint().apply { color = accent }
-    c.drawRect(0f, 0f, 256f, 20f, bar)
+    c.drawRect(0f, 0f, 256f, 18f, bar)
     val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accent
       style = Paint.Style.STROKE
@@ -869,19 +877,20 @@ class DynamicTextureAtlas {
     }
     c.drawRoundRect(RectF(8f, 8f, 248f, 184f), 12f, 12f, border)
     val tPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF2EFE9.toInt()
-      textSize = 26f
+      color = 0xFFF0ECE4.toInt()
       typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
+    tPaint.textSize = fitTextSize(tPaint, title, maxWidth = 216f, maxSize = 26f, minSize = 14f)
     c.drawText(title, 128f, 92f, tPaint)
     val sPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accent
-      textSize = 15f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
-    c.drawText(sub.take(26), 128f, 136f, sPaint)
+    val safeSub = sub.take(28)
+    sPaint.textSize = fitTextSize(sPaint, safeSub, maxWidth = 216f, maxSize = 15f, minSize = 10f)
+    c.drawText(safeSub, 128f, 136f, sPaint)
     return bmp
   }
 
@@ -890,7 +899,7 @@ class DynamicTextureAtlas {
     val c = Canvas(bmp)
     c.drawColor(0xFF0E1412.toInt())
     val p = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFF38C6D9.toInt()
+      color = 0xFF4FD1C5.toInt()
       textSize = 20f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
@@ -899,7 +908,7 @@ class DynamicTextureAtlas {
     p.textSize = 18f
     c.drawText("TERMUX • PY • C++", 16f, 80f, p)
     c.drawText("ACODE • DEV RIG", 16f, 114f, p)
-    p.color = 0xFFE8A849.toInt()
+    p.color = 0xFFD98A4E.toInt()
     c.drawText("_ READY", 16f, 152f, p)
     return bmp
   }
@@ -909,7 +918,7 @@ class DynamicTextureAtlas {
     val c = Canvas(bmp)
     c.drawColor(0xFF12161B.toInt())
     val cell = Paint()
-    val palette = intArrayOf(0xFF1E262E.toInt(), 0xFF285E6B.toInt(), 0xFF38C6D9.toInt(), 0xFFE8A849.toInt())
+    val palette = intArrayOf(0xFF1E262E.toInt(), 0xFF285E6B.toInt(), 0xFF4FD1C5.toInt(), 0xFFD98A4E.toInt())
     for (row in 0 until 5) {
       for (col in 0 until 9) {
         cell.color = palette[(row * 7 + col * 3) % palette.size]
@@ -919,7 +928,7 @@ class DynamicTextureAtlas {
       }
     }
     val hdr = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF2EFE9.toInt()
+      color = 0xFFF0ECE4.toInt()
       textSize = 20f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
     }
@@ -927,38 +936,117 @@ class DynamicTextureAtlas {
     return bmp
   }
 
+  /**
+   * Gamma-balanced cyber-industrial architectural drafting mat replacing the blown-out white quad.
+   */
   private fun createDraftingBitmap(): Bitmap {
     val bmp = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFFF2EFE9.toInt())
-    val copper = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD97745.toInt() }
-    val cyan = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF38C6D9.toInt() }
-    val amber = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFE8A849.toInt() }
-    c.drawCircle(90f, 96f, 52f, copper)
-    c.drawRect(120f, 52f, 224f, 156f, cyan)
-    c.drawCircle(186f, 64f, 26f, amber)
+    c.drawColor(0xFF1A1E24.toInt())
+
+    val gridPaint = Paint().apply {
+      color = 0xFF28303A.toInt()
+      strokeWidth = 1.5f
+    }
+    for (x in 16..240 step 24) {
+      c.drawLine(x.toFloat(), 14f, x.toFloat(), 178f, gridPaint)
+    }
+    for (y in 16..176 step 24) {
+      c.drawLine(14f, y.toFloat(), 242f, y.toFloat(), gridPaint)
+    }
+
+    val frame = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFD98A4E.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 4f
+    }
+    c.drawRoundRect(RectF(10f, 10f, 246f, 182f), 10f, 10f, frame)
+
+    val cyanStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFF4FD1C5.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 3f
+    }
+    c.drawCircle(92f, 96f, 44f, cyanStroke)
+    c.drawRect(RectF(124f, 54f, 224f, 146f), cyanStroke)
+    c.drawLine(40f, 96f, 232f, 96f, Paint().apply { color = 0x55D98A4E; strokeWidth = 2f })
+    c.drawLine(92f, 36f, 92f, 156f, Paint().apply { color = 0x55D98A4E; strokeWidth = 2f })
+
+    val copperDot = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFD98A4E.toInt() }
+    c.drawCircle(92f, 96f, 8f, copperDot)
+    c.drawCircle(174f, 100f, 14f, Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFE8A65D.toInt()
+      alpha = 190
+    })
+
+    val label = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFF0ECE4.toInt()
+      typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    }
+    label.textSize = fitTextSize(label, "DRAFTING MAT • 01", maxWidth = 212f, maxSize = 14f, minSize = 10f)
+    c.drawText("DRAFTING MAT • 01", 20f, 168f, label)
     return bmp
   }
 
-  private fun createAudioVuBitmap(): Bitmap {
+  private fun createAudioVuBitmap(audioLevel: Float = 0f, phaseSec: Float = 0f): Bitmap {
     val bmp = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    c.drawColor(0xFF161312.toInt())
-    val bar = Paint(Paint.ANTI_ALIAS_FLAG)
-    val heights = floatArrayOf(0.42f, 0.78f, 0.62f, 0.92f, 0.54f, 0.80f, 0.44f, 0.86f)
-    for (i in heights.indices) {
-      bar.color = if (i % 2 == 0) 0xFFE8A849.toInt() else 0xFFD97745.toInt()
-      val left = 24f + i * 26f
-      val top = 154f - heights[i] * 94f
-      c.drawRoundRect(RectF(left, top, left + 18f, 158f), 4f, 4f, bar)
+    c.drawColor(0xFF14161A.toInt())
+
+    val clampedLevel = audioLevel.coerceIn(0f, 1f)
+    val isActive = clampedLevel > 0.02f
+
+    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = if (isActive) 0xFFD98A4E.toInt() else 0xFF323842.toInt()
+      style = Paint.Style.STROKE
+      strokeWidth = 4f
     }
-    val txt = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF2EFE9.toInt()
-      textSize = 19f
+    c.drawRoundRect(RectF(6f, 6f, 250f, 186f), 12f, 12f, border)
+
+    val baselineY = 164f
+    val barBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF21262D.toInt() }
+    val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF4FD1C5.toInt() }
+    val bandCount = 10
+    for (i in 0 until bandCount) {
+      val left = 20f + i * 22f
+      c.drawRoundRect(RectF(left, 62f, left + 15f, baselineY), 3f, 3f, barBg)
+      val wave = if (isActive) {
+        val raw = kotlin.math.sin(phaseSec * (4.2 + i * 0.55) + i * 0.85).toFloat() * 0.5f + 0.5f
+        val harm = kotlin.math.cos(phaseSec * 2.9 - i * 0.6).toFloat() * 0.5f + 0.5f
+        ((0.18f + 0.62f * raw + 0.20f * harm) * clampedLevel).coerceIn(0.08f, 1f)
+      } else {
+        0.07f
+      }
+      barPaint.color = when {
+        !isActive -> 0xFF4A5360.toInt()
+        i % 3 == 0 -> 0xFF4FD1C5.toInt()
+        i % 2 == 0 -> 0xFFE8A65D.toInt()
+        else -> 0xFFD98A4E.toInt()
+      }
+      val top = baselineY - wave * 96f
+      c.drawRoundRect(RectF(left, top, left + 15f, baselineY), 3f, 3f, barPaint)
+      if (isActive) {
+        c.drawRoundRect(RectF(left, (top - 6f).coerceAtLeast(58f), left + 15f, (top - 2f).coerceAtLeast(62f)), 2f, 2f, capPaint)
+      }
+    }
+
+    val hdr = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFFF0ECE4.toInt()
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
-    c.drawText("ACOUSTICS DECK", 128f, 34f, txt)
+    hdr.textSize = fitTextSize(hdr, "ACOUSTICS DECK", maxWidth = 220f, maxSize = 18f, minSize = 12f)
+    c.drawText("ACOUSTICS DECK", 128f, 32f, hdr)
+
+    val statusText = if (isActive) "LIVE AUDIO • SYNCED" else "STANDBY • FLAT IDLE"
+    val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = if (isActive) 0xFF4FD1C5.toInt() else 0xFF9AA3AE.toInt()
+      typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+      textAlign = Paint.Align.CENTER
+    }
+    statusPaint.textSize = fitTextSize(statusPaint, statusText, maxWidth = 220f, maxSize = 12f, minSize = 9f)
+    c.drawText(statusText, 128f, 50f, statusPaint)
     return bmp
   }
 
@@ -1113,18 +1201,18 @@ class DynamicTextureAtlas {
 
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = 0xFF1E1814.toInt()
-      textSize = 24f
       typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
+    titlePaint.textSize = fitTextSize(titlePaint, "DECK LOGBOOK", maxWidth = 172f, maxSize = 23f, minSize = 14f)
     c.drawText("DECK LOGBOOK", 134f, 168f, titlePaint)
 
     val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = 0xFF8C4E27.toInt()
-      textSize = 18f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
+    subPaint.textSize = fitTextSize(subPaint, "ALL APPS • TAP", maxWidth = 172f, maxSize = 17f, minSize = 11f)
     c.drawText("ALL APPS • TAP", 134f, 200f, subPaint)
     return bmp
   }
@@ -1139,12 +1227,12 @@ class DynamicTextureAtlas {
   ): Bitmap {
     val bmp = Bitmap.createBitmap(384, 224, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
-    val bgColor = if (isAi) 0xFF0E1D25.toInt() else 0xFF191411.toInt()
+    val bgColor = if (isAi) 0xFF0E1D25.toInt() else 0xFF16181D.toInt()
     c.drawColor(bgColor)
 
     if (isGarage) {
-      val checkLight = Paint().apply { color = 0xFFF5EFE6.toInt() }
-      val checkDark = Paint().apply { color = 0xFF1E1A18.toInt() }
+      val checkLight = Paint().apply { color = 0xFFF0ECE4.toInt() }
+      val checkDark = Paint().apply { color = 0xFF1A1D22.toInt() }
       val sq = 24f
       for (col in 0 until 16) {
         c.drawRect(col * sq, 0f, (col + 1) * sq, 18f, if (col % 2 == 0) checkLight else checkDark)
@@ -1166,45 +1254,70 @@ class DynamicTextureAtlas {
       color = accentColor
       alpha = 46
     }
-    c.drawRoundRect(RectF(112f, 28f, 272f, 60f), 999f, 999f, badgePaint)
+    c.drawRoundRect(RectF(108f, 28f, 276f, 60f), 999f, 999f, badgePaint)
     val badgeStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
       style = Paint.Style.STROKE
       strokeWidth = 2.5f
     }
-    c.drawRoundRect(RectF(112f, 28f, 272f, 60f), 999f, 999f, badgeStroke)
+    c.drawRoundRect(RectF(108f, 28f, 276f, 60f), 999f, 999f, badgeStroke)
 
     val badgeLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
-      textSize = 18f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
+    badgeLabel.textSize = fitTextSize(badgeLabel, badgeText, maxWidth = 148f, maxSize = 18f, minSize = 11f)
     c.drawText(badgeText, 192f, 50f, badgeLabel)
 
+    val displayRoomName = roomName.uppercase().take(24)
     val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF5EFE6.toInt()
-      textSize = if (roomName.length > 16) 27f else 31f
-      typeface = Typeface.create(Typeface.SERIF, Typeface.BOLD)
-      textAlign = Paint.Align.CENTER
-    }
-    c.drawText(roomName.uppercase().take(20), 192f, 118f, titlePaint)
-
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFB8AA99.toInt()
-      textSize = 18f
+      color = 0xFFF0ECE4.toInt()
       typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
-    c.drawText(subtitle.take(26), 192f, 162f, subPaint)
+    titlePaint.textSize = fitTextSize(titlePaint, displayRoomName, maxWidth = 332f, maxSize = 31f, minSize = 15f)
+    c.drawText(displayRoomName, 192f, 118f, titlePaint)
+
+    val safeSub = subtitle.take(32)
+    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+      color = 0xFF9AA3AE.toInt()
+      typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+      textAlign = Paint.Align.CENTER
+    }
+    subPaint.textSize = fitTextSize(subPaint, safeSub, maxWidth = 332f, maxSize = 18f, minSize = 11f)
+    c.drawText(safeSub, 192f, 162f, subPaint)
 
     val foot = Paint(Paint.ANTI_ALIAS_FLAG).apply {
       color = accentColor
-      textSize = 16f
       typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
       textAlign = Paint.Align.CENTER
     }
+    foot.textSize = fitTextSize(foot, "TAP DOOR TO ENTER", maxWidth = 332f, maxSize = 16f, minSize = 11f)
     c.drawText("TAP DOOR TO ENTER", 192f, 196f, foot)
     return bmp
+  }
+
+  companion object {
+    /**
+     * Scales text downward via Paint.measureText() so bench, panel, and door plaques
+     * always fit inside their horizontal padding without clipping.
+     */
+    internal fun fitTextSize(
+      paint: Paint,
+      text: String,
+      maxWidth: Float,
+      maxSize: Float,
+      minSize: Float = 11f,
+    ): Float {
+      if (text.isBlank()) return maxSize
+      var size = maxSize
+      paint.textSize = size
+      while (size > minSize && paint.measureText(text) > maxWidth) {
+        size -= 1f
+        paint.textSize = size
+      }
+      return size.coerceAtLeast(minSize)
+    }
   }
 }

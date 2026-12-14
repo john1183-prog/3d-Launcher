@@ -72,6 +72,18 @@ enum class TravelMode(val label: String) {
   WARP("Warp"),
 }
 
+enum class HomeViewMode(val label: String) {
+  SPATIAL_3D("3D"),
+  EASY_HOME("EASY"),
+}
+
+data class SavedCameraPose(
+  val x: Float,
+  val z: Float,
+  val yawDeg: Float,
+  val pitchDeg: Float,
+)
+
 class AppRouterAndStorage(
   private val context: Context,
   private val prefs: SharedPreferences =
@@ -132,6 +144,36 @@ class AppRouterAndStorage(
 
   fun setAutoLevelPitchEnabled(enabled: Boolean) {
     prefs.edit().putBoolean(KEY_AUTO_LEVEL_PITCH, enabled).apply()
+  }
+
+  fun getHomeViewMode(): HomeViewMode {
+    val raw = prefs.getString(KEY_HOME_VIEW_MODE, HomeViewMode.SPATIAL_3D.name)
+    return runCatching { HomeViewMode.valueOf(raw ?: HomeViewMode.SPATIAL_3D.name) }
+      .getOrDefault(HomeViewMode.SPATIAL_3D)
+  }
+
+  fun setHomeViewMode(mode: HomeViewMode) {
+    prefs.edit().putString(KEY_HOME_VIEW_MODE, mode.name).apply()
+  }
+
+  fun saveLastCameraPose(x: Float, z: Float, yawDeg: Float, pitchDeg: Float) {
+    prefs.edit()
+      .putBoolean(KEY_HAS_SAVED_POSE, true)
+      .putFloat(KEY_POSE_X, x)
+      .putFloat(KEY_POSE_Z, z)
+      .putFloat(KEY_POSE_YAW, yawDeg)
+      .putFloat(KEY_POSE_PITCH, pitchDeg)
+      .apply()
+  }
+
+  fun getLastCameraPose(): SavedCameraPose? {
+    if (!prefs.getBoolean(KEY_HAS_SAVED_POSE, false)) return null
+    return SavedCameraPose(
+      x = prefs.getFloat(KEY_POSE_X, 0f),
+      z = prefs.getFloat(KEY_POSE_Z, 2.55f),
+      yawDeg = prefs.getFloat(KEY_POSE_YAW, 0f),
+      pitchDeg = prefs.getFloat(KEY_POSE_PITCH, -6f),
+    )
   }
 
   fun getLastLaunchedAiPropId(): String? = prefs.getString(KEY_LAST_AI_PROP, null)
@@ -749,6 +791,12 @@ class AppRouterAndStorage(
     private const val KEY_WALK_STICK_VISIBLE = "walk_stick_visible"
     private const val KEY_EYE_HEIGHT = "camera_eye_height"
     private const val KEY_AUTO_LEVEL_PITCH = "auto_level_pitch"
+    private const val KEY_HOME_VIEW_MODE = "home_view_mode"
+    private const val KEY_HAS_SAVED_POSE = "has_saved_camera_pose"
+    private const val KEY_POSE_X = "pose_x"
+    private const val KEY_POSE_Z = "pose_z"
+    private const val KEY_POSE_YAW = "pose_yaw"
+    private const val KEY_POSE_PITCH = "pose_pitch"
     const val MIN_EYE_HEIGHT = 0.90f
     const val MAX_EYE_HEIGHT = 2.50f
     const val DEFAULT_EYE_HEIGHT = AtelierWorldConfig.EYE_HEIGHT

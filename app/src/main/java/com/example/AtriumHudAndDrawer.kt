@@ -5,8 +5,6 @@ import android.appwidget.AppWidgetProviderInfo
 import android.graphics.Bitmap
 import android.view.HapticFeedbackConstants
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.spring
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
@@ -20,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -87,14 +86,26 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.AmberGlow
+import com.example.ui.theme.AnodizedSlate
+import com.example.ui.theme.ArchitecturalCharcoal
+import com.example.ui.theme.BrushedCopper
+import com.example.ui.theme.ConcentricRadii
 import com.example.ui.theme.ConcreteObsidian
 import com.example.ui.theme.CopperPrimary
 import com.example.ui.theme.CyanConduit
+import com.example.ui.theme.CyberMotion
 import com.example.ui.theme.GunmetalSurface
+import com.example.ui.theme.HairlineBevel
+import com.example.ui.theme.MachinedChassis
+import com.example.ui.theme.MachinedInk
+import com.example.ui.theme.PhosphorCyan
 import com.example.ui.theme.SteelElevated
+import com.example.ui.theme.SteelEtch
 import com.example.ui.theme.SteelOutline
+import com.example.ui.theme.TabularMonoStyle
 import com.example.ui.theme.TitaniumInk
 import com.example.ui.theme.TitaniumMuted
+import com.example.ui.theme.luminousTopRim
 import kotlin.math.hypot
 
 data class AtriumUiState(
@@ -103,6 +114,7 @@ data class AtriumUiState(
   val targetedStationResolvedName: String? = null,
   val activeStations: List<StationProp> = emptyList(),
   val isRoomDockOpen: Boolean = false,
+  val isMoreToolsOpen: Boolean = false,
   val isRoomCustomizerOpen: Boolean = false,
   val customizingZoneId: String? = null,
   val isDrawerOpen: Boolean = false,
@@ -134,6 +146,13 @@ data class AtriumUiState(
   val autoLevelPitch: Boolean = true,
   val isEyeLevelPanelOpen: Boolean = false,
   val zoneAppCounts: Map<String, Int> = emptyMap(),
+  val viewMode: HomeViewMode = HomeViewMode.SPATIAL_3D,
+  val telemetry: TelemetrySnapshot? = null,
+  val powerSaveActive: Boolean = false,
+  val thermalWarningLabel: String? = null,
+  val isAutoStairActive: Boolean = false,
+  val autoStairLabel: String? = null,
+  val activeAlertPackages: Set<String> = emptySet(),
 )
 
 @Composable
@@ -151,6 +170,8 @@ fun AtriumOverlay(
   onResetSpawn: () -> Unit,
   onOpenRoomDock: () -> Unit = {},
   onCloseRoomDock: () -> Unit = {},
+  onOpenMoreTools: () -> Unit = {},
+  onCloseMoreTools: () -> Unit = {},
   onOpenDrawer: () -> Unit,
   onCloseDrawer: () -> Unit,
   onOpenWidgets: (WidgetWallSlot?) -> Unit = {},
@@ -192,6 +213,7 @@ fun AtriumOverlay(
   onToggleEyeLevelPanel: () -> Unit = {},
   onEyeHeightChange: (Float) -> Unit = {},
   onToggleAutoLevelPitch: () -> Unit = {},
+  onToggleViewMode: () -> Unit = {},
   isPinned: (String) -> Boolean,
 ) {
   val view = LocalView.current
@@ -206,18 +228,19 @@ fun AtriumOverlay(
     state.editingPosterPropId != null ||
     state.appPendingStationBind != null ||
     state.stationPendingAppPick != null
-  val modalOpen = secondaryModalOpen || state.isRoomDockOpen
+  val modalOpen = secondaryModalOpen || state.isRoomDockOpen || state.isMoreToolsOpen
+  val isSpatial3dActive = state.viewMode == HomeViewMode.SPATIAL_3D
 
   Box(modifier = Modifier.fillMaxSize()) {
-    // Split Pure 3D Touch Surfaces: Top 72% = 360° Look + Prop Tap | Bottom 28% = 4-Way Cardinal Motion
+    // Split Pure 3D Touch Surfaces: Top 72% = 360° Look + Prop Tap | Bottom 28% = 360° Analog Motion
     Column(modifier = Modifier.fillMaxSize()) {
       Box(
         modifier = Modifier
           .weight(0.72f)
           .fillMaxWidth()
           .testTag("navigation_touch_surface")
-          .pointerInput(modalOpen) {
-            if (modalOpen) return@pointerInput
+          .pointerInput(modalOpen, isSpatial3dActive) {
+            if (modalOpen || !isSpatial3dActive) return@pointerInput
             awaitEachGesture {
               val down = awaitFirstDown(requireUnconsumed = false)
               val downPos = down.position
@@ -288,7 +311,7 @@ fun AtriumOverlay(
           },
       )
 
-      if (!modalOpen) {
+      if (!modalOpen && isSpatial3dActive) {
         BottomMotionZone(
           onMoveInput = onMoveInput,
           onTapAt = onSurfaceTap,
@@ -305,79 +328,153 @@ fun AtriumOverlay(
       }
     }
 
-    // Center subtle reticle
-    if (!modalOpen) {
+    // Unobstructed center gaze reticle (3D Mode only)
+    if (!modalOpen && isSpatial3dActive) {
       Box(
         modifier = Modifier
           .align(Alignment.Center)
-          .size(if (state.targetedStation != null) 12.dp else 7.dp)
+          .size(if (state.targetedStation != null) 11.dp else 7.dp)
           .clip(CircleShape)
           .background(
-            if (state.targetedStation != null) CyanConduit.copy(alpha = 0.92f)
-            else TitaniumInk.copy(alpha = 0.55f)
+            if (state.targetedStation != null) PhosphorCyan.copy(alpha = 0.94f)
+            else MachinedInk.copy(alpha = 0.56f)
           )
           .border(
             width = 1.5.dp,
-            color = ConcreteObsidian.copy(alpha = 0.8f),
+            color = ArchitecturalCharcoal.copy(alpha = 0.88f),
             shape = CircleShape,
           )
       )
     }
 
-    // Floating Diegetic Gaze Label (tap to snap/inspect desk, swipe left/right to step room carousel)
+    // Smoked 62% Easy Navigation Mode Dashboard layered cleanly over the live 3D room
+    if (!modalOpen && state.viewMode == HomeViewMode.EASY_HOME) {
+      EasyHomeOverlay(
+        state = state,
+        world = world,
+        onToggleViewMode = onToggleViewMode,
+        onSearchChange = onSearchChange,
+        onLaunchApp = onLaunchApp,
+        onLongPressApp = onStartBindAppToStation,
+        onVisitStation = { station ->
+          if (state.viewMode == HomeViewMode.EASY_HOME) {
+            onToggleViewMode()
+          }
+          onVisitStation(station)
+        },
+        onSelectRoom = { zone ->
+          if (state.viewMode == HomeViewMode.EASY_HOME) {
+            onToggleViewMode()
+          }
+          onTravelToZone(zone, true)
+        },
+        onQuickCamera = onQuickCamera,
+        onOpenSettings = onOpenSettings,
+        onOpenRoomCustomizer = { onOpenRoomCustomizer(state.currentZone?.id) },
+        onOpenWidgets = { onOpenWidgets(null) },
+        onOpenDrawer = onOpenDrawer,
+        onResetSpawn = onResetSpawn,
+        onOpenNotificationAccess = onOpenNotificationAccess,
+        createHostView = createHostView,
+      )
+    }
+
+    // Persistent Top-Right Seamless Switch Pill (3D Mode -> Easy Mode)
+    if (!modalOpen && isSpatial3dActive) {
+      HudModeSwitchPill(
+        viewMode = state.viewMode,
+        onToggleViewMode = onToggleViewMode,
+        modifier = Modifier
+          .align(Alignment.TopEnd)
+          .windowInsetsPadding(WindowInsets.statusBars)
+          .padding(top = 10.dp, end = 12.dp),
+      )
+    }
+
+    // Auto-Stair Traversal Indicator Pill (active only while auto-gliding up/down a stairwell)
     AnimatedVisibility(
-      visible = !modalOpen && state.targetedStation != null,
-      enter = fadeIn(),
-      exit = fadeOut(),
+      visible = !modalOpen && isSpatial3dActive && state.isAutoStairActive,
+      enter = fadeIn(animationSpec = CyberMotion.easeOutTween(160)),
+      exit = fadeOut(animationSpec = CyberMotion.easeOutTween(150)),
       modifier = Modifier
-        .align(Alignment.Center)
-        .padding(bottom = 84.dp),
+        .align(Alignment.TopCenter)
+        .windowInsetsPadding(WindowInsets.statusBars)
+        .padding(top = 58.dp),
+    ) {
+      Surface(
+        shape = RoundedCornerShape(999.dp),
+        color = ArchitecturalCharcoal.copy(alpha = 0.68f),
+        border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.70f)),
+        modifier = Modifier
+          .luminousTopRim(16.dp, accentColor = PhosphorCyan, rimAlpha = 0.40f)
+          .testTag("auto_stair_badge"),
+      ) {
+        Text(
+          text = state.autoStairLabel ?: "AUTO-STAIRS • DRAG BACK TO CANCEL",
+          style = TabularMonoStyle,
+          color = MachinedInk,
+          modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+        )
+      }
+    }
+
+    // Bottom-docked Diegetic Telemetry Strip (keeps center sightline unobstructed; tap inspects, swipe steps room desks)
+    AnimatedVisibility(
+      visible = !modalOpen && isSpatial3dActive && state.targetedStation != null,
+      enter = fadeIn(animationSpec = CyberMotion.easeOutTween(180)) +
+        slideInVertically(animationSpec = CyberMotion.easeOutTween(220), initialOffsetY = { it / 2 }),
+      exit = fadeOut(animationSpec = CyberMotion.easeOutTween(150)) +
+        slideOutVertically(animationSpec = CyberMotion.easeOutTween(160), targetOffsetY = { it / 2 }),
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .windowInsetsPadding(WindowInsets.navigationBars)
+        .padding(start = 16.dp, end = 16.dp, bottom = 58.dp),
     ) {
       val station = state.targetedStation
       if (station != null) {
         val hasAlert = state.activeAlertStationIds.contains(station.id)
-        val label = buildString {
-          append(station.title)
+        val telemetryAccent = when {
+          hasAlert -> BrushedCopper
+          station.action == PropAction.LAUNCH_BIOMETRIC_SAFE -> AmberGlow
+          else -> PhosphorCyan
+        }
+        val subtitleLabel = buildString {
           val resolved = state.targetedStationResolvedName
           when (station.action) {
-            PropAction.OPEN_DOOR -> append(" — Tap door to enter")
-            PropAction.CYCLE_WEATHER -> append(" — ${resolved ?: "Tap to cycle weather"}")
-            PropAction.OPEN_DRAWER -> append(" — All Apps Logbook")
+            PropAction.OPEN_DOOR -> append("Tap door to enter")
+            PropAction.CYCLE_WEATHER -> append(resolved ?: "Tap to cycle weather")
+            PropAction.OPEN_DRAWER -> append("All Apps Logbook")
             PropAction.LAUNCH_HALO_SLOT -> {
               if (!resolved.isNullOrBlank()) {
-                append(" — ")
                 append(resolved)
-                append(" (Hold to swap)")
+                append(" • Hold to swap")
               } else {
-                append(" — Hold to assign")
+                append("Hold to assign")
               }
             }
             else -> {
               if (!resolved.isNullOrBlank()) {
-                append(" — ")
                 append(resolved)
               } else if (station.action == PropAction.LAUNCH_STATION_APP ||
                 station.action == PropAction.LAUNCH_BIOMETRIC_SAFE
               ) {
-                append(" — Tap to assign")
+                append("Tap to assign")
+              } else {
+                append(station.subtitle)
               }
             }
           }
         }
+        val barShape = RoundedCornerShape(ConcentricRadii.TelemetryBarOuter)
         Surface(
-          shape = RoundedCornerShape(999.dp),
-          color = ConcreteObsidian.copy(alpha = 0.88f),
-          border = BorderStroke(
-            1.dp,
-            when {
-              hasAlert -> AmberGlow.copy(alpha = 0.92f)
-              station.action == PropAction.LAUNCH_BIOMETRIC_SAFE -> AmberGlow.copy(alpha = 0.8f)
-              else -> CyanConduit.copy(alpha = 0.72f)
-            },
-          ),
+          shape = barShape,
+          color = ArchitecturalCharcoal.copy(alpha = 0.90f),
+          border = BorderStroke(1.dp, telemetryAccent.copy(alpha = if (hasAlert) 0.85f else 0.55f)),
           modifier = Modifier
+            .widthIn(max = 560.dp)
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(999.dp))
+            .clip(barShape)
+            .luminousTopRim(ConcentricRadii.TelemetryBarOuter, accentColor = telemetryAccent, rimAlpha = 0.44f)
             .pointerInput(station.id) {
               awaitEachGesture {
                 val down = awaitFirstDown(requireUnconsumed = false)
@@ -415,31 +512,64 @@ fun AtriumOverlay(
             .testTag("diegetic_target_label"),
         ) {
           Row(
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp),
+            modifier = Modifier
+              .padding(
+                horizontal = ConcentricRadii.TelemetryBarPadding + 4.dp,
+                vertical = ConcentricRadii.TelemetryBarPadding + 2.dp,
+              ),
             verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
           ) {
-            if (hasAlert) {
-              Icon(
-                imageVector = Icons.Filled.NotificationsActive,
-                contentDescription = "Active alert or playback",
-                tint = AmberGlow,
-                modifier = Modifier.size(14.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
-            } else if (station.action == PropAction.LAUNCH_BIOMETRIC_SAFE) {
-              Icon(
-                imageVector = Icons.Filled.Lock,
-                contentDescription = null,
-                tint = AmberGlow,
-                modifier = Modifier.size(14.dp),
-              )
-              Spacer(modifier = Modifier.width(6.dp))
+            Surface(
+              shape = RoundedCornerShape(ConcentricRadii.TelemetryBadgeInner),
+              color = MachinedChassis,
+              border = BorderStroke(0.8.dp, telemetryAccent.copy(alpha = 0.55f)),
+            ) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+              ) {
+                if (hasAlert) {
+                  Icon(
+                    imageVector = Icons.Filled.NotificationsActive,
+                    contentDescription = "Active alert or playback",
+                    tint = BrushedCopper,
+                    modifier = Modifier.size(13.dp),
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                } else if (station.action == PropAction.LAUNCH_BIOMETRIC_SAFE) {
+                  Icon(
+                    imageVector = Icons.Filled.Lock,
+                    contentDescription = null,
+                    tint = AmberGlow,
+                    modifier = Modifier.size(13.dp),
+                  )
+                  Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                  text = (state.currentZone?.compactLabel ?: station.zoneId).uppercase(),
+                  style = TabularMonoStyle,
+                  color = telemetryAccent,
+                  maxLines = 1,
+                )
+              }
             }
-            Text(
-              text = label,
-              style = MaterialTheme.typography.titleSmall,
-              color = TitaniumInk,
-            )
+            Column(modifier = Modifier.weight(1f, fill = false)) {
+              Text(
+                text = station.title,
+                style = MaterialTheme.typography.titleSmall,
+                color = MachinedInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+              Text(
+                text = subtitleLabel,
+                style = MaterialTheme.typography.bodySmall,
+                color = SteelEtch,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+              )
+            }
           }
         }
       }
@@ -448,8 +578,8 @@ fun AtriumOverlay(
     // Transient Status Toast Banner (top-center so center reticle & bottom motion zone stay clear)
     AnimatedVisibility(
       visible = state.statusBanner != null && !secondaryModalOpen,
-      enter = fadeIn(),
-      exit = fadeOut(),
+      enter = fadeIn(animationSpec = CyberMotion.easeOutTween(180)),
+      exit = fadeOut(animationSpec = CyberMotion.easeOutTween(150)),
       modifier = Modifier
         .align(Alignment.TopCenter)
         .windowInsetsPadding(WindowInsets.statusBars)
@@ -458,21 +588,22 @@ fun AtriumOverlay(
       state.statusBanner?.let { msg ->
         Surface(
           shape = RoundedCornerShape(999.dp),
-          color = GunmetalSurface.copy(alpha = 0.92f),
-          border = BorderStroke(1.dp, CyanConduit.copy(alpha = 0.75f)),
+          color = ArchitecturalCharcoal.copy(alpha = 0.92f),
+          border = BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.65f)),
+          modifier = Modifier.luminousTopRim(16.dp, accentColor = PhosphorCyan, rimAlpha = 0.35f),
         ) {
           Text(
             text = msg,
             style = MaterialTheme.typography.bodyMedium,
-            color = TitaniumInk,
+            color = MachinedInk,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
           )
         }
       }
     }
 
-    // Pure Bottom Curve Swipe-Up Handle (Zero HUD Buttons on Main Viewport)
-    if (!modalOpen) {
+    // Pure Bottom Curve Swipe-Up Handle (Zero Persistent HUD Buttons on Main Viewport)
+    if (!modalOpen && isSpatial3dActive) {
       BottomCurveHandle(
         onOpenDock = {
           onMoveInput(0f, 0f)
@@ -485,34 +616,34 @@ fun AtriumOverlay(
       )
     }
 
-    // Swipe-Up Horizontal Room Teleporter & Utility Dock
-    if (state.isRoomDockOpen && !secondaryModalOpen) {
+    // Swipe-Up Horizontal Room Teleporter & 4 Primary Controls Dock (Smoked 60% Glass)
+    if (state.isRoomDockOpen && !secondaryModalOpen && !state.isMoreToolsOpen) {
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(ConcreteObsidian.copy(alpha = 0.42f))
+          .background(ArchitecturalCharcoal.copy(alpha = 0.24f))
           .clickable(onClick = onCloseRoomDock)
           .testTag("room_dock_scrim"),
       )
     }
     AnimatedVisibility(
-      visible = state.isRoomDockOpen && !secondaryModalOpen,
+      visible = state.isRoomDockOpen && !secondaryModalOpen && !state.isMoreToolsOpen,
       enter = slideInVertically(
-        animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetEnterMs),
         initialOffsetY = { it },
-      ) + fadeIn(),
-      exit = slideOutVertically(targetOffsetY = { it }) + fadeOut(),
+      ) + fadeIn(animationSpec = CyberMotion.easeOutTween(180)),
+      exit = slideOutVertically(
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetExitMs),
+        targetOffsetY = { it },
+      ) + fadeOut(animationSpec = CyberMotion.easeOutTween(150)),
       modifier = Modifier.align(Alignment.BottomCenter),
     ) {
       RoomTeleportDock(
         zones = world.zones,
         currentZone = state.currentZone,
-        eyeHeight = state.eyeHeight,
-        autoLevelPitch = state.autoLevelPitch,
-        isEyeLevelPanelOpen = state.isEyeLevelPanelOpen,
+        viewMode = state.viewMode,
+        onToggleViewMode = onToggleViewMode,
         savedVistas = state.savedVistas,
-        skyMoodPreset = state.skyMoodPreset,
-        currentTargetedStation = state.targetedStation,
         zoneAppCounts = state.zoneAppCounts,
         onSelectRoom = { zone ->
           onTravelToZone(zone, true)
@@ -522,18 +653,7 @@ fun AtriumOverlay(
           onSelectVista(vista)
           onCloseRoomDock()
         },
-        onSaveVista = onSaveVista,
         onDeleteVista = onDeleteVista,
-        onOpenRoomCustomizer = {
-          onCloseRoomDock()
-          onOpenRoomCustomizer(state.currentZone?.id)
-        },
-        onOpenSettings = {
-          onCloseRoomDock()
-          onOpenSettings()
-        },
-        onCycleSkyMood = onCycleSkyMood,
-        onCycleRoomStation = onCycleRoomStation,
         onQuickCamera = {
           onCloseRoomDock()
           onQuickCamera()
@@ -542,8 +662,52 @@ fun AtriumOverlay(
           onCloseRoomDock()
           onOpenDrawer()
         },
-        onOpenWidgets = {
+        onResetSpawn = {
           onCloseRoomDock()
+          onResetSpawn()
+        },
+        onOpenSettings = {
+          onCloseRoomDock()
+          onOpenSettings()
+        },
+        onOpenMoreTools = {
+          onOpenMoreTools()
+        },
+        onClose = onCloseRoomDock,
+      )
+    }
+
+    // Single More Tools Overflow Sheet (Widgets, Wall Art, Customizer, Save Vista, Weather Mood, Eye Level, Desk Stepper)
+    if (state.isMoreToolsOpen && !secondaryModalOpen) {
+      Box(
+        modifier = Modifier
+          .fillMaxSize()
+          .background(ArchitecturalCharcoal.copy(alpha = 0.30f))
+          .clickable(onClick = onCloseMoreTools)
+          .testTag("more_tools_scrim"),
+      )
+    }
+    AnimatedVisibility(
+      visible = state.isMoreToolsOpen && !secondaryModalOpen,
+      enter = slideInVertically(
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetEnterMs),
+        initialOffsetY = { it },
+      ) + fadeIn(animationSpec = CyberMotion.easeOutTween(180)),
+      exit = slideOutVertically(
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetExitMs),
+        targetOffsetY = { it },
+      ) + fadeOut(animationSpec = CyberMotion.easeOutTween(150)),
+      modifier = Modifier.align(Alignment.BottomCenter),
+    ) {
+      MoreToolsOverflowSheet(
+        currentZone = state.currentZone,
+        eyeHeight = state.eyeHeight,
+        autoLevelPitch = state.autoLevelPitch,
+        isEyeLevelPanelOpen = state.isEyeLevelPanelOpen,
+        skyMoodPreset = state.skyMoodPreset,
+        currentTargetedStation = state.targetedStation,
+        onOpenWidgets = {
+          onCloseMoreTools()
           onOpenWidgets(null)
         },
         onOpenWallArt = {
@@ -552,17 +716,24 @@ fun AtriumOverlay(
             "studio" -> "studio_poster_0"
             else -> "bridge_poster_0"
           }
-          onCloseRoomDock()
+          onCloseMoreTools()
           onOpenPosterEditor(defaultPoster)
         },
-        onResetSpawn = {
-          onCloseRoomDock()
-          onResetSpawn()
+        onOpenRoomCustomizer = {
+          onCloseMoreTools()
+          onOpenRoomCustomizer(state.currentZone?.id)
         },
+        onSaveVista = {
+          onSaveVista()
+          onCloseMoreTools()
+          onOpenRoomDock()
+        },
+        onCycleSkyMood = onCycleSkyMood,
         onToggleEyeLevelPanel = onToggleEyeLevelPanel,
         onEyeHeightChange = onEyeHeightChange,
         onToggleAutoLevelPitch = onToggleAutoLevelPitch,
-        onClose = onCloseRoomDock,
+        onCycleRoomStation = onCycleRoomStation,
+        onClose = onCloseMoreTools,
       )
     }
 
@@ -571,14 +742,20 @@ fun AtriumOverlay(
       Box(
         modifier = Modifier
           .fillMaxSize()
-          .background(ConcreteObsidian.copy(alpha = 0.55f))
+          .background(ArchitecturalCharcoal.copy(alpha = 0.58f))
           .clickable(onClick = onCloseDrawer)
       )
     }
     AnimatedVisibility(
       visible = state.isDrawerOpen,
-      enter = slideInVertically(initialOffsetY = { it / 2 }) + fadeIn(),
-      exit = slideOutVertically(targetOffsetY = { it / 2 }) + fadeOut(),
+      enter = slideInVertically(
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetEnterMs),
+        initialOffsetY = { it / 2 },
+      ) + fadeIn(animationSpec = CyberMotion.easeOutTween(180)),
+      exit = slideOutVertically(
+        animationSpec = CyberMotion.easeOutTween(CyberMotion.SheetExitMs),
+        targetOffsetY = { it / 2 },
+      ) + fadeOut(animationSpec = CyberMotion.easeOutTween(150)),
       modifier = Modifier.align(Alignment.BottomCenter),
     ) {
       AppDrawerSheet(
@@ -708,14 +885,15 @@ private fun AppDrawerSheet(
   }
 
   Surface(
-    color = ConcreteObsidian.copy(alpha = 0.94f),
-    shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
-    border = BorderStroke(1.dp, CyanConduit.copy(alpha = 0.45f)),
+    color = ArchitecturalCharcoal.copy(alpha = 0.95f),
+    shape = RoundedCornerShape(topStart = ConcentricRadii.DockOuterTop, topEnd = ConcentricRadii.DockOuterTop),
+    border = BorderStroke(1.dp, HairlineBevel),
     modifier = Modifier
       .fillMaxWidth()
       .widthIn(max = 680.dp)
       .fillMaxHeight(0.88f)
       .imePadding()
+      .luminousTopRim(ConcentricRadii.DockOuterTop, accentColor = PhosphorCyan, rimAlpha = 0.42f)
       .testTag("app_drawer_sheet"),
   ) {
     Column(

@@ -5,10 +5,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performScrollToNode
@@ -119,6 +121,8 @@ class ExampleRobolectricTest {
           onResetSpawn = { resetTapped = true },
           onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
           onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) },
+          onOpenMoreTools = { uiState = uiState.copy(isRoomDockOpen = false, isMoreToolsOpen = true) },
+          onCloseMoreTools = { uiState = uiState.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) },
           onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
           onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false, searchQuery = "") },
           onSearchChange = { q -> uiState = uiState.copy(searchQuery = q) },
@@ -151,20 +155,31 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("dock_settings_button").assertDoesNotExist()
     composeTestRule.onNodeWithTag("dock_customize_room_button").assertDoesNotExist()
 
-    // Bottom curve handle opens the swipe-up Liquid-Glass Crystal room & tool dock
+    // Bottom curve handle opens the Frosted Dark Crystal room dock with 4 primary buttons + More
     composeTestRule.onNodeWithTag("bottom_dock_handle").assertIsDisplayed().performTouchInput { swipeUp() }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("room_teleport_dock").assertIsDisplayed()
     composeTestRule.onNodeWithTag("crystal_preview_bridge", useUnmergedTree = true).assertIsDisplayed()
-    composeTestRule.onNodeWithTag("dock_settings_button").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dock_camera_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dock_apps_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dock_spawn_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dock_settings_button").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("dock_more_button").assertIsDisplayed()
+    // Secondary tools are tucked cleanly into MoreToolsOverflowSheet (not cluttering the primary dock)
+    composeTestRule.onNodeWithTag("dock_widgets_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("dock_art_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("dock_customize_room_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("dock_save_vista_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("dock_sky_mood_button").assertDoesNotExist()
+    composeTestRule.onNodeWithTag("dock_eye_level_button").assertDoesNotExist()
 
-    composeTestRule.onNodeWithTag("dock_camera_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("dock_camera_button").performClick()
     composeTestRule.waitForIdle()
     assertTrue(cameraTapped)
 
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("dock_settings_button").performScrollTo().performClick()
+    composeTestRule.onNodeWithTag("dock_settings_button").performClick()
     composeTestRule.waitForIdle()
     assertTrue(settingsOpened)
 
@@ -280,6 +295,8 @@ class ExampleRobolectricTest {
           onResetSpawn = {},
           onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
           onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) },
+          onOpenMoreTools = { uiState = uiState.copy(isRoomDockOpen = false, isMoreToolsOpen = true) },
+          onCloseMoreTools = { uiState = uiState.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) },
           onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
           onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false) },
           onOpenWidgets = { slot -> uiState = uiState.copy(isWidgetsOpen = true, widgetFocusSlot = slot) },
@@ -341,9 +358,12 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("drawer_close_button").performClick()
     composeTestRule.waitForIdle()
 
-    // 3. Widgets customization via Room Dock
+    // 3. Widgets customization via Room Dock -> More Tools overflow sheet
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
     composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_more_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("more_tools_sheet").assertIsDisplayed()
     composeTestRule.onNodeWithTag("dock_widgets_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("widgets_sheet").assertIsDisplayed()
@@ -357,8 +377,10 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("widgets_close_button").performClick()
     composeTestRule.waitForIdle()
 
-    // 4. Wall Art editor via Room Dock
+    // 4. Wall Art editor via Room Dock -> More Tools overflow sheet
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_more_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("dock_art_button").performClick()
     composeTestRule.waitForIdle()
@@ -415,6 +437,8 @@ class ExampleRobolectricTest {
           onResetSpawn = {},
           onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
           onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) },
+          onOpenMoreTools = { uiState = uiState.copy(isRoomDockOpen = false, isMoreToolsOpen = true) },
+          onCloseMoreTools = { uiState = uiState.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) },
           onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
           onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false) },
           onSearchChange = {},
@@ -487,26 +511,33 @@ class ExampleRobolectricTest {
     assertTrue("Every emitted move must be strictly cardinal (no diagonals)", recordedMoves.all { (s, f) -> s == 0f || f == 0f })
     assertEquals(0f to 0f, recordedMoves.last())
 
-    // 3. Swipe up bottom curve handle -> Room Teleport Dock + Eye Level + Horizontal Room Teleport
+    // 3. Swipe up bottom curve handle -> Room Teleport Dock -> More Tools (Eye Level) -> Horizontal Room Teleport
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("room_teleport_dock").assertIsDisplayed()
     composeTestRule.onNodeWithTag("room_teleport_list").assertIsDisplayed()
 
-    // Eye Level controls inside dock
+    // Eye Level controls inside More Tools overflow sheet
+    composeTestRule.onNodeWithTag("dock_more_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("more_tools_sheet").assertIsDisplayed()
     composeTestRule.onNodeWithTag("dock_eye_level_button").performClick()
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("eye_level_panel").assertIsDisplayed()
-    composeTestRule.onNodeWithTag("eye_preset_high").performClick()
+    composeTestRule.onNodeWithTag("eye_level_panel").performScrollTo().assertIsDisplayed()
+    composeTestRule.onNodeWithTag("eye_preset_high").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     assertEquals(2.30f, uiState.eyeHeight, 0.01f)
-    composeTestRule.onNodeWithTag("auto_level_toggle").performClick()
+    composeTestRule.onNodeWithTag("auto_level_toggle").performScrollTo().performClick()
     composeTestRule.waitForIdle()
     assertEquals(false, uiState.autoLevelPitch)
-    composeTestRule.onNodeWithTag("eye_level_close_button").performClick()
+    composeTestRule.onNodeWithTag("eye_level_close_button").performScrollTo().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("more_tools_close_button").performClick()
     composeTestRule.waitForIdle()
 
-    // Scroll horizontal room strip to Arena and tap -> instant panoramic teleport & dock closes
+    // Reopen dock, scroll horizontal room strip to Arena and tap -> instant panoramic teleport & dock closes
+    composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("room_teleport_list")
       .performScrollToNode(hasTestTag("teleport_room_arena"))
     composeTestRule.waitForIdle()
@@ -624,6 +655,8 @@ class ExampleRobolectricTest {
           onResetSpawn = {},
           onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
           onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false, isEyeLevelPanelOpen = false) },
+          onOpenMoreTools = { uiState = uiState.copy(isRoomDockOpen = false, isMoreToolsOpen = true) },
+          onCloseMoreTools = { uiState = uiState.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) },
           onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
           onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false, searchQuery = "") },
           onSearchChange = { q -> uiState = uiState.copy(searchQuery = q) },
@@ -675,8 +708,11 @@ class ExampleRobolectricTest {
 
     composeTestRule.waitForIdle()
 
-    // 1. Diegetic target label tap snaps/inspects, horizontal swipe steps carousel
-    composeTestRule.onNodeWithTag("diegetic_target_label").assertIsDisplayed().performClick()
+    // 1. Diegetic target label is bottom-docked (clearing center sightline), taps inspect, swipes step carousel
+    val rootCenterY = composeTestRule.onRoot().getBoundsInRoot().let { (it.top + it.bottom) / 2f }
+    val telemetryBounds = composeTestRule.onNodeWithTag("diegetic_target_label").assertIsDisplayed().getBoundsInRoot()
+    assertTrue("Target telemetry strip must be docked in the lower viewport away from center reticle", telemetryBounds.top > rootCenterY)
+    composeTestRule.onNodeWithTag("diegetic_target_label").performClick()
     composeTestRule.waitForIdle()
     assertEquals("bridge_camera", inspectedStationId)
 
@@ -688,8 +724,10 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals(-1, cycledStep)
 
-    // 2. Open dock, save a vista, and jump to it
+    // 2. Open dock -> More Tools -> save a vista -> returns to dock and jump to it
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_more_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("dock_save_vista_button").performClick()
     composeTestRule.waitForIdle()
@@ -698,8 +736,10 @@ class ExampleRobolectricTest {
     assertEquals("vista_test_1", jumpedVistaId)
     composeTestRule.onNodeWithTag("room_teleport_dock").assertDoesNotExist()
 
-    // 3. Reopen dock -> open Room Customizer -> customize room & sky mood -> reset -> close
+    // 3. Reopen dock -> More Tools -> Room Customizer -> customize room & sky mood -> reset -> close
     composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_more_button").performClick()
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("dock_customize_room_button").performClick()
     composeTestRule.waitForIdle()
@@ -739,5 +779,123 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     assertEquals("foundry_termux", visitedStationId)
     composeTestRule.onNodeWithTag("app_drawer_sheet").assertDoesNotExist()
+  }
+
+  @Test
+  fun `home view mode and camera pose persist and HUD pill switches between 3D and Easy Mode seamlessly`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("test_view_mode_pose_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+
+    val router = AppRouterAndStorage(context, prefs)
+    assertEquals(HomeViewMode.SPATIAL_3D, router.getHomeViewMode())
+    assertEquals(null, router.getLastCameraPose())
+
+    router.setHomeViewMode(HomeViewMode.EASY_HOME)
+    router.saveLastCameraPose(-6.4f, 0.35f, -92f, -3.5f)
+    val reloaded = AppRouterAndStorage(context, prefs)
+    assertEquals(HomeViewMode.EASY_HOME, reloaded.getHomeViewMode())
+    val restoredPose = reloaded.getLastCameraPose()
+    assertEquals(-6.4f, restoredPose!!.x, 0.001f)
+    assertEquals(0.35f, restoredPose.z, 0.001f)
+    assertEquals(-92f, restoredPose.yawDeg, 0.001f)
+
+    val world = AtelierWorldConfig.parse()
+    val notesApp = LaunchableApp(
+      "com.example.notes",
+      "com.example.notes",
+      "Main",
+      "Field Notes",
+      AppCategoryBucket.PRODUCTIVITY,
+      false,
+      null,
+      null,
+      null,
+    )
+    val termuxStation = world.stations.first { it.id == "foundry_termux" }
+    var launchedPkg: String? = null
+    var visitedStationId: String? = null
+
+    var uiState by mutableStateOf(
+      AtriumUiState(
+        currentZone = world.zones.first(),
+        activeStations = world.stations,
+        installedApps = listOf(notesApp),
+        frequentApps = listOf(notesApp),
+        appToStationMap = mapOf(notesApp.key to termuxStation),
+        viewMode = HomeViewMode.SPATIAL_3D,
+        telemetry = TelemetrySnapshot("9:41 AM", "MON • DEC 14", 82, false, "NOMINAL", 45, "64 GB FREE", 9.6f),
+        powerSaveActive = true,
+        activeAlertPackages = setOf("com.example.notes"),
+      )
+    )
+
+    composeTestRule.setContent {
+      AtriumTheme {
+        AtriumOverlay(
+          state = uiState,
+          world = world,
+          onMoveInput = { _, _ -> },
+          onLookDelta = { _, _ -> },
+          onSurfaceTap = { _, _ -> },
+          onVisitStation = { st -> visitedStationId = st.id },
+          onQuickCamera = {},
+          onResetSpawn = {},
+          onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
+          onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false) },
+          onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
+          onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false) },
+          onSearchChange = { q -> uiState = uiState.copy(searchQuery = q) },
+          onLaunchApp = { app -> launchedPkg = app.packageName },
+          onStartBindAppToStation = {},
+          onConfirmBindAppToStation = { _, _ -> },
+          onDismissBindSheet = {},
+          onPickAppForStation = { _, _ -> },
+          onDismissStationPicker = {},
+          onTogglePinApp = {},
+          onToggleViewMode = {
+            uiState = uiState.copy(
+              viewMode = if (uiState.viewMode == HomeViewMode.SPATIAL_3D) {
+                HomeViewMode.EASY_HOME
+              } else {
+                HomeViewMode.SPATIAL_3D
+              },
+              isRoomDockOpen = false,
+            )
+          },
+          isPinned = { false },
+        )
+      }
+    }
+
+    composeTestRule.waitForIdle()
+    // 1. Toggle Easy Mode from the swipe-up room dock
+    composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_easy_mode_toggle").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+
+    // 2. Easy Mode smoked overlay displays telemetry, alerts, search, and room shelves
+    composeTestRule.onNodeWithTag("easy_mode_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("easy_alert_com.example.notes").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("com.example.notes", launchedPkg)
+
+    // 3. Searching & clicking jump-to-desk jumps cleanly back into 3D mode at that station
+    composeTestRule.onNodeWithTag("easy_search_input").performTextInput("Field")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_jump_foundry_termux").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("foundry_termux", visitedStationId)
+    assertEquals(HomeViewMode.SPATIAL_3D, uiState.viewMode)
+    composeTestRule.onNodeWithTag("easy_mode_dashboard").assertDoesNotExist()
+
+    // 4. Persistent top-right HUD pill switches right back to Easy Mode and back to 3D View
+    composeTestRule.onNodeWithTag("hud_mode_toggle_pill").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_mode_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("hud_mode_toggle_pill").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_mode_dashboard").assertDoesNotExist()
   }
 }

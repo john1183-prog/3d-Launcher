@@ -2,9 +2,17 @@
 
 These are initial engineering budgets, not claims about the current build. Validate on the actual target phone and revise only with measured evidence and product-owner approval.
 
-## 1. Target device class
+## 1. Target device matrix
 
-Primary target: entry-level Android phone comparable to Tecno Spark 30C-class hardware, Android 14, constrained memory, mobile GPU and thermal headroom. Secondary testing should include at least one older/low-memory Android device and one stronger reference device.
+Atrium is for a diverse Android audience, not one handset. The Tecno Spark 30C is the initial low-end reference, not the sole optimization target.
+
+Validate at least four classes as hardware is available:
+- **Low-end / low-memory:** constrained CPU/GPU, memory and thermal headroom; initial reference is Tecno Spark 30C-class hardware.
+- **Older / alternate-vendor low-end:** a second device with a different GPU/vendor or older Android build to expose compatibility gaps.
+- **Mainstream mid-range:** representative everyday Android hardware.
+- **High-performance:** stronger CPU/GPU and higher refresh-rate display to validate that optional visual headroom is used sensibly.
+
+Record exact model, Android build/API, GPU/driver, RAM class, display resolution/refresh rate, quality preset and commit SHA for every result. Do not infer performance from brand or chipset names alone.
 
 ## 2. Release gates
 
@@ -77,3 +85,14 @@ Quality selection should use measured capability and thermal state with a manual
 - [ ] Returning from an app preserves pose and layout.
 - [ ] Thermal session does not collapse below the 30 fps active floor.
 - [ ] PSS, APK size and battery results are recorded on target hardware.
+
+
+## 7. Device-adaptive quality policy
+
+The default setting is **Auto**. A startup capability profile may use Android API/graphics support, GPU limits, memory class/low-RAM signals, display capability and renderer health to choose an initial Eco, Balanced or Expressive preset. Sustained frame-time and thermal observations may lower optional visual cost at runtime. Use hysteresis and gradual recovery so the quality level does not oscillate.
+
+The profile is a hint, not a guarantee. Unknown devices start in Balanced with conservative bounded budgets. Manual Eco/Balanced/Expressive settings persist and are respected, except temporary protective reductions under critical thermal or memory pressure.
+
+Adaptive controls may reduce render scale, texture detail/cache budget, decorative geometry, particles and optional animation cadence. They must never remove apps, cards, widgets, rooms, user placements, essential controls, accessibility or navigation paths. 2D search and app launching remain independent of the 3D renderer.
+
+Do not ship separate low/mid/high app forks or bundle multiple production renderers without a measured reason. See [ADR-002](ADR-DEVICE-ADAPTATION.md).

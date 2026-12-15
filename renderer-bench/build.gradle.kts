@@ -53,6 +53,6 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.core.ktx)
-  filamentImplementation("com.google.android.filament:filament-android:1.81.2")
-  filamentImplementation("com.google.android.filament:filamat-android:1.81.2")
+  add("filamentImplementation", "com.google.android.filament:filament-android:1.81.2")
+  add("filamentImplementation", "com.google.android.filament:filamat-android:1.81.2")
 }

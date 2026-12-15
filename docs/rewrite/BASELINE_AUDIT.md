@@ -70,6 +70,11 @@ Compare equivalent scene and overlays. Do not choose Vulkan unless a measured bo
 ### P2: fix idle pacing semantics in v2
 When the current renderer reports no animation, normal mode still wakes and renders every 350 ms. That is about 2.9 frames/second while otherwise static. This may be acceptable for some subtle environmental effects but is not render-on-demand. V2 should sleep until a real state change when no animation is visible, and use explicit bounded animation windows for clock, weather and audio effects.
 
+### P1: remove misleading security and system-control coupling
+The Library Lamp action currently calls `cycleLampPreset()`, which also changes the device's Do Not Disturb interruption filter when notification-policy access is granted. Visual ambience must never silently alter notification policy. Separate those controls and request DND access only for an explicitly named DND feature.
+
+The Biometric Safe path is not a reliable security boundary: the biometric helper falls back to direct app launch when biometrics are unavailable, and non-cancellation authentication errors also trigger direct launch. Do not market this as app locking or vault protection. Either remove the security implication or implement a clearly consented, robust local gate with secure failure behavior and tests. Atrium cannot secure third-party apps against launching them elsewhere.
+
 ### P2: preserve honest audio semantics
 The current playback callback and `isMusicActive` provide playback activity, not a waveform or spectrum. The existing visual response is a music-active pulse. Preserve that accurately. True playback capture requires a separate permission/consent and source-policy investigation and should not be a default feature.
 
@@ -105,3 +110,16 @@ No physical device is attached to this audit. Before comparing renderers, collec
 - catalog refresh duration and memory with realistic installed app count.
 
 Use Macrobenchmark/Perfetto where possible and report device model, Android build, GPU/driver, resolution, refresh rate and build SHA with every result.
+
+
+## Authoritative references used for this audit
+
+- Android [GLSurfaceView API](https://developer.android.com/reference/android/opengl/GLSurfaceView): `RENDERMODE_WHEN_DIRTY` and `requestRender()` allow rendering only when requested and can improve battery/system performance.
+- Android [TextureView API](https://developer.android.com/reference/android/view/TextureView): TextureView integrates with the normal view hierarchy, but may be slower than SurfaceView because its content is copied into the view.
+- Android [Macrobenchmark overview](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview): startup, frame timing and trace metrics; supports CI workflows.
+- Android [LauncherApps API](https://developer.android.com/reference/android/content/pm/LauncherApps): launcher-oriented discovery of launchable activities across associated visible managed profiles.
+- Android [Package visibility guidance](https://developer.android.com/training/package-visibility/declaring): request the smallest package visibility surface necessary.
+- Android [AppWidgetHost API](https://developer.android.com/reference/android/appwidget/AppWidgetHost): start and stop widget listening with visible Activity lifecycle.
+- Android [audio playback capture guide](https://developer.android.com/media/platform/av-capture): actual playback capture requires RECORD_AUDIO, a user-approved MediaProjection token, same user profile and source-app capture policy.
+- Android [bitmap memory guidance](https://developer.android.com/topic/performance/memory/bitmaps): oversized/duplicate bitmaps can cause jank and memory pressure; measure bitmap/native/graphics memory separately.
+- Google [Filament releases](https://github.com/google/filament/releases): v1.81.2 was published 2026-12-09; the listed Android AAR is about 5.07 MB as a release artifact. This is not the measured incremental size of an Atrium APK.

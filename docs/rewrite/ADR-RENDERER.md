@@ -111,3 +111,21 @@ Choose the simplest candidate that meets requirements. If GLES and Filament both
 ## Provisional direction
 
 Keep existing GLES as a reference and build a minimal GLES prototype first because it is the lowest-risk baseline. This is **not** approval to commit the full rewrite to GLES. Filament and surface-host alternatives must receive fair equivalent tests. Full-world implementation is blocked until this ADR is updated with measured results and a chosen backend/host.
+
+
+## Current research notes (2026-12-15)
+
+- Filament's latest published release found during this audit is **1.81.2** (2026-12-09). Its Android AAR is listed at approximately 5.07 MB as a release artifact. This is a useful starting version for the spike, not a prediction of installed APK overhead; ABI splits, native libraries, R8, packaging and other dependencies affect the final delta.
+- Android's TextureView documentation explicitly warns that TextureView may be slower than SurfaceView because the content is copied into the view. SurfaceView is the recommended general solution for surface rendering, but the existing project reports SurfaceView synchronization problems on recent Android versions. Reproduce that case rather than treating either source as universally decisive.
+- Android's GLSurfaceView supports `RENDERMODE_WHEN_DIRTY` and `requestRender()`; its API documentation says this can improve battery life and system performance by allowing CPU/GPU idle between changes. The prototype must test this mode with Compose overlays and the real input/update model.
+- Android Macrobenchmark provides startup, frame timing and trace metrics and can run in CI. Use it for repeatable launch/frame scenarios, then validate power, thermals and GPU behavior on physical target hardware.
+- Actual system-wide playback capture is not a free extension of AudioManager callbacks: Android requires RECORD_AUDIO, user-approved MediaProjection, same-profile capture and the source app's capture policy. The v2 default remains playback-active ambience only.
+
+## References
+
+- [Filament releases](https://github.com/google/filament/releases)
+- [Filament Android samples](https://google.github.io/filament/dup/android_samples.html)
+- [GLSurfaceView API](https://developer.android.com/reference/android/opengl/GLSurfaceView)
+- [TextureView API](https://developer.android.com/reference/android/view/TextureView)
+- [Macrobenchmark overview](https://developer.android.com/topic/performance/benchmarking/macrobenchmark-overview)
+- [Audio playback capture](https://developer.android.com/media/platform/av-capture)

@@ -28,15 +28,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare debug signing key
         run: |
-          keytool -genkeypair -noprompt \\
-            -keystore debug.keystore \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
           chmod +x gradlew
       - name: Run JVM and Robolectric tests
@@ -83,15 +75,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Prepare debug signing key
         run: |
-          keytool -genkeypair -noprompt \\
-            -keystore debug.keystore \\
-            -storepass android \\
-            -alias androiddebugkey \\
-            -keypass android \\
-            -keyalg RSA \\
-            -keysize 2048 \\
-            -validity 10000 \\
-            -dname "CN=Android Debug,O=Android,C=US"
+          keytool -genkeypair -noprompt -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
           chmod +x gradlew
       - name: Run emulator instrumentation tests

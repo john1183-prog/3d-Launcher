@@ -1,0 +1,116 @@
+package com.example.atrium.bench
+
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+private val Panel = Color(0xE8172028)
+private val Accent = Color(0xFFE5A65B)
+private val Cyan = Color(0xFF69C5C7)
+private val TextMain = Color(0xFFF3F0E9)
+private val TextMuted = Color(0xFFB4BEC4)
+
+@Composable
+fun BenchOverlay(
+  backend: String,
+  surface: String,
+  stats: BenchStats,
+  selected: String,
+  animating: Boolean,
+  onToggleAnimation: () -> Unit,
+  onAddCard: () -> Unit,
+  onReset: () -> Unit,
+) {
+  MaterialTheme {
+    Box(Modifier.fillMaxSize().padding(12.dp)) {
+      Surface(
+        modifier = Modifier.align(Alignment.TopCenter).fillMaxWidth(),
+        color = Panel,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0x557BC4C4)),
+        shadowElevation = 8.dp,
+      ) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 12.dp)) {
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+              Text("ATRIUM", color = Accent, fontSize = 11.sp, letterSpacing = 2.sp)
+              Text("RENDER LAB", color = TextMain, fontSize = 18.sp)
+            }
+            Text("${backend.uppercase()}  /  ${surface.uppercase()}", color = Cyan, fontSize = 10.sp)
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.SpaceBetween,
+          ) {
+            Metric("FPS", if (stats.fps > 0) stats.fps.toString() else "—")
+            Metric("FRAME", if (stats.frameMs > 0f) String.format("%.1f ms", stats.frameMs) else "—")
+            Metric("OBJECTS", stats.objects.toString())
+            Metric("CARDS", stats.cards.toString())
+            Metric("DRAWS", stats.drawCalls.toString())
+          }
+        }
+      }
+
+      Surface(
+        modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+        color = Panel,
+        shape = RoundedCornerShape(18.dp),
+        border = BorderStroke(1.dp, Color(0x557BC4C4)),
+        shadowElevation = 8.dp,
+      ) {
+        Column(Modifier.padding(12.dp)) {
+          Text(selected, color = TextMuted, fontSize = 12.sp, maxLines = 1)
+          Row(
+            modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+          ) {
+            Button(
+              onClick = onToggleAnimation,
+              colors = ButtonDefaults.buttonColors(containerColor = if (animating) Cyan else Color(0xFF39464E)),
+              modifier = Modifier.weight(1f),
+            ) { Text(if (animating) "Pause motion" else "Animate", color = Color(0xFF10191E)) }
+            Button(
+              onClick = onAddCard,
+              colors = ButtonDefaults.buttonColors(containerColor = Accent),
+              modifier = Modifier.weight(1f),
+            ) { Text("Add wall card", color = Color(0xFF21180F)) }
+            OutlinedButton(onClick = onReset, modifier = Modifier.weight(0.72f)) {
+              Text("Reset", color = TextMain)
+            }
+          }
+        }
+      }
+    }
+  }
+}
+
+@Composable
+private fun Metric(label: String, value: String) {
+  Column(horizontalAlignment = Alignment.CenterHorizontally) {
+    Text(label, color = TextMuted, fontSize = 9.sp, letterSpacing = 1.sp)
+    Text(value, color = TextMain, fontSize = 13.sp)
+  }
+}

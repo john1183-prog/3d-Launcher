@@ -1,0 +1,209 @@
+package com.example.atrium.bench
+
+import android.opengl.GLES30
+import android.opengl.GLSurfaceView
+import android.opengl.Matrix
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+import kotlin.math.max
+
+class GlesSceneRenderer(
+  private val onStats: (BenchStats) -> Unit,
+) : GLSurfaceView.Renderer {
+  private val scene = BenchScene()
+  private val camera = BenchCamera()
+  @Volatile var isAnimating = false
+    private set
+  private var width = 1
+  private var height = 1
+  private var program = 0
+  private var vertexBufferId = 0
+  private var indexBufferId = 0
+  private var indexCount = 0
+  private var sceneVersion = -1
+  private var selectedId = -1
+  private var lastStatsNs = 0L
+  private var frameCount = 0
+  private var frameTimeTotalMs = 0f
+  private var startNs = 0L
+  private val mvp = FloatArray(16)
+  private var lastMesh: BenchMeshData? = null
+
+  override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
+    program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+    GLES30.glEnable(GLES30.GL_DEPTH_TEST)
+    GLES30.glDisable(GLES30.GL_CULL_FACE)
+    GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
+    sceneVersion = -1
+    startNs = System.nanoTime()
+    lastStatsNs = startNs
+    rebuildMesh()
+  }
+
+  override fun onSurfaceChanged(gl: javax.microedition.khronos.opengles.GL10?, w: Int, h: Int) {
+    width = w.coerceAtLeast(1)
+    height = h.coerceAtLeast(1)
+    GLES30.glViewport(0, 0, width, height)
+  }
+
+  override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
+    val now = System.nanoTime()
+    val dtMs = if (lastStatsNs == 0L) 16f else ((now - lastStatsNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    if (scene.version != sceneVersion) rebuildMesh()
+
+    val vp = camera.viewProjection(width, height)
+    System.arraycopy(vp, 0, mvp, 0, 16)
+    GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
+    GLES30.glUseProgram(program)
+
+    val matrixLocation = GLES30.glGetUniformLocation(program, "uMvp")
+    GLES30.glUniformMatrix4fv(matrixLocation, 1, false, mvp, 0)
+    val timeLocation = GLES30.glGetUniformLocation(program, "uTime")
+    GLES30.glUniform1f(timeLocation, (now - startNs) / 1_000_000_000f)
+
+    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)
+    val stride = 10 * 4
+    GLES30.glEnableVertexAttribArray(0)
+    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+    GLES30.glEnableVertexAttribArray(1)
+    GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+    GLES30.glEnableVertexAttribArray(2)
+    GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
+    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
+    GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+
+    frameCount++
+    frameTimeTotalMs += dtMs
+    if (now - lastStatsNs >= 1_000_000_000L) {
+      val elapsed = (now - lastStatsNs).coerceAtLeast(1L)
+      val fps = (frameCount * 1_000_000_000.0 / elapsed).toInt()
+      val mesh = lastMesh
+      onStats(
+        BenchStats(
+          fps = fps,
+          frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
+          objects = mesh?.objectCount ?: 0,
+          cards = mesh?.cardCount ?: 0,
+          drawCalls = if (indexCount > 0) 1 else 0,
+        ),
+      )
+      frameCount = 0
+      frameTimeTotalMs = 0f
+      lastStatsNs = now
+    }
+  }
+
+  fun setAnimating(enabled: Boolean) { isAnimating = enabled }
+
+  fun addCard(): Int {
+    val count = scene.addCard()
+    return count
+  }
+
+  fun look(dx: Float, dy: Float) = camera.look(dx, dy)
+
+  fun pick(x: Float, y: Float, viewWidth: Int, viewHeight: Int): String? {
+    val hit = camera.pick(scene.snapshot(), x, y, viewWidth, viewHeight) ?: return null
+    selectedId = hit.id
+    sceneVersion = -1
+    return hit.label
+  }
+
+  fun resetCamera() = camera.reset()
+
+  private fun rebuildMesh() {
+    val mesh = scene.buildMesh(selectedId)
+    if (vertexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(vertexBufferId), 0)
+    if (indexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(indexBufferId), 0)
+
+    val vertexBytes = ByteBuffer.allocateDirect(mesh.vertices.size * 4).order(ByteOrder.nativeOrder())
+    val vertexFloats: FloatBuffer = vertexBytes.asFloatBuffer()
+    vertexFloats.put(mesh.vertices).position(0)
+    val indexBytes = ByteBuffer.allocateDirect(mesh.indices.size * 2).order(ByteOrder.nativeOrder())
+    val indexShorts: ShortBuffer = indexBytes.asShortBuffer()
+    indexShorts.put(mesh.indices).position(0)
+
+    val buffers = IntArray(2)
+    GLES30.glGenBuffers(2, buffers, 0)
+    vertexBufferId = buffers[0]
+    indexBufferId = buffers[1]
+    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)
+    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.vertices.size * 4, vertexFloats, GLES30.GL_STATIC_DRAW)
+    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
+    GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 2, indexShorts, GLES30.GL_STATIC_DRAW)
+    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+    indexCount = mesh.indices.size
+    sceneVersion = scene.version
+    lastMesh = mesh
+  }
+
+  private fun createProgram(vertexSource: String, fragmentSource: String): Int {
+    val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
+    val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+    val p = GLES30.glCreateProgram()
+    GLES30.glAttachShader(p, vs)
+    GLES30.glAttachShader(p, fs)
+    GLES30.glLinkProgram(p)
+    val status = IntArray(1)
+    GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
+    if (status[0] == 0) {
+      val log = GLES30.glGetProgramInfoLog(p)
+      GLES30.glDeleteProgram(p)
+      error("GLES program link failed: $log")
+    }
+    GLES30.glDeleteShader(vs)
+    GLES30.glDeleteShader(fs)
+    return p
+  }
+
+  private fun compileShader(type: Int, source: String): Int {
+    val shader = GLES30.glCreateShader(type)
+    GLES30.glShaderSource(shader, source)
+    GLES30.glCompileShader(shader)
+    val status = IntArray(1)
+    GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+    if (status[0] == 0) {
+      val log = GLES30.glGetShaderInfoLog(shader)
+      GLES30.glDeleteShader(shader)
+      error("GLES shader compile failed: $log")
+    }
+    return shader
+  }
+
+  companion object {
+    private const val VERTEX_SHADER = """#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in vec4 aColor;
+uniform mat4 uMvp;
+out vec3 vNormal;
+out vec4 vColor;
+void main() {
+  vNormal = aNormal;
+  vColor = aColor;
+  gl_Position = uMvp * vec4(aPosition, 1.0);
+}
+"""
+    private const val FRAGMENT_SHADER = """#version 300 es
+precision mediump float;
+in vec3 vNormal;
+in vec4 vColor;
+uniform float uTime;
+out vec4 fragColor;
+void main() {
+  vec3 n = normalize(vNormal);
+  vec3 key = normalize(vec3(-0.42, 0.82, 0.36));
+  float diffuse = max(dot(n, key), 0.0);
+  float ambient = 0.42;
+  float pulse = 0.96 + 0.04 * sin(uTime * 1.8);
+  vec3 color = vColor.rgb * (ambient + diffuse * 0.58) * pulse;
+  fragColor = vec4(color, vColor.a);
+}
+"""
+  }
+}

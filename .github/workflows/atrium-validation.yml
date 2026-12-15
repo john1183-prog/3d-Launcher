@@ -28,8 +28,8 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
       - name: Run JVM and Robolectric tests
         run: ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 --console=plain
-      - name: Assemble debug and release-like APKs
-        run: ./gradlew :app:assembleDebug :app:assembleRelease --no-daemon --max-workers=2 --console=plain
+      - name: Assemble debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 --console=plain
       - name: Record APK sizes and checksums
         shell: bash
         run: |

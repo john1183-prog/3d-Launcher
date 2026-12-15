@@ -2,8 +2,17 @@ name: Build Atrium Debug APK
 
 on:
   push:
-    branches: [ main, master ]
+    branches: [ main, master, "rewrite/**" ]
+  pull_request:
+    branches: [ main, master, "rewrite/**" ]
   workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atrium-android-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   build-apk:
@@ -67,8 +76,20 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
+      - name: Run unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
       - name: Build Debug APK
         run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Upload unit test reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atrium-unit-test-reports
+          path: app/build/reports/tests/testDebugUnitTest/
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Upload Atrium Debug APK
         uses: actions/upload-artifact@v4

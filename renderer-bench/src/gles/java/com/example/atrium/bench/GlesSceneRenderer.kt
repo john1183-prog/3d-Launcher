@@ -29,6 +29,7 @@ class GlesSceneRenderer(
   private var lastFrameNs = 0L
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
+  private val frameTimes = FrameTimeWindow()
   private var startNs = 0L
   private val mvp = FloatArray(16)
   private var lastMesh: BenchMeshData? = null
@@ -57,6 +58,7 @@ class GlesSceneRenderer(
     val now = System.nanoTime()
     val dtMs = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
     lastFrameNs = now
+    frameTimes.add(dtMs)
     if (scene.version != sceneVersion) rebuildMesh()
 
     val vp = camera.viewProjection(width, height)
@@ -84,10 +86,14 @@ class GlesSceneRenderer(
       val elapsed = (now - lastStatsNs).coerceAtLeast(1L)
       val fps = (frameCount * 1_000_000_000.0 / elapsed).toInt()
       val mesh = lastMesh
+      val timing = frameTimes.summary()
       onStats(
         BenchStats(
           fps = fps,
           frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
+          p50FrameMs = timing.p50Ms,
+          p95FrameMs = timing.p95Ms,
+          p99FrameMs = timing.p99Ms,
           objects = mesh?.objects?.size ?: 0,
           cards = mesh?.cardCount ?: 0,
           batches = if (indexCount > 0) 1 else 0,

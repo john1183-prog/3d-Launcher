@@ -208,6 +208,20 @@ class BenchCamera {
   }
 
   @Synchronized
+  fun lookAtParams(): FloatArray {
+    val cp = cos(pitch)
+    val dx = sin(yaw) * cp
+    val dy = sin(pitch)
+    val dz = -cos(yaw) * cp
+    val eyeX = 0f; val eyeY = 1.78f; val eyeZ = 7.65f
+    return floatArrayOf(
+      eyeX, eyeY, eyeZ,
+      eyeX + dx, eyeY + dy, eyeZ + dz,
+      0f, 1f, 0f,
+    )
+  }
+
+  @Synchronized
   fun viewProjection(width: Int, height: Int): FloatArray {
     val aspect = width.coerceAtLeast(1).toFloat() / height.coerceAtLeast(1).toFloat()
     val projection = FloatArray(16)

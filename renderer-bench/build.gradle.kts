@@ -15,8 +15,16 @@ android {
     versionName = "0.1"
   }
 
-  flavorDimensions += "surface"
+  flavorDimensions += listOf("backend", "surface")
   productFlavors {
+    create("gles") {
+      dimension = "backend"
+      buildConfigField("String", "BACKEND", "\"gles\"")
+    }
+    create("filament") {
+      dimension = "backend"
+      buildConfigField("String", "BACKEND", "\"filament\"")
+    }
     create("surfaceview") {
       dimension = "surface"
       buildConfigField("String", "SURFACE", "\"surfaceview\"")
@@ -45,4 +53,6 @@ dependencies {
   implementation(libs.androidx.compose.material3)
   implementation(libs.androidx.lifecycle.runtime.compose)
   implementation(libs.androidx.core.ktx)
+  filamentImplementation("com.google.android.filament:filament-android:1.81.2")
+  filamentImplementation("com.google.android.filament:filamat-android:1.81.2")
 }

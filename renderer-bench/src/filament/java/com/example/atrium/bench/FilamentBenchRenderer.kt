@@ -1,0 +1,344 @@
+package com.example.atrium.bench
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.Matrix
+import android.view.Choreographer
+import android.view.Surface
+import android.view.SurfaceView
+import android.view.TextureView
+import android.view.View
+import com.google.android.filament.Box
+import com.google.android.filament.Camera
+import com.google.android.filament.Engine
+import com.google.android.filament.EntityManager
+import com.google.android.filament.Filament
+import com.google.android.filament.IndexBuffer
+import com.google.android.filament.Material
+import com.google.android.filament.RenderableManager
+import com.google.android.filament.Scene
+import com.google.android.filament.Skybox
+import com.google.android.filament.SwapChain
+import com.google.android.filament.VertexBuffer
+import com.google.android.filament.Viewport
+import com.google.android.filament.View as FilamentView
+import com.google.android.filament.Renderer as FilamentRenderer
+import com.google.android.filament.android.UiHelper
+import com.google.android.filament.filamat.MaterialBuilder
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.FloatBuffer
+import java.nio.ShortBuffer
+
+class FilamentBenchRenderer(
+  context: Context,
+  private val onStats: (BenchStats) -> Unit,
+) : BenchRenderer {
+  companion object {
+    init { Filament.init() }
+  }
+
+  private val sceneModel = BenchScene()
+  private val cameraRig = BenchCamera()
+  private val engine: Engine
+  private val filamentRenderer: FilamentRenderer
+  private val scene: Scene
+  private val filamentView: FilamentView
+  private val camera: Camera
+  private val material: Material
+  private val skybox: Skybox
+  private var vertexBuffer: VertexBuffer
+  private var indexBuffer: IndexBuffer
+  private var renderableEntity = 0
+  private var swapChain: SwapChain? = null
+  private val uiHelper = UiHelper(UiHelper.ContextErrorPolicy.DONT_CHECK)
+  private val choreographer = Choreographer.getInstance()
+  private var framePosted = false
+  private var animating = false
+  private var released = false
+  private var selectedId = -1
+  private var lastFrameNs = 0L
+  private var lastStatsNs = 0L
+  private var frameCount = 0
+  private var frameTimeTotalMs = 0f
+  private var viewportWidth = 1
+  private var viewportHeight = 1
+
+  override val view: View
+
+  private val frameCallback = Choreographer.FrameCallback { frameTimeNanos ->
+    framePosted = false
+    if (!released) renderFrame(frameTimeNanos)
+  }
+
+  init {
+    engine = Engine.create(Engine.Backend.OPENGL)
+    filamentRenderer = engine.createRenderer()
+    scene = engine.createScene()
+    filamentView = engine.createView()
+    camera = engine.createCamera(engine.entityManager.create())
+    filamentView.camera = camera
+    filamentView.scene = scene
+    filamentView.isPostProcessingEnabled = false
+    skybox = Skybox.Builder().color(0.025f, 0.035f, 0.045f, 1f).build(engine)
+    scene.skybox = skybox
+
+    material = buildMaterial()
+    val initialMesh = sceneModel.buildMesh(selectedId)
+    vertexBuffer = createVertexBuffer(initialMesh)
+    indexBuffer = createIndexBuffer(initialMesh)
+    renderableEntity = createRenderable(initialMesh)
+
+    uiHelper.renderCallback = object : UiHelper.RendererCallback {
+      override fun onNativeWindowChanged(surface: Surface) {
+        swapChain?.let { engine.destroySwapChain(it) }
+        swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+        requestFrame()
+      }
+
+      override fun onDetachedFromSurface() {
+        swapChain?.let {
+          engine.destroySwapChain(it)
+          engine.flushAndWait()
+          swapChain = null
+        }
+      }
+
+      override fun onResized(width: Int, height: Int) {
+        updateViewport(width, height)
+        requestFrame()
+      }
+    }
+
+    if (BuildConfig.SURFACE == "textureview") {
+      val texture = TextureView(context)
+      texture.isOpaque = true
+      view = texture
+      uiHelper.attachTo(texture)
+    } else {
+      val surface = SurfaceView(context)
+      view = surface
+      uiHelper.attachTo(surface)
+    }
+    view.isClickable = true
+  }
+
+  override fun onResume() {
+    requestFrame()
+  }
+
+  override fun onPause() {
+    if (framePosted) {
+      choreographer.removeFrameCallback(frameCallback)
+      framePosted = false
+    }
+  }
+
+  override fun release() {
+    if (released) return
+    released = true
+    onPause()
+    uiHelper.detach()
+    swapChain?.let {
+      engine.destroySwapChain(it)
+      engine.flushAndWait()
+      swapChain = null
+    }
+    if (renderableEntity != 0) {
+      scene.removeEntity(renderableEntity)
+      engine.destroyEntity(renderableEntity)
+      EntityManager.get().destroy(renderableEntity)
+      renderableEntity = 0
+    }
+    engine.destroyVertexBuffer(vertexBuffer)
+    engine.destroyIndexBuffer(indexBuffer)
+    engine.destroyMaterial(material)
+    engine.destroySkybox(skybox)
+    engine.destroyCameraComponent(camera.entity)
+    EntityManager.get().destroy(camera.entity)
+    engine.destroyView(filamentView)
+    engine.destroyScene(scene)
+    engine.destroyRenderer(filamentRenderer)
+    engine.destroy()
+  }
+
+  override fun requestFrame() {
+    if (released || framePosted) return
+    framePosted = true
+    choreographer.postFrameCallback(frameCallback)
+  }
+
+  override fun setAnimating(enabled: Boolean) {
+    animating = enabled
+    requestFrame()
+  }
+
+  override fun addCard(): Int {
+    val count = sceneModel.addCard()
+    rebuildGeometry()
+    requestFrame()
+    return count
+  }
+
+  override fun look(deltaX: Float, deltaY: Float) {
+    cameraRig.look(deltaX, deltaY)
+    updateCamera()
+    requestFrame()
+  }
+
+  override fun pick(x: Float, y: Float, width: Int, height: Int): String? {
+    val hit = cameraRig.pick(sceneModel.snapshot(), x, y, width, height) ?: return null
+    selectedId = hit.id
+    requestFrame()
+    return hit.label
+  }
+
+  override fun resetCamera() {
+    cameraRig.reset()
+    updateCamera()
+    requestFrame()
+  }
+
+  private fun buildMaterial(): Material {
+    MaterialBuilder.init()
+    try {
+      val packageData = MaterialBuilder()
+        .name("Atrium Render Lab")
+        .platform(MaterialBuilder.Platform.MOBILE)
+        .targetApi(MaterialBuilder.TargetApi.OPENGL)
+        .shading(MaterialBuilder.Shading.UNLIT)
+        .require(MaterialBuilder.VertexAttribute.POSITION)
+        .require(MaterialBuilder.VertexAttribute.COLOR)
+        .material(
+          """
+          void material(inout MaterialInputs material) {
+            prepareMaterial(material);
+            material.baseColor = getColor();
+          }
+          """.trimIndent(),
+        )
+        .optimization(MaterialBuilder.Optimization.SIZE)
+        .build(engine)
+      check(packageData.isValid) { "Filament material compilation failed" }
+      val buffer = packageData.buffer
+      return Material.Builder().payload(buffer, buffer.remaining()).build(engine)
+    } finally {
+      MaterialBuilder.shutdown()
+    }
+  }
+
+  private fun createVertexBuffer(mesh: BenchMeshData): VertexBuffer {
+    val source = mesh.vertices
+    val filamentVertices = FloatArray(mesh.vertexCount * 7)
+    var out = 0
+    for (i in 0 until mesh.vertexCount) {
+      val base = i * 10
+      filamentVertices[out++] = source[base]
+      filamentVertices[out++] = source[base + 1]
+      filamentVertices[out++] = source[base + 2]
+      filamentVertices[out++] = source[base + 6]
+      filamentVertices[out++] = source[base + 7]
+      filamentVertices[out++] = source[base + 8]
+      filamentVertices[out++] = source[base + 9]
+    }
+    val stride = 7 * 4
+    val buffer = ByteBuffer.allocateDirect(filamentVertices.size * 4).order(ByteOrder.nativeOrder())
+    val floats: FloatBuffer = buffer.asFloatBuffer()
+    floats.put(filamentVertices).position(0)
+    return VertexBuffer.Builder()
+      .bufferCount(1)
+      .vertexCount(mesh.vertexCount)
+      .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
+      .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.FLOAT4, 3 * 4, stride)
+      .build(engine)
+      .also { it.setBufferAt(engine, 0, floats) }
+  }
+
+  private fun createIndexBuffer(mesh: BenchMeshData): IndexBuffer {
+    val buffer = ByteBuffer.allocateDirect(mesh.indices.size * 2).order(ByteOrder.nativeOrder())
+    val shorts: ShortBuffer = buffer.asShortBuffer()
+    shorts.put(mesh.indices).position(0)
+    return IndexBuffer.Builder()
+      .indexCount(mesh.indices.size)
+      .bufferType(IndexBuffer.Builder.IndexType.USHORT)
+      .build(engine)
+      .also { it.setBuffer(engine, shorts) }
+  }
+
+  private fun createRenderable(mesh: BenchMeshData): Int {
+    val entity = EntityManager.get().create()
+    RenderableManager.Builder(1)
+      .boundingBox(Box(0f, 1.8f, -0.2f, 5.2f, 2.2f, 5.2f))
+      .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, 0, mesh.indices.size)
+      .material(0, material.defaultInstance)
+      .build(engine, entity)
+    scene.addEntity(entity)
+    return entity
+  }
+
+  private fun rebuildGeometry() {
+    val mesh = sceneModel.buildMesh(selectedId)
+    if (renderableEntity != 0) {
+      scene.removeEntity(renderableEntity)
+      engine.destroyEntity(renderableEntity)
+      EntityManager.get().destroy(renderableEntity)
+    }
+    engine.destroyVertexBuffer(vertexBuffer)
+    engine.destroyIndexBuffer(indexBuffer)
+    vertexBuffer = createVertexBuffer(mesh)
+    indexBuffer = createIndexBuffer(mesh)
+    renderableEntity = createRenderable(mesh)
+  }
+
+  private fun updateViewport(width: Int, height: Int) {
+    viewportWidth = width.coerceAtLeast(1)
+    viewportHeight = height.coerceAtLeast(1)
+    filamentView.viewport = Viewport(0, 0, viewportWidth, viewportHeight)
+    camera.setProjection(58.0, viewportWidth.toDouble() / viewportHeight.toDouble(), 0.1, 60.0)
+    updateCamera()
+  }
+
+  private fun updateCamera() {
+    val p = cameraRig.lookAtParams()
+    camera.lookAt(
+      p[0].toDouble(), p[1].toDouble(), p[2].toDouble(),
+      p[3].toDouble(), p[4].toDouble(), p[5].toDouble(),
+      p[6].toDouble(), p[7].toDouble(), p[8].toDouble(),
+    )
+  }
+
+  private fun renderFrame(frameTimeNanos: Long) {
+    val chain = swapChain
+    if (chain != null && uiHelper.isReadyToRender && filamentRenderer.beginFrame(chain, frameTimeNanos)) {
+      updateCamera()
+      filamentRenderer.render(filamentView)
+      filamentRenderer.endFrame()
+      recordFrame(frameTimeNanos)
+    }
+    if (animating) requestFrame()
+  }
+
+  private fun recordFrame(now: Long) {
+    val dt = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    lastFrameNs = now
+    frameCount++
+    frameTimeTotalMs += dt
+    if (lastStatsNs == 0L) lastStatsNs = now
+    if (now - lastStatsNs >= 1_000_000_000L) {
+      val fps = (frameCount * 1_000_000_000.0 / (now - lastStatsNs).coerceAtLeast(1L)).toInt()
+      val mesh = sceneModel.buildMesh(selectedId)
+      onStats(
+        BenchStats(
+          fps = fps,
+          frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
+          objects = mesh.objects.size,
+          cards = mesh.cardCount,
+          batches = 1,
+        ),
+      )
+      frameCount = 0
+      frameTimeTotalMs = 0f
+      lastStatsNs = now
+    }
+  }
+}

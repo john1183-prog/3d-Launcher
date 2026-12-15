@@ -80,7 +80,7 @@ jobs:
         run: ./gradlew :app:testDebugUnitTest --no-daemon
 
       - name: Build launcher and renderer-host prototypes
-        run: ./gradlew :app:assembleDebug :renderer-bench:assembleSurfaceviewDebug :renderer-bench:assembleTextureviewDebug --no-daemon
+        run: ./gradlew :app:assembleDebug :renderer-bench:assembleGlesSurfaceviewDebug :renderer-bench:assembleGlesTextureviewDebug :renderer-bench:assembleFilamentSurfaceviewDebug :renderer-bench:assembleFilamentTextureviewDebug --no-daemon
 
       - name: Upload unit test reports
         if: always()
@@ -103,7 +103,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: atrium-gles-surfaceview-prototype
-          path: renderer-bench/build/outputs/apk/surfaceview/debug/*.apk
+          path: renderer-bench/build/outputs/apk/glesSurfaceview/debug/*.apk
           if-no-files-found: error
           retention-days: 14
 
@@ -111,6 +111,22 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: atrium-gles-textureview-prototype
-          path: renderer-bench/build/outputs/apk/textureview/debug/*.apk
+          path: renderer-bench/build/outputs/apk/glesTextureview/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Filament SurfaceView prototype
+        uses: actions/upload-artifact@v4
+        with:
+          name: atrium-filament-surfaceview-prototype
+          path: renderer-bench/build/outputs/apk/filamentSurfaceview/debug/*.apk
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload Filament TextureView prototype
+        uses: actions/upload-artifact@v4
+        with:
+          name: atrium-filament-textureview-prototype
+          path: renderer-bench/build/outputs/apk/filamentTextureview/debug/*.apk
           if-no-files-found: error
           retention-days: 14

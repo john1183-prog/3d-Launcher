@@ -92,7 +92,7 @@ class GlesSceneRenderer(
           frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
           objects = mesh?.objectCount ?: 0,
           cards = mesh?.cardCount ?: 0,
-          drawCalls = if (indexCount > 0) 1 else 0,
+          batches = if (indexCount > 0) 1 else 0,
         ),
       )
       frameCount = 0

@@ -68,7 +68,7 @@ fun BenchOverlay(
             Metric("FRAME", if (stats.frameMs > 0f) String.format("%.1f ms", stats.frameMs) else "—")
             Metric("OBJECTS", stats.objects.toString())
             Metric("CARDS", stats.cards.toString())
-            Metric("DRAWS", stats.drawCalls.toString())
+            Metric("BATCHES", stats.batches.toString())
           }
         }
       }

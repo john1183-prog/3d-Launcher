@@ -40,7 +40,7 @@ class MainActivity : ComponentActivity() {
       setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
       setContent {
         BenchOverlay(
-          backend = "GLES 3.0",
+          backend = if (BuildConfig.BACKEND == "filament") "FILAMENT / OPENGL" else "GLES 3.0",
           surface = BuildConfig.SURFACE,
           stats = stats,
           selected = selected,

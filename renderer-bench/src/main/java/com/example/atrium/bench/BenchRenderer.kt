@@ -7,7 +7,7 @@ data class BenchStats(
   val frameMs: Float = 0f,
   val objects: Int = 0,
   val cards: Int = 0,
-  val drawCalls: Int = 0,
+  val batches: Int = 0,
 )
 
 interface BenchRenderer {

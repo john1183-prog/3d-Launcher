@@ -37,7 +37,8 @@ jobs:
           find app/build/outputs/apk -type f -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
             size=$(stat -c '%s' "$apk")
             sha=$(sha256sum "$apk" | cut -d ' ' -f1)
-            printf '%s\t%s\t%s\n' "$size" "$sha" "$apk" >> build-validation/apk-report.tsv
+            printf '%s\t%s\t%s
+' "$size" "$sha" "$apk" >> build-validation/apk-report.tsv
           done
           cat build-validation/apk-report.tsv
       - name: Upload build and test evidence
@@ -77,7 +78,9 @@ jobs:
           profile: Pixel_2
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |\n            ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain\n            bash .github/scripts/collect-emulator-metrics.sh
+          script: |
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain
+            bash .github/scripts/collect-emulator-metrics.sh
       - name: Upload emulator test reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -86,6 +89,7 @@ jobs:
           path: |
             app/build/reports/androidTests/
             app/build/outputs/androidTest-results/
-            app/build/outputs/connected_android_test_additional_output/\n            build-validation/emulator/
+            app/build/outputs/connected_android_test_additional_output/
+            build-validation/emulator/
           if-no-files-found: warn
           retention-days: 21

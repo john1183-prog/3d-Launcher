@@ -469,11 +469,7 @@ object GLFramePacer {
       return FramePacingDecision(FramePacingAction.SLEEP_INDEFINITE, -1L)
     }
     if (!isAnimating) {
-      return if (isPowerSave || isThermalThrottled) {
-        FramePacingDecision(FramePacingAction.SLEEP_INDEFINITE, -1L)
-      } else {
-        FramePacingDecision(FramePacingAction.SLEEP_MS, 350L)
-      }
+      return FramePacingDecision(FramePacingAction.SLEEP_INDEFINITE, -1L)
     }
     val intervalMs = if (isPowerSave || isThermalThrottled || isReducedBackdrop) 33L else 16L
     return FramePacingDecision(FramePacingAction.ACTIVE_INTERVAL_MS, intervalMs)

@@ -7,7 +7,6 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
-import kotlin.math.max
 
 class GlesSceneRenderer(
   private val onStats: (BenchStats) -> Unit,
@@ -19,12 +18,15 @@ class GlesSceneRenderer(
   private var width = 1
   private var height = 1
   private var program = 0
+  private var mvpLocation = -1
+  private var timeLocation = -1
   private var vertexBufferId = 0
   private var indexBufferId = 0
   private var indexCount = 0
   private var sceneVersion = -1
   private var selectedId = -1
   private var lastStatsNs = 0L
+  private var lastFrameNs = 0L
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
   private var startNs = 0L
@@ -33,12 +35,15 @@ class GlesSceneRenderer(
 
   override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
     program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+    mvpLocation = GLES30.glGetUniformLocation(program, "uMvp")
+    timeLocation = GLES30.glGetUniformLocation(program, "uTime")
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
     sceneVersion = -1
     startNs = System.nanoTime()
     lastStatsNs = startNs
+    lastFrameNs = startNs
     rebuildMesh()
   }
 
@@ -50,7 +55,8 @@ class GlesSceneRenderer(
 
   override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
     val now = System.nanoTime()
-    val dtMs = if (lastStatsNs == 0L) 16f else ((now - lastStatsNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    val dtMs = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    lastFrameNs = now
     if (scene.version != sceneVersion) rebuildMesh()
 
     val vp = camera.viewProjection(width, height)
@@ -58,9 +64,7 @@ class GlesSceneRenderer(
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
     GLES30.glUseProgram(program)
 
-    val matrixLocation = GLES30.glGetUniformLocation(program, "uMvp")
-    GLES30.glUniformMatrix4fv(matrixLocation, 1, false, mvp, 0)
-    val timeLocation = GLES30.glGetUniformLocation(program, "uTime")
+    GLES30.glUniformMatrix4fv(mvpLocation, 1, false, mvp, 0)
     GLES30.glUniform1f(timeLocation, (now - startNs) / 1_000_000_000f)
 
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)

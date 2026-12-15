@@ -65,11 +65,18 @@ fun BenchOverlay(
             horizontalArrangement = Arrangement.SpaceBetween,
           ) {
             Metric("FPS", if (stats.fps > 0) stats.fps.toString() else "—")
-            Metric("FRAME", if (stats.frameMs > 0f) String.format("%.1f ms", stats.frameMs) else "—")
+            Metric("AVG", if (stats.frameMs > 0f) String.format("%.1f ms", stats.frameMs) else "—")
+            Metric("P95", if (stats.p95FrameMs > 0f) String.format("%.1f ms", stats.p95FrameMs) else "—")
             Metric("OBJECTS", stats.objects.toString())
             Metric("CARDS", stats.cards.toString())
             Metric("BATCHES", stats.batches.toString())
           }
+          Text(
+            "FRAME TIME  P50 \${if (stats.p50FrameMs > 0f) String.format("%.1f", stats.p50FrameMs) else "—"} ms   ·   P99 \${if (stats.p99FrameMs > 0f) String.format("%.1f", stats.p99FrameMs) else "—"} ms",
+            color = TextMuted,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 5.dp),
+          )
         }
       }
 

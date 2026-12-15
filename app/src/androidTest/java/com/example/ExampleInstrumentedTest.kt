@@ -1,11 +1,14 @@
 package com.example
 
+import android.view.ViewGroup
+import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
-import android.content.pm.PackageManager
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -18,10 +21,21 @@ class ExampleInstrumentedTest {
     }
 
     @Test
-    fun mainActivityCanBeCreatedAndResumed() {
+    fun mainActivityResumesWithBothRenderingAndComposeLayersAttached() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
-                assertTrue(activity.hasWindowFocus() || !activity.isFinishing)
+                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
+
+                val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                assertNotNull("Activity content root must exist", content)
+                assertTrue("Activity must attach its root container", content.childCount > 0)
+
+                val root = content.getChildAt(0) as? ViewGroup
+                assertNotNull("Launcher root container must be a ViewGroup", root)
+                assertEquals("Launcher must attach the GL scene and Compose overlay", 2, root!!.childCount)
+                assertTrue("First layer must be the OpenGL texture surface", root.getChildAt(0) is GLTextureView)
+                assertTrue("Second layer must be the Compose interaction layer", root.getChildAt(1) is ComposeView)
+                assertTrue("Launcher root must be visible", root.isShown)
             }
         }
     }
@@ -30,6 +44,7 @@ class ExampleInstrumentedTest {
     fun launcherHomeIntentResolvesToApplication() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        assertTrue("Launcher entry point must be resolvable", intent != null)
+        assertNotNull("Launcher entry point must be resolvable", intent)
+        assertEquals("Launch intent must target the installed launcher package", context.packageName, intent!!.component?.packageName)
     }
 }

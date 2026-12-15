@@ -110,3 +110,19 @@ All persisted formats have schema versions and deterministic migrations. Corrupt
 - Cross-thread messages: immutable snapshots and bounded queues; coalesce repeated state updates.
 - No unbounded coroutine collectors, per-frame allocations, repeated bitmap decoding or polling loops.
 - Stop continuous rendering and unregister unnecessary callbacks when not visible; resume without rebuilding the entire world.
+
+
+## 11. Device capability and adaptive quality
+
+Atrium uses one product architecture across device classes. Introduce a small `DeviceCapabilityProfile` and `QualityPolicy` boundary rather than model-specific branches.
+
+- Platform adapters collect supported signals once at startup: API/graphics support, GPU limits, memory class/low-RAM status, display capability and renderer health. Thermal and power-save signals update through callbacks, not polling.
+- The profile is immutable input to a pure quality-policy decision. Keep Android APIs out of the policy itself so it can be unit-tested.
+- The policy selects Auto's initial Eco/Balanced/Expressive preset and may adjust only bounded rendering-cost knobs as sustained frame-time or thermal pressure changes.
+- Use hysteresis and gradual recovery. Do not switch presets on one slow frame or oscillate on transient load.
+- Manual quality preference persists. Critical system pressure may temporarily reduce optional effects, then restore them when safe.
+- The renderer reports capabilities and health; it does not inspect device identity or decide product behavior.
+- Quality adaptation may change render scale, texture detail/cache budget, decorative geometry, particles and optional animation cadence. It must not change app catalog, app placement, card/widget/room existence, accessibility, touch targets or essential navigation.
+- Keep the 2D dock, search, app drawer and launch flow independent of 3D initialization and failure.
+
+Do not create separate low/mid/high product forks or ship multiple production renderers by default. Keep one chosen production renderer and the same scene/domain model. See [ADR-002](ADR-DEVICE-ADAPTATION.md) for policy and acceptance criteria.

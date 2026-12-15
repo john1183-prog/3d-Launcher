@@ -73,7 +73,7 @@ class QualityPolicyTest {
     @Test
     fun stableHeadroomRestoresOnlyOneTier() {
         val result = QualityPolicy.decide(
-            balancedProfile(),
+            balancedProfile().copy(thermalStatus = ThermalStatus.NONE),
             QualityPreference.AUTO,
             QualityPreset.ECO,
             QualityObservation(frameTimeP95Ms = 16f, stableWindows = 5),

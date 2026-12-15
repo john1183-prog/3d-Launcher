@@ -15,6 +15,7 @@ import com.google.android.filament.EntityManager
 import com.google.android.filament.Filament
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
+import com.google.android.filament.MaterialInstance
 import com.google.android.filament.RenderableManager
 import com.google.android.filament.Scene
 import com.google.android.filament.Skybox
@@ -29,6 +30,7 @@ import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.nio.ShortBuffer
+import kotlin.math.sin
 
 class FilamentBenchRenderer(
   context: Context,
@@ -46,6 +48,7 @@ class FilamentBenchRenderer(
   private val filamentView: FilamentView
   private val camera: Camera
   private val material: Material
+  private val materialInstance: MaterialInstance
   private val skybox: Skybox
   private var vertexBuffer: VertexBuffer
   private var indexBuffer: IndexBuffer
@@ -84,6 +87,7 @@ class FilamentBenchRenderer(
     scene.skybox = skybox
 
     material = buildMaterial()
+    materialInstance = material.createInstance()
     val initialMesh = sceneModel.buildMesh(selectedId)
     vertexBuffer = createVertexBuffer(initialMesh)
     indexBuffer = createIndexBuffer(initialMesh)
@@ -152,6 +156,7 @@ class FilamentBenchRenderer(
     }
     engine.destroyVertexBuffer(vertexBuffer)
     engine.destroyIndexBuffer(indexBuffer)
+    engine.destroyMaterialInstance(materialInstance)
     engine.destroyMaterial(material)
     engine.destroySkybox(skybox)
     engine.destroyCameraComponent(camera.entity)
@@ -209,11 +214,12 @@ class FilamentBenchRenderer(
         .shading(MaterialBuilder.Shading.UNLIT)
         .require(MaterialBuilder.VertexAttribute.POSITION)
         .require(MaterialBuilder.VertexAttribute.COLOR)
+        .uniformParameter(MaterialBuilder.UniformType.FLOAT, "pulse")
         .material(
           """
           void material(inout MaterialInputs material) {
             prepareMaterial(material);
-            material.baseColor = getColor();
+            material.baseColor = getColor() * materialParams.pulse;
           }
           """.trimIndent(),
         )
@@ -270,7 +276,7 @@ class FilamentBenchRenderer(
     RenderableManager.Builder(1)
       .boundingBox(Box(0f, 1.8f, -0.2f, 5.2f, 2.2f, 5.2f))
       .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, 0, mesh.indices.size)
-      .material(0, material.defaultInstance)
+      .material(0, materialInstance)
       .build(engine, entity)
     scene.addEntity(entity)
     return entity
@@ -310,6 +316,9 @@ class FilamentBenchRenderer(
   private fun renderFrame(frameTimeNanos: Long) {
     val chain = swapChain
     if (chain != null && uiHelper.isReadyToRender && filamentRenderer.beginFrame(chain, frameTimeNanos)) {
+      val seconds = frameTimeNanos / 1_000_000_000.0
+      val pulse = if (animating) (0.96 + 0.04 * sin(seconds * 1.8)).toFloat() else 1f
+      materialInstance.setParameter("pulse", pulse)
       updateCamera()
       filamentRenderer.render(filamentView)
       filamentRenderer.endFrame()
@@ -326,13 +335,12 @@ class FilamentBenchRenderer(
     if (lastStatsNs == 0L) lastStatsNs = now
     if (now - lastStatsNs >= 1_000_000_000L) {
       val fps = (frameCount * 1_000_000_000.0 / (now - lastStatsNs).coerceAtLeast(1L)).toInt()
-      val mesh = sceneModel.buildMesh(selectedId)
       onStats(
         BenchStats(
           fps = fps,
           frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
-          objects = mesh.objects.size,
-          cards = mesh.cardCount,
+          objects = sceneModel.objectCount(),
+          cards = sceneModel.cardCount(),
           batches = 1,
         ),
       )

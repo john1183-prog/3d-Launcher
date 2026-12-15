@@ -71,8 +71,6 @@ class GlesSceneRenderer(
     val stride = 10 * 4
     GLES30.glEnableVertexAttribArray(0)
     GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-    GLES30.glEnableVertexAttribArray(1)
-    GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
     GLES30.glEnableVertexAttribArray(2)
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
@@ -90,7 +88,7 @@ class GlesSceneRenderer(
         BenchStats(
           fps = fps,
           frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
-          objects = mesh?.objectCount ?: 0,
+          objects = mesh?.objects?.size ?: 0,
           cards = mesh?.cardCount ?: 0,
           batches = if (indexCount > 0) 1 else 0,
         ),
@@ -182,31 +180,22 @@ class GlesSceneRenderer(
   companion object {
     private const val VERTEX_SHADER = """#version 300 es
 layout(location = 0) in vec3 aPosition;
-layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec4 aColor;
 uniform mat4 uMvp;
-out vec3 vNormal;
 out vec4 vColor;
 void main() {
-  vNormal = aNormal;
   vColor = aColor;
   gl_Position = uMvp * vec4(aPosition, 1.0);
 }
 """
     private const val FRAGMENT_SHADER = """#version 300 es
 precision mediump float;
-in vec3 vNormal;
 in vec4 vColor;
 uniform float uTime;
 out vec4 fragColor;
 void main() {
-  vec3 n = normalize(vNormal);
-  vec3 key = normalize(vec3(-0.42, 0.82, 0.36));
-  float diffuse = max(dot(n, key), 0.0);
-  float ambient = 0.42;
   float pulse = 0.96 + 0.04 * sin(uTime * 1.8);
-  vec3 color = vColor.rgb * (ambient + diffuse * 0.58) * pulse;
-  fragColor = vec4(color, vColor.a);
+  fragColor = vec4(vColor.rgb * pulse, vColor.a);
 }
 """
   }

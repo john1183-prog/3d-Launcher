@@ -2,6 +2,7 @@ package com.example.atrium.bench
 
 import android.content.Context
 import android.opengl.GLSurfaceView
+import android.view.Choreographer
 import android.view.View
 
 object RendererFactory {
@@ -16,6 +17,13 @@ private class GlesBenchRenderer(
   private val sceneRenderer = GlesSceneRenderer(onStats)
   private val glView: GLSurfaceView?
   private val textureView: BenchmarkTextureView?
+  private val choreographer = Choreographer.getInstance()
+  private var framePosted = false
+  private val frameCallback = Choreographer.FrameCallback {
+    framePosted = false
+    glView?.requestRender()
+    if (sceneRenderer.isAnimating) scheduleAnimationFrame()
+  }
 
   override val view: View
 
@@ -46,22 +54,43 @@ private class GlesBenchRenderer(
   }
 
   override fun onPause() {
+    stopAnimationFrames()
     glView?.onPause()
     textureView?.onPause()
   }
 
-  override fun release() = Unit
+  override fun release() {
+    stopAnimationFrames()
+  }
 
   override fun requestFrame() {
-    glView?.requestRender()
+    if (glView != null) {
+      if (sceneRenderer.isAnimating) scheduleAnimationFrame() else glView.requestRender()
+    }
     textureView?.requestWake()
   }
 
   override fun setAnimating(enabled: Boolean) {
     sceneRenderer.setAnimating(enabled)
-    glView?.renderMode = if (enabled) GLSurfaceView.RENDERMODE_CONTINUOUSLY else GLSurfaceView.RENDERMODE_WHEN_DIRTY
-    textureView?.requestWake()
-    requestFrame()
+    if (enabled) {
+      if (glView != null) scheduleAnimationFrame() else textureView?.requestWake()
+    } else {
+      stopAnimationFrames()
+      glView?.requestRender()
+      textureView?.requestWake()
+    }
+  }
+
+  private fun scheduleAnimationFrame() {
+    if (framePosted || glView == null) return
+    framePosted = true
+    choreographer.postFrameCallback(frameCallback)
+  }
+
+  private fun stopAnimationFrames() {
+    if (!framePosted) return
+    choreographer.removeFrameCallback(frameCallback)
+    framePosted = false
   }
 
   override fun addCard(): Int {

@@ -45,6 +45,9 @@ class BenchScene {
   fun cardCount(): Int = cards
 
   @Synchronized
+  fun objectCount(): Int = items.size
+
+  @Synchronized
   fun addCard(): Int {
     if (cards >= 20) return cards
     val index = cards

@@ -64,6 +64,7 @@ class FilamentBenchRenderer(
   private var lastStatsNs = 0L
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
+  private val frameTimes = FrameTimeWindow()
   private var viewportWidth = 1
   private var viewportHeight = 1
 
@@ -330,15 +331,20 @@ class FilamentBenchRenderer(
   private fun recordFrame(now: Long) {
     val dt = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
     lastFrameNs = now
+    frameTimes.add(dt)
     frameCount++
     frameTimeTotalMs += dt
     if (lastStatsNs == 0L) lastStatsNs = now
     if (now - lastStatsNs >= 1_000_000_000L) {
       val fps = (frameCount * 1_000_000_000.0 / (now - lastStatsNs).coerceAtLeast(1L)).toInt()
+      val timing = frameTimes.summary()
       onStats(
         BenchStats(
           fps = fps,
           frameMs = frameTimeTotalMs / frameCount.coerceAtLeast(1),
+          p50FrameMs = timing.p50Ms,
+          p95FrameMs = timing.p95Ms,
+          p99FrameMs = timing.p99Ms,
           objects = sceneModel.objectCount(),
           cards = sceneModel.cardCount(),
           batches = 1,

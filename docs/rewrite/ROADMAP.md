@@ -15,10 +15,14 @@
 - Record baseline performance on target hardware if available.
 - Output: baseline report, known defects, confirmed feature inventory and tests.
 
-## Milestone 1: renderer bake-off
+## Milestone 1: renderer bake-off and device-adaptive foundation
+- Follow ADR-002: one architecture across low-end, mid-range and high-performance devices; no device-specific product forks.
+- Build a small capability profile and testable quality policy after the renderer contract is stable.
 - Build minimal equivalent GLES and Filament prototypes.
 - Use the same small room, props, card panels, movement and interaction workload.
 - Measure all ADR-001 metrics and record exact dependencies/artifact size.
+- Validate across low-end, alternate-vendor/older, mid-range and high-performance device classes as devices become available.
+- Keep 2D app search/launch independent of the 3D renderer.
 - Do not start full-world implementation until renderer decision is documented.
 - Vulkan remains a conditional investigation only.
 

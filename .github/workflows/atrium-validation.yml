@@ -80,6 +80,8 @@ jobs:
           chmod +x gradlew
       - name: Run emulator instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis

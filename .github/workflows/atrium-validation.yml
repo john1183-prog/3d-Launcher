@@ -37,8 +37,7 @@ jobs:
           find app/build/outputs/apk -type f -name '*.apk' -print0 | while IFS= read -r -d '' apk; do
             size=$(stat -c '%s' "$apk")
             sha=$(sha256sum "$apk" | cut -d ' ' -f1)
-            printf '%s\t%s\t%s
-' "$size" "$sha" "$apk" >> build-validation/apk-report.tsv
+            printf '%s %s %s\n' "$size" "$sha" "$apk" >> build-validation/apk-report.tsv
           done
           cat build-validation/apk-report.tsv
       - name: Upload build and test evidence

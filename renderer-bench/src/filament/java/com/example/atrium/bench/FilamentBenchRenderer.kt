@@ -149,7 +149,7 @@ class FilamentBenchRenderer(
       swapChain = null
     }
     if (renderableEntity != 0) {
-      scene.removeEntity(renderableEntity)
+      scene.remove(renderableEntity)
       engine.destroyEntity(renderableEntity)
       EntityManager.get().destroy(renderableEntity)
       renderableEntity = 0
@@ -285,7 +285,7 @@ class FilamentBenchRenderer(
   private fun rebuildGeometry() {
     val mesh = sceneModel.buildMesh(selectedId)
     if (renderableEntity != 0) {
-      scene.removeEntity(renderableEntity)
+      scene.remove(renderableEntity)
       engine.destroyEntity(renderableEntity)
       EntityManager.get().destroy(renderableEntity)
     }

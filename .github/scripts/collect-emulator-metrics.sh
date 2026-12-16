@@ -7,6 +7,12 @@ OUT_DIR="build-validation/emulator"
 mkdir -p "$OUT_DIR"
 
 adb wait-for-device
+APK_PATH="app/build/outputs/apk/debug/app-debug.apk"
+if [ ! -f "$APK_PATH" ]; then
+  echo "Expected debug APK is missing: $APK_PATH" >&2
+  exit 1
+fi
+adb install -r "$APK_PATH"
 adb shell input keyevent 82 >/dev/null 2>&1 || true
 {
   echo "commit=${GITHUB_SHA:-unknown}"

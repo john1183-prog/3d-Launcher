@@ -122,16 +122,35 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 4096 -camera-back none
+          emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -camera-back none
           emulator-boot-timeout: 900
-          cores: 4
-          ram-size: 4096M
-          heap-size: 512M
+          cores: 2
+          ram-size: 2048M
+          heap-size: 256M
           disk-size: 2048M
           pre-emulator-launch-script: |
             AVD_CONFIG="$ANDROID_AVD_HOME/test.avd/config.ini"; test -f "$AVD_CONFIG" || { echo "AVD config not found: $AVD_CONFIG" >&2; exit 1; }; sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"; printf '\ndisk.dataPartition.size=2048M\n' >> "$AVD_CONFIG"; grep '^disk.dataPartition.size=' "$AVD_CONFIG"
           disable-animations: true
           script: |
+            set -euo pipefail
+            echo "Checking emulator and package manager health before instrumentation"
+            adb wait-for-device
+            for attempt in 1 2 3; do
+              if adb shell 'test "$(getprop sys.boot_completed)" = "1"' && adb shell cmd package list packages >/dev/null; then
+                echo "Emulator package manager is responsive"
+                break
+              fi
+              if [ "$attempt" -eq 3 ]; then
+                echo "Emulator failed package-manager health checks" >&2
+                adb logcat -d -t 1500 >&2 || true
+                exit 1
+              fi
+              echo "Emulator health check failed; rebooting (attempt $attempt/3)"
+              adb reboot || true
+              sleep 10
+              adb wait-for-device
+              sleep 20
+            done
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --no-configuration-cache --max-workers=1 --console=plain
             bash .github/scripts/collect-emulator-metrics.sh
       - name: Upload emulator test reports

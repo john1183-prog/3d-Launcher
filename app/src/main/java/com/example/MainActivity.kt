@@ -67,6 +67,7 @@ class MainActivity : ComponentActivity() {
   private var lastPosePersistElapsedMs = 0L
   private var isForegroundResumed = false
   private var lastHomeIntentElapsedMs = -1L
+  @Volatile private var spatialRendererAvailable = true
 
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
@@ -307,19 +308,20 @@ class MainActivity : ComponentActivity() {
         }
       },
     )
-    renderer.setAmbientBoost(initialLamp.ambientBoost)
-    renderer.setSkyMoodPreset(initialSkyMood)
-    renderer.setActiveAiPropId(router.getLastLaunchedAiPropId())
-    renderer.setEyeHeight(initialEyeHeight)
-    renderer.setAutoLevelPitchEnabled(initialAutoLevelPitch)
+    if (spatialRendererAvailable) renderer.setAmbientBoost(initialLamp.ambientBoost)
+    if (spatialRendererAvailable) renderer.setSkyMoodPreset(initialSkyMood)
+    if (spatialRendererAvailable) renderer.setActiveAiPropId(router.getLastLaunchedAiPropId())
+    if (spatialRendererAvailable) renderer.setEyeHeight(initialEyeHeight)
+    if (spatialRendererAvailable) renderer.setAutoLevelPitchEnabled(initialAutoLevelPitch)
     if (savedPose != null) {
-      renderer.restorePose(initialPoseX, initialPoseZ, initialYaw, initialPitch)
+      if (spatialRendererAvailable) renderer.restorePose(initialPoseX, initialPoseZ, initialYaw, initialPitch)
     }
     if (initialLamp.windowBrightness >= 0f) {
       applyWindowBrightness(initialLamp)
     }
 
     glTextureView = GLTextureView(this, renderer) { reason ->
+      spatialRendererAvailable = false
       runOnUiThread {
         if (isFinishing || isDestroyed) return@runOnUiThread
         router.setHomeViewMode(HomeViewMode.EASY_HOME)
@@ -335,7 +337,7 @@ class MainActivity : ComponentActivity() {
         }
       }
     }.apply {
-      setActivityChecker { renderer.isRenderAnimationActive() }
+      setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
       setPowerSaveOrThermal(
         isPowerSave = false,
         isThermalThrottled = false,
@@ -439,23 +441,23 @@ class MainActivity : ComponentActivity() {
             state = state,
             world = world,
             onMoveInput = { strafe, forward ->
-              renderer.setMoveInput(strafe, forward)
+              if (spatialRendererAvailable) renderer.setMoveInput(strafe, forward)
               glTextureView.requestWake()
             },
             onLookDelta = { dyaw, dpitch ->
-              renderer.addLookDelta(dyaw, dpitch)
+              if (spatialRendererAvailable) renderer.addLookDelta(dyaw, dpitch)
               glTextureView.requestWake()
             },
             onSurfaceTap = { x, y ->
-              renderer.handleTap(x, y)
+              if (spatialRendererAvailable) renderer.handleTap(x, y)
               glTextureView.requestWake()
             },
             onInspectAt = { x, y ->
-              renderer.handleInspectTap(x, y)
+              if (spatialRendererAvailable) renderer.handleInspectTap(x, y)
               glTextureView.requestWake()
             },
             onInspectStation = { station ->
-              renderer.focusStation(station)
+              if (spatialRendererAvailable) renderer.focusStation(station)
               glTextureView.requestWake()
               uiState.update { it.copy(statusBanner = "Focused on ${station.title}") }
             },
@@ -468,13 +470,13 @@ class MainActivity : ComponentActivity() {
                 step = step,
               )
               if (nextStation != null) {
-                renderer.focusStation(nextStation)
+                if (spatialRendererAvailable) renderer.focusStation(nextStation)
                 glTextureView.requestWake()
                 uiState.update { it.copy(statusBanner = nextStation.title) }
               }
             },
             onVisitStation = { station ->
-              renderer.focusStation(station)
+              if (spatialRendererAvailable) renderer.focusStation(station)
               glTextureView.requestWake()
               uiState.update {
                 it.copy(
@@ -486,7 +488,7 @@ class MainActivity : ComponentActivity() {
             },
             onQuickCamera = { launchCameraWithFeedback() },
             onResetSpawn = {
-              renderer.glideToSpawn()
+              if (spatialRendererAvailable) renderer.glideToSpawn()
               glTextureView.requestWake()
               val bridge = world.zones.firstOrNull { it.id == "bridge" }
               uiState.update {
@@ -499,7 +501,7 @@ class MainActivity : ComponentActivity() {
               }
             },
             onOpenRoomDock = {
-              renderer.setMoveInput(0f, 0f)
+              if (spatialRendererAvailable) renderer.setMoveInput(0f, 0f)
               uiState.update { it.copy(isRoomDockOpen = true) }
             },
             onCloseRoomDock = {
@@ -607,7 +609,7 @@ class MainActivity : ComponentActivity() {
               refreshFrequentAppsOnly()
             },
             onWalkToZone = { zone ->
-              renderer.walkToZone(zone, instant = true)
+              if (spatialRendererAvailable) renderer.walkToZone(zone, instant = true)
               glTextureView.requestWake()
               uiState.update {
                 it.copy(
@@ -619,7 +621,7 @@ class MainActivity : ComponentActivity() {
               }
             },
             onTravelToZone = { zone, _ ->
-              renderer.walkToZone(zone, instant = true)
+              if (spatialRendererAvailable) renderer.walkToZone(zone, instant = true)
               glTextureView.requestWake()
               uiState.update {
                 it.copy(
@@ -632,7 +634,7 @@ class MainActivity : ComponentActivity() {
             },
             onSelectVista = { vista ->
               val zone = world.zones.firstOrNull { it.id == vista.zoneId }
-              renderer.teleportToPose(vista.x, vista.z, vista.yawDeg, vista.pitchDeg, zone)
+              if (spatialRendererAvailable) renderer.teleportToPose(vista.x, vista.z, vista.yawDeg, vista.pitchDeg, zone)
               glTextureView.requestWake()
               uiState.update {
                 it.copy(
@@ -698,7 +700,7 @@ class MainActivity : ComponentActivity() {
             },
             onSelectSkyMood = { mood ->
               customizationStore.setSkyMoodPreset(mood)
-              renderer.setSkyMoodPreset(mood)
+              if (spatialRendererAvailable) renderer.setSkyMoodPreset(mood)
               uiState.update {
                 it.copy(
                   skyMoodPreset = mood,
@@ -725,13 +727,13 @@ class MainActivity : ComponentActivity() {
             onEyeHeightChange = { newHeight ->
               val clamped = newHeight.coerceIn(AppRouterAndStorage.MIN_EYE_HEIGHT, AppRouterAndStorage.MAX_EYE_HEIGHT)
               router.setEyeHeight(clamped)
-              renderer.setEyeHeight(clamped)
+              if (spatialRendererAvailable) renderer.setEyeHeight(clamped)
               uiState.update { it.copy(eyeHeight = clamped) }
             },
             onToggleAutoLevelPitch = {
               val next = !uiState.value.autoLevelPitch
               router.setAutoLevelPitchEnabled(next)
-              renderer.setAutoLevelPitchEnabled(next)
+              if (spatialRendererAvailable) renderer.setAutoLevelPitchEnabled(next)
               glTextureView.requestWake()
               uiState.update {
                 it.copy(
@@ -747,7 +749,7 @@ class MainActivity : ComponentActivity() {
                 HomeViewMode.SPATIAL_3D
               }
               router.setHomeViewMode(next)
-              renderer.setMoveInput(0f, 0f)
+              if (spatialRendererAvailable) renderer.setMoveInput(0f, 0f)
               glTextureView.setPowerSaveOrThermal(
                 isPowerSave = uiState.value.powerSaveActive,
                 isThermalThrottled = uiState.value.thermalWarningLabel != null,
@@ -826,7 +828,7 @@ class MainActivity : ComponentActivity() {
     }
 
     if (shouldReturnToDeck) {
-      renderer.glideToSpawn()
+      if (spatialRendererAvailable) renderer.glideToSpawn()
       glTextureView.requestWake()
       uiState.update { it.copy(statusBanner = "Returning to Ship Deck") }
     } else {
@@ -891,7 +893,7 @@ class MainActivity : ComponentActivity() {
     val nextIdx = (moods.indexOf(uiState.value.skyMoodPreset) + 1) % moods.size
     val nextMood = moods[nextIdx]
     customizationStore.setSkyMoodPreset(nextMood)
-    renderer.setSkyMoodPreset(nextMood)
+    if (spatialRendererAvailable) renderer.setSkyMoodPreset(nextMood)
     uiState.update {
       it.copy(
         skyMoodPreset = nextMood,
@@ -907,7 +909,7 @@ class MainActivity : ComponentActivity() {
       PropAction.OPEN_DOOR -> {
         val targetZone = world.zones.firstOrNull { it.id == station.targetZoneId }
         if (targetZone != null) {
-          renderer.walkToZone(targetZone, instant = false)
+          if (spatialRendererAvailable) renderer.walkToZone(targetZone, instant = false)
           uiState.update {
             it.copy(
               isRoomDockOpen = false,
@@ -937,7 +939,7 @@ class MainActivity : ComponentActivity() {
       }
       PropAction.TOGGLE_LAMP -> {
         val next = router.cycleLampPreset()
-        renderer.setAmbientBoost(next.ambientBoost)
+        if (spatialRendererAvailable) renderer.setAmbientBoost(next.ambientBoost)
         applyWindowBrightness(next)
         uiState.update {
           it.copy(
@@ -990,7 +992,7 @@ class MainActivity : ComponentActivity() {
   private fun launchAppWithStationRecord(station: StationProp, app: LaunchableApp) {
     if (station.isAiCrystal) {
       router.recordAiPropLaunched(station.id)
-      renderer.setActiveAiPropId(station.id)
+      if (spatialRendererAvailable) renderer.setActiveAiPropId(station.id)
     }
     launchAppAndRefresh(app)
   }
@@ -1064,7 +1066,7 @@ class MainActivity : ComponentActivity() {
     val sanctuaryW = all.firstOrNull { it.wallSlot == WidgetWallSlot.SANCTUARY_WALL }
     val bridgeSnap = bridgeW?.let { w -> wallWidgetSnapshots[w.id]?.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) } }
     val sanctuarySnap = sanctuaryW?.let { w -> wallWidgetSnapshots[w.id]?.let { it.copy(it.config ?: Bitmap.Config.ARGB_8888, false) } }
-    renderer.updateWallWidgets(
+    if (spatialRendererAvailable) renderer.updateWallWidgets(
       WallWidgetRenderPayload(
         bridgeWidget = bridgeW,
         sanctuaryWidget = sanctuaryW,
@@ -1088,7 +1090,7 @@ class MainActivity : ComponentActivity() {
           WallPosterRenderItem(texKind, cfg, bmp)
         }
       }
-      renderer.updateWallPosters(items)
+      if (spatialRendererAvailable) renderer.updateWallPosters(items)
     }
   }
 
@@ -1164,7 +1166,7 @@ class MainActivity : ComponentActivity() {
   private fun applyWorldCustomizationsUpdate() {
     val nextCustomizations = customizationStore.getRoomCustomizations()
     world = baseWorld.applyCustomizations(nextCustomizations)
-    renderer.updateWorldGeometry(world)
+    if (spatialRendererAvailable) renderer.updateWorldGeometry(world)
     val currentZoneId = uiState.value.currentZone?.id
     val updatedCurrentZone = world.zones.firstOrNull { it.id == currentZoneId } ?: world.zones.firstOrNull()
     val existingSockets = uiState.value.activeStations.filter { it.isDynamicSocket }
@@ -1234,7 +1236,7 @@ class MainActivity : ComponentActivity() {
 
   private fun syncAudioPlaybackState() {
     val playing = isSystemAudioPlaying()
-    renderer.setAudioPlaying(playing)
+    if (spatialRendererAvailable) renderer.setAudioPlaying(playing)
     if (playing != lastMusicPlaying) {
       lastMusicPlaying = playing
       refreshAlertStationGlows()
@@ -1244,7 +1246,7 @@ class MainActivity : ComponentActivity() {
   private fun refreshAlertStationGlows() {
     val activePkgs = ActiveNotificationRegistry.activePackages.value
     val musicPlaying = isSystemAudioPlaying()
-    renderer.setAudioPlaying(musicPlaying)
+    if (spatialRendererAvailable) renderer.setAudioPlaying(musicPlaying)
     lastMusicPlaying = musicPlaying
 
     val installed = uiState.value.installedApps
@@ -1262,7 +1264,7 @@ class MainActivity : ComponentActivity() {
         }
       }
     }
-    renderer.setActiveAlertStationIds(alertIds)
+    if (spatialRendererAvailable) renderer.setActiveAlertStationIds(alertIds)
     uiState.update {
       it.copy(
         activeAlertStationIds = alertIds,
@@ -1299,10 +1301,10 @@ class MainActivity : ComponentActivity() {
         accentColor = slotColors[idx],
       )
     }
-    renderer.updateHaloSlots(haloSlots)
+    if (spatialRendererAvailable) renderer.updateHaloSlots(haloSlots)
 
     val arrival = router.getArrivalApp(installed)
-    renderer.updateArrivalTray(
+    if (spatialRendererAvailable) renderer.updateArrivalTray(
       ArrivalVisualPayload(
         appName = arrival?.label,
         iconBitmap = arrival?.rawIconBitmap,
@@ -1327,7 +1329,7 @@ class MainActivity : ComponentActivity() {
         accentColor = accent,
       )
     }
-    renderer.updateDynamicSockets(sockets, socketVisuals)
+    if (spatialRendererAvailable) renderer.updateDynamicSockets(sockets, socketVisuals)
 
     val aiCrystalVisuals = world.stations
       .filter { it.isAiCrystal }
@@ -1341,7 +1343,7 @@ class MainActivity : ComponentActivity() {
           isWorkProfile = crystal.preferWorkProfile == true || resolvedApp?.isWorkProfile == true,
         )
       }
-    renderer.updateAiCrystals(aiCrystalVisuals)
+    if (spatialRendererAvailable) renderer.updateAiCrystals(aiCrystalVisuals)
 
     val zonesById = world.zones.associateBy { it.id }
     val doorBadges = listOf(
@@ -1362,7 +1364,7 @@ class MainActivity : ComponentActivity() {
         appCount = zoneCounts[zoneId] ?: 0,
       )
     }
-    renderer.updateDoorBadges(doorBadges)
+    if (spatialRendererAvailable) renderer.updateDoorBadges(doorBadges)
   }
 
   private fun pushTelemetryToRendererAsync() {
@@ -1370,7 +1372,7 @@ class MainActivity : ComponentActivity() {
       val snapshot = withContext(Dispatchers.IO) {
         router.readTelemetrySnapshot()
       }
-      renderer.updateTelemetry(snapshot)
+      if (spatialRendererAvailable) renderer.updateTelemetry(snapshot)
       uiState.update { it.copy(telemetry = snapshot) }
       if (::glTextureView.isInitialized) {
         glTextureView.requestWake()

@@ -91,6 +91,18 @@ jobs:
           ram-size: 2048M
           heap-size: 512M
           disk-size: 2048M
+          pre-emulator-launch-script: |
+            AVD_CONFIG="$ANDROID_AVD_HOME/test.avd/config.ini"
+            if [ ! -f "$AVD_CONFIG" ]; then
+              echo "AVD config not found: $AVD_CONFIG" >&2
+              exit 1
+            fi
+            if grep -q '^disk.dataPartition.size=' "$AVD_CONFIG"; then
+              sed -i 's/^disk.dataPartition.size=.*/disk.dataPartition.size=2048M/' "$AVD_CONFIG"
+            else
+              printf '\\ndisk.dataPartition.size=2048M\\n' >> "$AVD_CONFIG"
+            fi
+            grep '^disk.dataPartition.size=' "$AVD_CONFIG"
           disable-animations: true
           script: |
             ./gradlew :app:connectedDebugAndroidTest --no-daemon --max-workers=2 --console=plain

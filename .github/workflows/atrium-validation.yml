@@ -119,9 +119,10 @@ jobs:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -camera-back none
-          cores: 2
-          ram-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 4096 -camera-back none
+          emulator-boot-timeout: 900
+          cores: 4
+          ram-size: 4096M
           heap-size: 512M
           disk-size: 2048M
           pre-emulator-launch-script: |

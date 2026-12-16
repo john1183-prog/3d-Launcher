@@ -189,7 +189,7 @@ class GLTextureView(
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var eglConfig: EGLConfig? = null
     private var needSurfaceCreated = true
-    private var initializationFailures = 0
+    private var consecutiveEglFailures = 0
     private var failureReported = false
 
     override fun run() {
@@ -246,33 +246,39 @@ class GLTextureView(
 
           if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglContext == EGL14.EGL_NO_CONTEXT) {
             if (!initEgl()) {
-              initializationFailures++
-              if (initializationFailures >= MAX_EGL_INITIALIZATION_FAILURES) {
-                reportRendererUnavailable("OpenGL ES 3.0 could not be initialized (EGL error ${EGL14.eglGetError()}).")
+              val error = EGL14.eglGetError()
+              consecutiveEglFailures++
+              if (consecutiveEglFailures >= MAX_EGL_RECOVERY_FAILURES) {
+                reportRendererUnavailable("OpenGL ES 3.0 could not be initialized after $consecutiveEglFailures attempts (EGL error $error).")
                 return
               }
               sleepQuietly(EGL_RETRY_DELAY_MS)
               continue
             }
-            initializationFailures = 0
             needSurfaceCreated = true
           }
 
           if (eglSurface == EGL14.EGL_NO_SURFACE) {
             eglSurface = createWindowSurface(activeTexture)
             if (eglSurface == EGL14.EGL_NO_SURFACE) {
-              initializationFailures++
-              if (initializationFailures >= MAX_EGL_INITIALIZATION_FAILURES) {
-                reportRendererUnavailable("The launcher could not create its OpenGL display surface (EGL error ${EGL14.eglGetError()}).")
+              val error = EGL14.eglGetError()
+              consecutiveEglFailures++
+              if (consecutiveEglFailures >= MAX_EGL_RECOVERY_FAILURES) {
+                reportRendererUnavailable("The launcher could not create its OpenGL display surface after $consecutiveEglFailures attempts (EGL error $error).")
                 return
               }
               sleepQuietly(EGL_RETRY_DELAY_MS)
               continue
             }
-            initializationFailures = 0
             if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
+              val error = EGL14.eglGetError()
+              consecutiveEglFailures++
               destroyEgl()
-              sleepQuietly(32L)
+              if (consecutiveEglFailures >= MAX_EGL_RECOVERY_FAILURES) {
+                reportRendererUnavailable("The OpenGL display context could not be activated after $consecutiveEglFailures attempts (EGL error $error).")
+                return
+              }
+              sleepQuietly(EGL_RETRY_DELAY_MS)
               continue
             }
             needResize = true
@@ -291,14 +297,21 @@ class GLTextureView(
           renderer.onDrawFrame(null)
           val swapped = EGL14.eglSwapBuffers(eglDisplay, eglSurface)
           if (!swapped) {
-            val err = EGL14.eglGetError()
-            if (err == EGL14.EGL_CONTEXT_LOST) {
+            val error = EGL14.eglGetError()
+            consecutiveEglFailures++
+            if (error == EGL14.EGL_CONTEXT_LOST) {
               destroyEgl()
             } else {
               destroySurface()
             }
+            if (consecutiveEglFailures >= MAX_EGL_RECOVERY_FAILURES) {
+              reportRendererUnavailable("OpenGL could not present a frame after $consecutiveEglFailures recovery attempts (EGL error $error).")
+              return
+            }
+            sleepQuietly(EGL_RETRY_DELAY_MS)
             continue
           }
+          consecutiveEglFailures = 0
 
           val isWarmup = lock.withLock {
             if (warmupFramesRemaining > 0) {
@@ -483,7 +496,7 @@ class GLTextureView(
   companion object {
     private const val TAG = "GLTextureView"
     private const val EGL_OPENGL_ES3_BIT = 0x0040
-    private const val MAX_EGL_INITIALIZATION_FAILURES = 3
+    private const val MAX_EGL_RECOVERY_FAILURES = 3
     private const val EGL_RETRY_DELAY_MS = 250L
   }
 }

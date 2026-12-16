@@ -318,7 +318,22 @@ class MainActivity : ComponentActivity() {
       applyWindowBrightness(initialLamp)
     }
 
-    glTextureView = GLTextureView(this, renderer).apply {
+    glTextureView = GLTextureView(this, renderer) { reason ->
+      runOnUiThread {
+        if (isFinishing || isDestroyed) return@runOnUiThread
+        router.setHomeViewMode(HomeViewMode.EASY_HOME)
+        glTextureView.visibility = View.GONE
+        uiState.update {
+          it.copy(
+            viewMode = HomeViewMode.EASY_HOME,
+            isRoomDockOpen = false,
+            isMoreToolsOpen = false,
+            isEyeLevelPanelOpen = false,
+            statusBanner = "3D mode unavailable. 2D home is active. $reason",
+          )
+        }
+      }
+    }.apply {
       setActivityChecker { renderer.isRenderAnimationActive() }
       setPowerSaveOrThermal(
         isPowerSave = false,

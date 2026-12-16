@@ -38,6 +38,7 @@ class GLTextureView(
   private var isPausedAck = true
   private var surfaceReleasedAck = true
 
+  @Volatile private var rendererUnavailable = false
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
   @Volatile private var reducedBackdrop = false
@@ -80,6 +81,7 @@ class GLTextureView(
   }
 
   fun requestWake() {
+    if (rendererUnavailable) return
     lock.withLock {
       wakeRequested = true
       condition.signalAll()
@@ -89,7 +91,7 @@ class GLTextureView(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     lock.withLock {
-      if (renderThread == null || !renderThread!!.isAlive) {
+      if (!rendererUnavailable && (renderThread == null || !renderThread!!.isAlive)) {
         shouldExit = false
         renderThread = GLRenderThread().apply { start() }
       }
@@ -113,11 +115,12 @@ class GLTextureView(
   }
 
   fun onResume() {
+    if (rendererUnavailable) return
     lock.withLock {
       paused = false
       wakeRequested = true
       warmupFramesRemaining = maxOf(warmupFramesRemaining, 3)
-      if (renderThread == null || !renderThread!!.isAlive) {
+      if (!rendererUnavailable && (renderThread == null || !renderThread!!.isAlive)) {
         shouldExit = false
         renderThread = GLRenderThread().apply { start() }
       }
@@ -377,7 +380,9 @@ class GLTextureView(
         0,
       )
       if (context == EGL14.EGL_NO_CONTEXT) {
-        Log.e(TAG, "Unable to create EGL context: ${EGL14.eglGetError()}")
+        val error = EGL14.eglGetError()
+        Log.e(TAG, "Unable to create OpenGL ES 3.0 EGL context: $error")
+        EGL14.eglTerminate(display)
         return false
       }
 
@@ -429,6 +434,7 @@ class GLTextureView(
     private fun reportRendererUnavailable(reason: String) {
       if (failureReported) return
       failureReported = true
+      rendererUnavailable = true
       Log.e(TAG, reason)
       lock.withLock {
         shouldExit = true

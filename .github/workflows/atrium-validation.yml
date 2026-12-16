@@ -116,14 +116,18 @@ jobs:
         run: ./gradlew :app:assembleDebug :app:assembleDebugAndroidTest --no-daemon --no-configuration-cache --max-workers=2 --console=plain
       - name: Run emulator instrumentation tests
         uses: reactivecircus/android-emulator-runner@v2
+        env:
+          # GitHub-hosted Ubuntu runners do not expose nested KVM to the emulator.
+          # Explicitly allow the emulator's TCG fallback instead of passing unsupported -accel off.
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: ${{ matrix.api-level }}
           target: google_apis
           arch: x86_64
           emulator-options: -no-window -gpu swiftshader -noaudio -no-boot-anim -no-snapshot -no-metrics -memory 2048 -camera-back none
-          emulator-boot-timeout: 900
-          cores: 2
-          ram-size: 2048M
+          emulator-boot-timeout: 1200
+          cores: 4
+          ram-size: 3072M
           heap-size: 256M
           disk-size: 2048M
           pre-emulator-launch-script: |

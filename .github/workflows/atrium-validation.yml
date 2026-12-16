@@ -36,7 +36,7 @@ jobs:
         run: |
           for attempt in 1 2 3; do
             echo "Unit-test attempt $attempt/3"
-            if ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --max-workers=2 --console=plain; then
+            if JAVA_TOOL_OPTIONS="-Drobolectric.dependency.repo.url=https://repo.maven.apache.org/maven2" ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --max-workers=2 --console=plain; then
               exit 0
             fi
             if [ "$attempt" -lt 3 ]; then
@@ -132,7 +132,7 @@ jobs:
             AVD_CONFIG="$ANDROID_AVD_HOME/test.avd/config.ini"; test -f "$AVD_CONFIG" || { echo "AVD config not found: $AVD_CONFIG" >&2; exit 1; }; sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"; printf '\ndisk.dataPartition.size=2048M\n' >> "$AVD_CONFIG"; grep '^disk.dataPartition.size=' "$AVD_CONFIG"
           disable-animations: true
           script: |
-            ./gradlew :app:connectedDebugAndroidTest --no-daemon --offline --no-configuration-cache --max-workers=1 --console=plain
+            ./gradlew :app:connectedDebugAndroidTest --no-daemon --no-configuration-cache --max-workers=1 --console=plain
             bash .github/scripts/collect-emulator-metrics.sh
       - name: Upload emulator test reports
         if: always()

@@ -8,6 +8,8 @@ data class BenchStats(
   val p50FrameMs: Float = 0f,
   val p95FrameMs: Float = 0f,
   val p99FrameMs: Float = 0f,
+  val cpuSubmitMs: Float = 0f,
+  val p95CpuSubmitMs: Float = 0f,
   val objects: Int = 0,
   val cards: Int = 0,
   val batches: Int = 0,

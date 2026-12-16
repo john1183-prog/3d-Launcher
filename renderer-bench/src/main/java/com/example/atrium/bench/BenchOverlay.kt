@@ -72,10 +72,16 @@ fun BenchOverlay(
             Metric("BATCHES", stats.batches.toString())
           }
           Text(
-            "FRAME TIME  P50 ${if (stats.p50FrameMs > 0f) String.format("%.1f", stats.p50FrameMs) else "—"} ms   ·   P99 ${if (stats.p99FrameMs > 0f) String.format("%.1f", stats.p99FrameMs) else "—"} ms",
+            "FRAME INTERVAL  P50 ${if (stats.p50FrameMs > 0f) String.format("%.1f", stats.p50FrameMs) else "—"} ms   ·   P99 ${if (stats.p99FrameMs > 0f) String.format("%.1f", stats.p99FrameMs) else "—"} ms",
             color = TextMuted,
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 5.dp),
+          )
+          Text(
+            "CPU SUBMIT  AVG ${if (stats.cpuSubmitMs > 0f) String.format("%.2f", stats.cpuSubmitMs) else "—"} ms   ·   P95 ${if (stats.p95CpuSubmitMs > 0f) String.format("%.2f", stats.p95CpuSubmitMs) else "—"} ms  (not GPU time)",
+            color = TextMuted,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp),
           )
         }
       }

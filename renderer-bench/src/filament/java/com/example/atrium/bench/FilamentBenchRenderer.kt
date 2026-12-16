@@ -65,6 +65,7 @@ class FilamentBenchRenderer(
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
   private val frameTimes = FrameTimeWindow()
+  private val cpuSubmitTimes = FrameTimeWindow()
   private var viewportWidth = 1
   private var viewportHeight = 1
 
@@ -316,6 +317,7 @@ class FilamentBenchRenderer(
 
   private fun renderFrame(frameTimeNanos: Long) {
     val chain = swapChain
+    val submitStartNs = System.nanoTime()
     if (chain != null && uiHelper.isReadyToRender && filamentRenderer.beginFrame(chain, frameTimeNanos)) {
       val seconds = frameTimeNanos / 1_000_000_000.0
       val pulse = if (animating) (0.96 + 0.04 * sin(seconds * 1.8)).toFloat() else 1f
@@ -323,6 +325,7 @@ class FilamentBenchRenderer(
       updateCamera()
       filamentRenderer.render(filamentView)
       filamentRenderer.endFrame()
+      cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
       recordFrame(frameTimeNanos)
     }
     if (animating) requestFrame()
@@ -345,6 +348,8 @@ class FilamentBenchRenderer(
           p50FrameMs = timing.p50Ms,
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
+          cpuSubmitMs = cpuSubmitTimes.summary().averageMs,
+          p95CpuSubmitMs = cpuSubmitTimes.summary().p95Ms,
           objects = sceneModel.objectCount(),
           cards = sceneModel.cardCount(),
           batches = 1,

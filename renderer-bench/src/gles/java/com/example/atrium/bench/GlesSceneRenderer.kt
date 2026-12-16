@@ -30,6 +30,7 @@ class GlesSceneRenderer(
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
   private val frameTimes = FrameTimeWindow()
+  private val cpuSubmitTimes = FrameTimeWindow()
   private var startNs = 0L
   private val mvp = FloatArray(16)
   private var lastMesh: BenchMeshData? = null
@@ -63,6 +64,7 @@ class GlesSceneRenderer(
 
     val vp = camera.viewProjection(width, height)
     System.arraycopy(vp, 0, mvp, 0, 16)
+    val submitStartNs = System.nanoTime()
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
     GLES30.glUseProgram(program)
 
@@ -77,6 +79,7 @@ class GlesSceneRenderer(
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
     GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+    cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
 
@@ -94,6 +97,8 @@ class GlesSceneRenderer(
           p50FrameMs = timing.p50Ms,
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
+          cpuSubmitMs = cpuSubmitTimes.summary().averageMs,
+          p95CpuSubmitMs = cpuSubmitTimes.summary().p95Ms,
           objects = mesh?.objects?.size ?: 0,
           cards = mesh?.cardCount ?: 0,
           batches = if (indexCount > 0) 1 else 0,

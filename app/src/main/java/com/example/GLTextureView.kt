@@ -21,6 +21,7 @@ import kotlin.concurrent.withLock
 class GLTextureView(
   context: Context,
   private val renderer: GLSurfaceView.Renderer,
+  private val onRendererUnavailable: (String) -> Unit = {},
 ) : TextureView(context), TextureView.SurfaceTextureListener {
 
   private val lock = ReentrantLock()
@@ -185,6 +186,8 @@ class GLTextureView(
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var eglConfig: EGLConfig? = null
     private var needSurfaceCreated = true
+    private var initializationFailures = 0
+    private var failureReported = false
 
     override fun run() {
       try {
@@ -240,18 +243,30 @@ class GLTextureView(
 
           if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglContext == EGL14.EGL_NO_CONTEXT) {
             if (!initEgl()) {
-              sleepQuietly(32L)
+              initializationFailures++
+              if (initializationFailures >= MAX_EGL_INITIALIZATION_FAILURES) {
+                reportRendererUnavailable("OpenGL ES 3.0 could not be initialized (EGL error ${EGL14.eglGetError()}).")
+                return
+              }
+              sleepQuietly(EGL_RETRY_DELAY_MS)
               continue
             }
+            initializationFailures = 0
             needSurfaceCreated = true
           }
 
           if (eglSurface == EGL14.EGL_NO_SURFACE) {
             eglSurface = createWindowSurface(activeTexture)
             if (eglSurface == EGL14.EGL_NO_SURFACE) {
-              sleepQuietly(32L)
+              initializationFailures++
+              if (initializationFailures >= MAX_EGL_INITIALIZATION_FAILURES) {
+                reportRendererUnavailable("The launcher could not create its OpenGL display surface (EGL error ${EGL14.eglGetError()}).")
+                return
+              }
+              sleepQuietly(EGL_RETRY_DELAY_MS)
               continue
             }
+            initializationFailures = 0
             if (!EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)) {
               destroyEgl()
               sleepQuietly(32L)
@@ -312,6 +327,9 @@ class GLTextureView(
             }
           }
         }
+      } catch (error: Exception) {
+        Log.e(TAG, "Renderer stopped after an unrecoverable failure", error)
+        reportRendererUnavailable("The 3D renderer stopped unexpectedly: ${error.message ?: error.javaClass.simpleName}.")
       } finally {
         destroyEgl()
         lock.withLock {
@@ -346,23 +364,18 @@ class GLTextureView(
       val version = IntArray(2)
       if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
 
-      val config = chooseEglConfig(display) ?: return false
-      var context = EGL14.eglCreateContext(
+      val config = chooseEglConfig(display)
+      if (config == null) {
+        EGL14.eglTerminate(display)
+        return false
+      }
+      val context = EGL14.eglCreateContext(
         display,
         config,
         EGL14.EGL_NO_CONTEXT,
         intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE),
         0,
       )
-      if (context == EGL14.EGL_NO_CONTEXT) {
-        context = EGL14.eglCreateContext(
-          display,
-          config,
-          EGL14.EGL_NO_CONTEXT,
-          intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 2, EGL14.EGL_NONE),
-          0,
-        )
-      }
       if (context == EGL14.EGL_NO_CONTEXT) {
         Log.e(TAG, "Unable to create EGL context: ${EGL14.eglGetError()}")
         return false
@@ -383,22 +396,6 @@ class GLTextureView(
           EGL14.EGL_GREEN_SIZE, 8,
           EGL14.EGL_BLUE_SIZE, 8,
           EGL14.EGL_ALPHA_SIZE, 8,
-          EGL14.EGL_DEPTH_SIZE, 16,
-          EGL14.EGL_NONE,
-        ),
-        intArrayOf(
-          EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-          EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
-          EGL14.EGL_RED_SIZE, 8,
-          EGL14.EGL_GREEN_SIZE, 8,
-          EGL14.EGL_BLUE_SIZE, 8,
-          EGL14.EGL_ALPHA_SIZE, 8,
-          EGL14.EGL_DEPTH_SIZE, 16,
-          EGL14.EGL_NONE,
-        ),
-        intArrayOf(
-          EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
-          EGL14.EGL_SURFACE_TYPE, EGL14.EGL_WINDOW_BIT,
           EGL14.EGL_DEPTH_SIZE, 16,
           EGL14.EGL_NONE,
         ),
@@ -427,6 +424,18 @@ class GLTextureView(
           0,
         )
       }.getOrDefault(EGL14.EGL_NO_SURFACE)
+    }
+
+    private fun reportRendererUnavailable(reason: String) {
+      if (failureReported) return
+      failureReported = true
+      Log.e(TAG, reason)
+      lock.withLock {
+        shouldExit = true
+        hasSurface = false
+        condition.signalAll()
+      }
+      post { onRendererUnavailable(reason) }
     }
 
     private fun destroySurface() {
@@ -468,6 +477,8 @@ class GLTextureView(
   companion object {
     private const val TAG = "GLTextureView"
     private const val EGL_OPENGL_ES3_BIT = 0x0040
+    private const val MAX_EGL_INITIALIZATION_FAILURES = 3
+    private const val EGL_RETRY_DELAY_MS = 250L
   }
 }
 

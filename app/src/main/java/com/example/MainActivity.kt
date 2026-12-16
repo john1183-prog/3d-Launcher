@@ -373,11 +373,15 @@ class MainActivity : ComponentActivity() {
       }
     }
 
-    lifecycleScope.launch {
-      repeatOnLifecycle(Lifecycle.State.RESUMED) {
-        while (isActive) {
-          syncAudioPlaybackState()
-          delay(700L)
+    // Android O+ provides playback-change callbacks. Poll only on older releases
+    // where that callback API does not exist, and keep the fallback deliberately slow.
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
+      lifecycleScope.launch {
+        repeatOnLifecycle(Lifecycle.State.RESUMED) {
+          while (isActive) {
+            syncAudioPlaybackState()
+            delay(3_000L)
+          }
         }
       }
     }

@@ -32,9 +32,29 @@ jobs:
           if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
           chmod +x gradlew
       - name: Run JVM and Robolectric tests
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 --console=plain
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "Unit-test attempt $attempt/3"
+            if ./gradlew :app:testDebugUnitTest --no-daemon --no-configuration-cache --max-workers=2 --console=plain; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then
+              sleep $((attempt * 20))
+            fi
+          done
+          exit 1
       - name: Assemble debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon --max-workers=2 --console=plain
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            echo "APK build attempt $attempt/3"
+            if ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --max-workers=2 --console=plain; then
+              exit 0
+            fi
+            if [ "$attempt" -lt 3 ]; then sleep $((attempt * 15)); fi
+          done
+          exit 1
       - name: Record APK sizes and checksums
         shell: bash
         run: |

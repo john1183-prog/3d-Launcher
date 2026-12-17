@@ -85,9 +85,9 @@ class GlesSceneRenderer(
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
     GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
-    val cpuSubmitMs = (System.nanoTime() - submitStartNs) / 1_000_000f
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+    val cpuSubmitMs = (System.nanoTime() - submitStartNs) / 1_000_000f
 
     if (now >= warmupUntilNs) {
       frameTimes.add(dtMs)

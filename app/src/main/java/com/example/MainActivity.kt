@@ -50,6 +50,8 @@ import java.util.Locale
 
 class MainActivity : ComponentActivity() {
 
+  @Volatile private var hasCreatedGlContext = false
+
   private lateinit var baseWorld: AtelierWorld
   private lateinit var world: AtelierWorld
   private lateinit var router: AppRouterAndStorage
@@ -341,15 +343,21 @@ class MainActivity : ComponentActivity() {
         }
       },
       onGlContextCreated = {
-        runOnUiThread {
-          if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
+        // onResume already performs the full initial visual-state sync. Only replay after
+        // a subsequent EGL context recreation to avoid duplicating startup queries/uploads.
+        if (hasCreatedGlContext) {
+          runOnUiThread {
+            if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
           // GPU resources were recreated. Re-query lightweight source data and regenerate
           // transient bitmaps rather than retaining duplicate bitmap caches across context loss.
           refreshAppsAndCompoundAsync()
           pushTelemetryToRendererAsync()
           pushWallWidgetsToRenderer()
           pushWallPostersToRendererAsync()
-          syncPowerAndThermalState()
+            syncPowerAndThermalState()
+          }
+        } else {
+          hasCreatedGlContext = true
         }
       },
     ).apply {

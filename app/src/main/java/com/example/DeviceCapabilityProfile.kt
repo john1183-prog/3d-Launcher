@@ -84,6 +84,7 @@ class FrameTimeQualityMonitor(
     private val windowSize: Int = DEFAULT_WINDOW_SIZE,
 ) {
     private val samples = FloatArray(windowSize)
+    private val sortedSamples = FloatArray(windowSize)
     private var sampleCount = 0
     private var slowWindows = 0
     private var stableWindows = 0
@@ -97,10 +98,11 @@ class FrameTimeQualityMonitor(
         samples[sampleCount++] = renderAndPresentMs
         if (sampleCount < windowSize) return null
 
-        val sorted = samples.copyOf().apply { sort() }
+        samples.copyInto(sortedSamples)
+        sortedSamples.sort()
         // Nearest-rank p95: ceil(0.95 * N) - 1.
-        val p95Index = ((sorted.size * 95 + 99) / 100 - 1).coerceIn(0, sorted.lastIndex)
-        val p95 = sorted[p95Index]
+        val p95Index = ((sortedSamples.size * 95 + 99) / 100 - 1).coerceIn(0, sortedSamples.lastIndex)
+        val p95 = sortedSamples[p95Index]
         when {
             p95 >= SLOW_FRAME_P95_MS -> {
                 slowWindows++

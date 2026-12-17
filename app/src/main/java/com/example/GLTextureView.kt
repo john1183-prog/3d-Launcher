@@ -38,8 +38,9 @@ class GLTextureView(
   private var shouldExit = false
   private var isPausedAck = true
   private var surfaceReleasedAck = true
-  // Non-null only when Android has transferred SurfaceTexture release ownership to this view.
-  private var deferredSurfaceTextureRelease: SurfaceTexture? = null
+  // GL must destroy the EGLSurface before any deferred SurfaceTexture is released.
+  private var surfaceDestroyRequested = false
+  private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
 
   @Volatile private var rendererUnavailable = false
   @Volatile private var powerSaveActive = false
@@ -174,6 +175,7 @@ class GLTextureView(
     lock.withLock {
       hasSurface = false
       surfaceTexture = null
+      surfaceDestroyRequested = true
       condition.signalAll()
       val deadline = System.nanoTime() + 300_000_000L
       while (!shouldExit && !surfaceReleasedAck && renderThread?.isAlive == true) {
@@ -185,22 +187,22 @@ class GLTextureView(
       // Returning false transfers release ownership to us. The GL thread may still be
       // using this SurfaceTexture if the bounded wait expires.
       if (!surfaceReleasedAck && renderThread?.isAlive == true) {
-        deferredSurfaceTextureRelease = surface
+        deferredSurfaceTextureReleases.add(surface)
         frameworkMayRelease = false
       }
     }
     return frameworkMayRelease
   }
 
-  private fun releaseDeferredSurfaceTextureIfReady() {
-    val surface = lock.withLock {
-      if (!surfaceReleasedAck) {
-        null
+  private fun releaseDeferredSurfaceTexturesIfReady() {
+    val surfaces = lock.withLock {
+      if (!surfaceReleasedAck || deferredSurfaceTextureReleases.isEmpty()) {
+        emptyList()
       } else {
-        deferredSurfaceTextureRelease.also { deferredSurfaceTextureRelease = null }
+        deferredSurfaceTextureReleases.toList().also { deferredSurfaceTextureReleases.clear() }
       }
     }
-    if (surface != null) {
+    surfaces.forEach { surface ->
       runCatching { surface.release() }
         .onFailure { Log.w(TAG, "Deferred SurfaceTexture release failed", it) }
     }
@@ -225,14 +227,13 @@ class GLTextureView(
           var h = 0
           var needResize = false
           var shouldDestroySurface = false
-          var shouldReleaseDeferredSurface = false
 
           lock.withLock {
             while (true) {
               if (shouldExit) {
                 return
               }
-              if (!hasSurface && eglSurface != EGL14.EGL_NO_SURFACE) {
+              if (surfaceDestroyRequested) {
                 shouldDestroySurface = true
                 break
               }
@@ -253,28 +254,20 @@ class GLTextureView(
               }
               if (!hasSurface) {
                 surfaceReleasedAck = true
-                if (deferredSurfaceTextureRelease != null) {
-                  shouldReleaseDeferredSurface = true
-                  break
-                }
               }
               condition.signalAll()
               runCatching { condition.await() }
             }
           }
 
-          if (shouldReleaseDeferredSurface) {
-            releaseDeferredSurfaceTextureIfReady()
-            continue
-          }
-
           if (shouldDestroySurface) {
             destroySurface()
             lock.withLock {
+              surfaceDestroyRequested = false
               surfaceReleasedAck = true
               condition.signalAll()
             }
-            releaseDeferredSurfaceTextureIfReady()
+            releaseDeferredSurfaceTexturesIfReady()
             continue
           }
 
@@ -385,16 +378,12 @@ class GLTextureView(
         reportRendererUnavailable("The 3D renderer stopped unexpectedly: ${error.message ?: error.javaClass.simpleName}.")
       } finally {
         destroyEgl()
-        val deferredSurface = lock.withLock {
+        lock.withLock {
           isPausedAck = true
           surfaceReleasedAck = true
-          deferredSurfaceTextureRelease.also { deferredSurfaceTextureRelease = null }
-            .also { condition.signalAll() }
+          condition.signalAll()
         }
-        if (deferredSurface != null) {
-          runCatching { deferredSurface.release() }
-            .onFailure { Log.w(TAG, "Deferred SurfaceTexture release failed during shutdown", it) }
-        }
+        releaseDeferredSurfaceTexturesIfReady()
       }
     }
 

@@ -44,6 +44,10 @@ class FrameTimeWindow(private val capacity: Int = 240) {
   private var next = 0
   private var size = 0
 
+  init {
+    require(capacity > 0) { "FrameTimeWindow capacity must be positive" }
+  }
+
   fun add(frameMs: Float) {
     samples[next] = frameMs.coerceIn(0.1f, 200f)
     next = (next + 1) % capacity

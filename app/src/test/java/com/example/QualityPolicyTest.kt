@@ -93,6 +93,19 @@ class QualityPolicyTest {
     }
 
     @Test
+    fun batterySaverForcesEcoEvenWhenExpressiveIsSelected() {
+        val profile = balancedProfile().copy(powerSaveEnabled = true)
+        val result = QualityPolicy.decide(
+            profile,
+            QualityPreference.EXPRESSIVE,
+            QualityPreset.EXPRESSIVE,
+        )
+        assertEquals(QualityPreset.ECO, result.preset)
+        assertTrue(result.temporarilyReduced)
+        assertEquals("power-save", result.reason)
+    }
+
+    @Test
     fun criticalThermalPressureTemporarilyReducesManualPreference() {
         val profile = balancedProfile().copy(thermalStatus = ThermalStatus.CRITICAL)
         val result = QualityPolicy.decide(profile, QualityPreference.EXPRESSIVE, QualityPreset.EXPRESSIVE)

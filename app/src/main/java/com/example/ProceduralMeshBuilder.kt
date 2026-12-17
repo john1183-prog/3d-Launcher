@@ -40,9 +40,20 @@ object ProceduralMeshBuilder {
     var values: FloatArray = FloatArray(initialCapacity)
       private set
 
-    fun add(value: Float) {
-      ensureCapacity(size + 1)
-      values[size++] = value
+    fun addVertex(
+      px: Float, py: Float, pz: Float,
+      nx: Float, ny: Float, nz: Float,
+      u: Float, v: Float,
+    ) {
+      ensureCapacity(size + FLOATS_PER_VERTEX)
+      values[size++] = px
+      values[size++] = py
+      values[size++] = pz
+      values[size++] = nx
+      values[size++] = ny
+      values[size++] = nz
+      values[size++] = u
+      values[size++] = v
     }
 
     private fun ensureCapacity(required: Int) {
@@ -109,14 +120,7 @@ object ProceduralMeshBuilder {
         ensureUnsignedShortVertexCapacity(4)
         val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
         fun addV(px: Float, py: Float, pz: Float, u: Float, v: Float) {
-          vertices.add(px)
-          vertices.add(py)
-          vertices.add(pz)
-          vertices.add(nx)
-          vertices.add(ny)
-          vertices.add(nz)
-          vertices.add(u)
-          vertices.add(v)
+          vertices.addVertex(px, py, pz, nx, ny, nz, u, v)
         }
         addV(ax, ay, az, au, av)
         addV(bx, by, bz, bu, bv)
@@ -197,14 +201,7 @@ object ProceduralMeshBuilder {
       val y = floorY + 0.004f
       val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
       fun addV(px: Float, pz: Float, u: Float, v: Float) {
-        vertices.add(px)
-        vertices.add(y)
-        vertices.add(pz)
-        vertices.add(0f)
-        vertices.add(1f)
-        vertices.add(0f)
-        vertices.add(u)
-        vertices.add(v)
+        vertices.addVertex(px, y, pz, 0f, 1f, 0f, u, v)
       }
       addV(minX, maxZ, 0f, 1f)
       addV(maxX, maxZ, 1f, 1f)
@@ -256,14 +253,7 @@ object ProceduralMeshBuilder {
           val nz = -hz
           val len = sqrt(nx * nx + ny * ny + nz * nz).coerceAtLeast(1e-4f)
 
-          vertices.add(px)
-          vertices.add(py)
-          vertices.add(pz)
-          vertices.add(nx / len)
-          vertices.add(ny / len)
-          vertices.add(nz / len)
-          vertices.add(u)
-          vertices.add(v)
+          vertices.addVertex(px, py, pz, nx / len, ny / len, nz / len, u, v)
         }
       }
 

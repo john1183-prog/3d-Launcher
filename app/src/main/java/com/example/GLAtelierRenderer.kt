@@ -99,6 +99,7 @@ class GLAtelierRenderer(
   private var uIsAcousticAccentLoc = 0
   private var uAudioLevelLoc = 0
   private var uIsAudioReactiveZoneLoc = 0
+  private var uQualityLevelLoc = 0
 
   private var staticBatches: List<MeshBatch> = emptyList()
   private var dynamicSocketBatches: List<MeshBatch> = emptyList()
@@ -113,6 +114,9 @@ class GLAtelierRenderer(
 
   private var viewportWidth = 1
   private var viewportHeight = 1
+
+  // Updated from the UI/policy layer; read only on the GL thread during a frame.
+  @Volatile private var qualityPreset: QualityPreset = QualityPreset.BALANCED
 
   // Camera state (owned on GL thread)
   private var camX = initialWorld.spawnX
@@ -211,6 +215,7 @@ class GLAtelierRenderer(
     uIsAcousticAccentLoc = GLES30.glGetUniformLocation(programId, "uIsAcousticAccent")
     uAudioLevelLoc = GLES30.glGetUniformLocation(programId, "uAudioLevel")
     uIsAudioReactiveZoneLoc = GLES30.glGetUniformLocation(programId, "uIsAudioReactiveZone")
+    uQualityLevelLoc = GLES30.glGetUniformLocation(programId, "uQualityLevel")
 
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
@@ -356,6 +361,12 @@ class GLAtelierRenderer(
     val effectiveAmbient = (ambientBoost * skyMoodPreset.ambientMultiplier).coerceIn(0.55f, 1.38f)
     GLES30.glUniform1f(uAmbientBoostLoc, effectiveAmbient)
     GLES30.glUniform1f(uTimeLoc, elapsedSec)
+    val qualityLevel = when (qualityPreset) {
+      QualityPreset.ECO -> 0
+      QualityPreset.BALANCED -> 1
+      QualityPreset.EXPRESSIVE -> 2
+    }
+    GLES30.glUniform1i(uQualityLevelLoc, qualityLevel)
     GLES30.glUniform1i(uTexLoc, 0)
     GLES30.glUniform1f(uSanctuaryMuteLoc, if (currentZone?.isSanctuary == true) 1.0f else 0.0f)
 
@@ -444,7 +455,7 @@ class GLAtelierRenderer(
     var hasShadowQuads = false
     for (batch in list) {
       if (batch.isShadowQuad) {
-        hasShadowQuads = true
+        if (qualityPreset != QualityPreset.ECO) hasShadowQuads = true
       } else {
         renderBatch(batch)
       }
@@ -964,6 +975,11 @@ class GLAtelierRenderer(
     pendingWallPosters = items
   }
 
+  fun setQualityPreset(preset: QualityPreset) {
+    qualityPreset = preset
+    markInteractionWake()
+  }
+
   fun setAmbientBoost(boost: Float) {
     ambientBoost = boost.coerceIn(0.6f, 1.3f)
   }
@@ -1136,6 +1152,7 @@ uniform int uIsShadowQuad;
 uniform int uIsAcousticAccent;
 uniform float uAudioLevel;
 uniform int uIsAudioReactiveZone;
+uniform int uQualityLevel;
 
 out vec4 fragColor;
 
@@ -1164,9 +1181,16 @@ void main() {
   if (uIsSkyGlass == 1) {
     float uvY = clamp(1.0 - vTexCoord.y, 0.0, 1.0);
     bool isVerticalPane = abs(N.y) < 0.5;
-    float horizonLine = isVerticalPane ? (0.32 + 0.015 * sin(vTexCoord.x * 20.0 + uTime * 1.4) + 0.008 * sin(vTexCoord.x * 36.0 - uTime * 2.0)) : -0.1;
-
     vec3 envColor;
+    if (uQualityLevel == 0) {
+      // ECO keeps the horizon but removes animated water, cloud, star and weather detail.
+      float skyT = isVerticalPane ? clamp((uvY - 0.30) / 0.70, 0.0, 1.0) : uvY;
+      vec3 sky = mix(uSkyHorizon, uSkyTop, skyT);
+      vec3 sea = mix(vec3(0.05, 0.14, 0.22), uSkyHorizon * 0.55, 0.5);
+      envColor = isVerticalPane && uvY < 0.32 ? sea : sky;
+    } else {
+      float horizonLine = isVerticalPane ? (0.32 + 0.015 * sin(vTexCoord.x * 20.0 + uTime * 1.4) + 0.008 * sin(vTexCoord.x * 36.0 - uTime * 2.0)) : -0.1;
+
     if (isVerticalPane && uvY < horizonLine) {
       float depthT = clamp(uvY / max(horizonLine, 0.01), 0.0, 1.0);
       vec3 deepSea = mix(vec3(0.05, 0.14, 0.22), uSkyHorizon * 0.42, 0.45);
@@ -1198,9 +1222,12 @@ void main() {
       float dropA = fract(vTexCoord.x * 26.0 + vTexCoord.y * 10.0 - uTime * 3.6);
       float dropB = fract(vTexCoord.x * 18.0 + vTexCoord.y * 7.0 - uTime * 2.8 + 0.43);
       float streak = smoothstep(0.92, 0.99, dropA) * 0.34 + smoothstep(0.94, 0.99, dropB) * 0.24;
-      envColor += vec3(0.65, 0.78, 0.90) * streak;
+      if (uQualityLevel >= 2) {
+        envColor += vec3(0.65, 0.78, 0.90) * streak;
+      }
     }
 
+    }
     albedo = envColor * texColor;
   }
 
@@ -1211,14 +1238,20 @@ void main() {
   vec3 keyDir = normalize(vec3(-0.4, 0.85, 0.35));
   float keyDiff = max(dot(N, keyDir), 0.0) * 0.52;
 
-  vec3 fillDir = normalize(vec3(0.60, 0.26, -0.58));
-  float fillDiff = max(dot(N, fillDir), 0.0) * 0.20;
+  float fillDiff = 0.0;
+  if (uQualityLevel >= 1) {
+    vec3 fillDir = normalize(vec3(0.60, 0.26, -0.58));
+    fillDiff = max(dot(N, fillDir), 0.0) * 0.20;
+  }
 
   float floorBounceMask = smoothstep(0.35, -1.0, N.y) * 0.24 + (1.0 - abs(N.y)) * 0.10;
   vec3 floorBounce = vec3(0.28, 0.17, 0.10) * floorBounceMask * uAmbientBoost;
 
-  float fresnelRim = pow(1.0 - max(dot(N, V), 0.0), 3.1) * 0.15;
-  vec3 rimTint = mix(vec3(0.85, 0.54, 0.31), vec3(0.31, 0.82, 0.77), clamp(hemi, 0.0, 1.0)) * fresnelRim;
+  vec3 rimTint = vec3(0.0);
+  if (uQualityLevel >= 2) {
+    float fresnelRim = pow(1.0 - max(dot(N, V), 0.0), 3.1) * 0.15;
+    rimTint = mix(vec3(0.85, 0.54, 0.31), vec3(0.31, 0.82, 0.77), clamp(hemi, 0.0, 1.0)) * fresnelRim;
+  }
 
   vec3 lit = albedo * (ambient + vec3(keyDiff + fillDiff) + floorBounce) + rimTint;
 

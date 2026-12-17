@@ -180,7 +180,7 @@ object ProceduralMeshBuilder {
      * Generates a 3D heightfield terrain mesh for the Topographic Map Table.
      */
     fun addTerrainGrid(box: BoxSpec, steps: Int = 10) {
-      require(steps > 0) { "Terrain grid steps must be positive" }
+      require(steps in 1..255) { "Terrain grid steps must be between 1 and 255 for 16-bit indices" }
       val gridSide = steps + 1
       ensureUnsignedShortVertexCapacity(gridSide * gridSide)
       val x0 = box.minX

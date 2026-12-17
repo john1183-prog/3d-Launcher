@@ -245,22 +245,10 @@ class FilamentBenchRenderer(
 
   private fun createVertexBuffer(mesh: BenchMeshData): VertexBuffer {
     val source = mesh.vertices
-    val filamentVertices = FloatArray(mesh.vertexCount * 7)
-    var out = 0
-    for (i in 0 until mesh.vertexCount) {
-      val base = i * 10
-      filamentVertices[out++] = source[base]
-      filamentVertices[out++] = source[base + 1]
-      filamentVertices[out++] = source[base + 2]
-      filamentVertices[out++] = source[base + 6]
-      filamentVertices[out++] = source[base + 7]
-      filamentVertices[out++] = source[base + 8]
-      filamentVertices[out++] = source[base + 9]
-    }
     val stride = 7 * 4
-    val buffer = ByteBuffer.allocateDirect(filamentVertices.size * 4).order(ByteOrder.nativeOrder())
+    val buffer = ByteBuffer.allocateDirect(source.size * 4).order(ByteOrder.nativeOrder())
     val floats: FloatBuffer = buffer.asFloatBuffer()
-    floats.put(filamentVertices).position(0)
+    floats.put(source).position(0)
     return VertexBuffer.Builder()
       .bufferCount(1)
       .vertexCount(mesh.vertexCount)

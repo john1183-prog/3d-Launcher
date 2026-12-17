@@ -28,7 +28,7 @@ data class BenchMeshData(
   val objects: List<BenchObject>,
   val cardCount: Int,
 ) {
-  val vertexCount: Int get() = vertices.size / 10
+  val vertexCount: Int get() = vertices.size / 7
 }
 
 class BenchScene {
@@ -78,7 +78,7 @@ class BenchScene {
   @Synchronized
   fun buildMesh(selectedId: Int): BenchMeshData {
     val copy = items.toList()
-    val vertices = FloatArray(copy.size * 24 * 10)
+    val vertices = FloatArray(copy.size * 24 * 7)
     val indices = ShortArray(copy.size * 36)
     var vertexCursor = 0
     var indexCursor = 0
@@ -99,13 +99,11 @@ class BenchScene {
       val y0 = item.minY; val y1 = item.maxY
       val z0 = item.minZ; val z1 = item.maxZ
 
-      fun vertex(x: Float, y: Float, z: Float, nx: Float, ny: Float, nz: Float) {
+      // Position + color only: normals are unused by both benchmark shaders.
+      fun vertex(x: Float, y: Float, z: Float) {
         vertices[vertexCursor++] = x
         vertices[vertexCursor++] = y
         vertices[vertexCursor++] = z
-        vertices[vertexCursor++] = nx
-        vertices[vertexCursor++] = ny
-        vertices[vertexCursor++] = nz
         vertices[vertexCursor++] = r
         vertices[vertexCursor++] = g
         vertices[vertexCursor++] = b
@@ -113,17 +111,16 @@ class BenchScene {
       }
 
       fun face(
-        nx: Float, ny: Float, nz: Float,
         ax: Float, ay: Float, az: Float,
         bx: Float, by: Float, bz: Float,
         cx: Float, cy: Float, cz: Float,
         dx: Float, dy: Float, dz: Float,
       ) {
-        val base = (vertexCursor / 10).toShort()
-        vertex(ax, ay, az, nx, ny, nz)
-        vertex(bx, by, bz, nx, ny, nz)
-        vertex(cx, cy, cz, nx, ny, nz)
-        vertex(dx, dy, dz, nx, ny, nz)
+        val base = (vertexCursor / 7).toShort()
+        vertex(ax, ay, az)
+        vertex(bx, by, bz)
+        vertex(cx, cy, cz)
+        vertex(dx, dy, dz)
         indices[indexCursor++] = base
         indices[indexCursor++] = (base + 1).toShort()
         indices[indexCursor++] = (base + 2).toShort()
@@ -132,12 +129,12 @@ class BenchScene {
         indices[indexCursor++] = (base + 3).toShort()
       }
 
-      face(1f,0f,0f, x1,y0,z0, x1,y1,z0, x1,y1,z1, x1,y0,z1)
-      face(-1f,0f,0f, x0,y0,z1, x0,y1,z1, x0,y1,z0, x0,y0,z0)
-      face(0f,1f,0f, x0,y1,z0, x0,y1,z1, x1,y1,z1, x1,y1,z0)
-      face(0f,-1f,0f, x0,y0,z1, x0,y0,z0, x1,y0,z0, x1,y0,z1)
-      face(0f,0f,1f, x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1)
-      face(0f,0f,-1f, x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0)
+      face(x1,y0,z0, x1,y1,z0, x1,y1,z1, x1,y0,z1)
+      face(x0,y0,z1, x0,y1,z1, x0,y1,z0, x0,y0,z0)
+      face(x0,y1,z0, x0,y1,z1, x1,y1,z1, x1,y1,z0)
+      face(x0,y0,z1, x0,y0,z0, x1,y0,z0, x1,y0,z1)
+      face(x0,y0,z1, x1,y0,z1, x1,y1,z1, x0,y1,z1)
+      face(x1,y0,z0, x0,y0,z0, x0,y1,z0, x1,y1,z0)
     }
     return BenchMeshData(vertices, indices, copy, cards)
   }

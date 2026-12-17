@@ -50,6 +50,37 @@ class QualityPolicyTest {
     }
 
     @Test
+    fun measuredFrameWindowsDriveDowngradeAndRecoveryEndToEnd() {
+        val monitor = FrameTimeQualityMonitor(windowSize = 10)
+        val profile = balancedProfile().copy(thermalStatus = ThermalStatus.NONE)
+        var current = QualityPreset.EXPRESSIVE
+
+        repeat(3) {
+            repeat(9) { monitor.recordFrame(48f) }
+            val observation = monitor.recordFrame(48f)!!
+            current = QualityPolicy.decide(
+                profile,
+                QualityPreference.AUTO,
+                current,
+                observation,
+            ).preset
+        }
+        assertEquals(QualityPreset.BALANCED, current)
+
+        repeat(5) {
+            repeat(9) { monitor.recordFrame(16f) }
+            val observation = monitor.recordFrame(16f)!!
+            current = QualityPolicy.decide(
+                profile,
+                QualityPreference.AUTO,
+                current,
+                observation,
+            ).preset
+        }
+        assertEquals(QualityPreset.EXPRESSIVE, current)
+    }
+
+    @Test
     fun unknownCapabilitiesStartBalanced() {
         assertEquals(
             QualityPreset.BALANCED,

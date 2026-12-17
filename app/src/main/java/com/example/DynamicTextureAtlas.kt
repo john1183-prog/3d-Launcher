@@ -28,11 +28,15 @@ class DynamicTextureAtlas {
   private val textureIds = EnumMap<TextureKind, Int>(TextureKind::class.java)
   private val socketTextureIds = HashMap<String, Int>()
   private val aiCrystalTextureIds = HashMap<String, Int>()
+  private data class TextureSize(val width: Int, val height: Int)
+  private val textureSizes = HashMap<Int, TextureSize>()
 
   fun initStaticTextures() {
     textureIds.clear()
     socketTextureIds.clear()
     aiCrystalTextureIds.clear()
+    // A new GL context owns a fresh namespace; cached dimensions from the old one are invalid.
+    textureSizes.clear()
     uploadStaticTexture(TextureKind.CONCRETE_FLOOR, createConcreteFloorBitmap(), repeat = true)
     uploadStaticTexture(TextureKind.CONCRETE_WALL, createConcreteWallBitmap(), repeat = true)
     uploadStaticTexture(TextureKind.OAK_TIMBER, createOakTimberBitmap(), repeat = true)
@@ -257,6 +261,7 @@ class DynamicTextureAtlas {
     if (staleIds.isNotEmpty()) {
       val arr = staleIds.toIntArray()
       GLES30.glDeleteTextures(arr.size, arr, 0)
+      staleIds.forEach(textureSizes::remove)
     }
     socketTextureIds.keys.retainAll(activeIds)
 
@@ -731,7 +736,14 @@ class DynamicTextureAtlas {
       if (repeat) GLES30.GL_LINEAR_MIPMAP_LINEAR else GLES30.GL_LINEAR,
     )
     GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
-    GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+    val nextSize = TextureSize(bitmap.width, bitmap.height)
+    if (textureSizes[texId] == nextSize) {
+      // Preserve the existing GPU allocation when only the pixels have changed.
+      GLUtils.texSubImage2D(GLES30.GL_TEXTURE_2D, 0, 0, 0, bitmap)
+    } else {
+      GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, bitmap, 0)
+      textureSizes[texId] = nextSize
+    }
     if (repeat) {
       GLES30.glGenerateMipmap(GLES30.GL_TEXTURE_2D)
     }

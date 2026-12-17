@@ -530,7 +530,6 @@ object ProceduralMeshBuilder {
       GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
 
-    val vArraySize = acc.vertices.size
     val indexCount = acc.indices.size
 
     return MeshBatch(

@@ -27,6 +27,8 @@ class BenchmarkTextureView(
   private val condition = lock.newCondition()
 
   private var renderThread: GLRenderThread? = null
+  private var isAttachedToWindow = false
+  private var restartWhenThreadExits = false
   private var hasSurface = false
   private var surfaceTexture: SurfaceTexture? = null
   private var surfaceWidth = 0
@@ -36,6 +38,8 @@ class BenchmarkTextureView(
   private var shouldExit = false
   private var isPausedAck = true
   private var surfaceReleasedAck = true
+  private var surfaceDestroyRequested = false
+  private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
 
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
@@ -88,9 +92,13 @@ class BenchmarkTextureView(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     lock.withLock {
+      isAttachedToWindow = true
       if (renderThread == null || !renderThread!!.isAlive) {
         shouldExit = false
+        restartWhenThreadExits = false
         renderThread = GLRenderThread().apply { start() }
+      } else if (shouldExit) {
+        restartWhenThreadExits = true
       }
     }
   }
@@ -98,12 +106,12 @@ class BenchmarkTextureView(
   override fun onDetachedFromWindow() {
     val threadToJoin: GLRenderThread?
     lock.withLock {
+      isAttachedToWindow = false
       shouldExit = true
       hasSurface = false
       surfaceTexture = null
       condition.signalAll()
       threadToJoin = renderThread
-      renderThread = null
     }
     if (threadToJoin != null && threadToJoin !== Thread.currentThread()) {
       runCatching { threadToJoin.join(500L) }
@@ -118,7 +126,10 @@ class BenchmarkTextureView(
       warmupFramesRemaining = maxOf(warmupFramesRemaining, 3)
       if (renderThread == null || !renderThread!!.isAlive) {
         shouldExit = false
+        restartWhenThreadExits = false
         renderThread = GLRenderThread().apply { start() }
+      } else if (shouldExit && isAttachedToWindow) {
+        restartWhenThreadExits = true
       }
       condition.signalAll()
     }
@@ -163,9 +174,11 @@ class BenchmarkTextureView(
   }
 
   override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
+    var frameworkMayRelease = true
     lock.withLock {
       hasSurface = false
       surfaceTexture = null
+      surfaceDestroyRequested = true
       condition.signalAll()
       val deadline = System.nanoTime() + 300_000_000L
       while (!shouldExit && !surfaceReleasedAck && renderThread?.isAlive == true) {
@@ -173,8 +186,26 @@ class BenchmarkTextureView(
         if (rem <= 0L) break
         runCatching { condition.awaitNanos(rem) }
       }
+      if (!surfaceReleasedAck && renderThread?.isAlive == true) {
+        deferredSurfaceTextureReleases.add(surface)
+        frameworkMayRelease = false
+      }
     }
-    return true
+    return frameworkMayRelease
+  }
+
+  private fun releaseDeferredSurfaceTexturesIfReady() {
+    val surfaces = lock.withLock {
+      if (!surfaceReleasedAck || deferredSurfaceTextureReleases.isEmpty()) {
+        emptyList()
+      } else {
+        deferredSurfaceTextureReleases.toList().also { deferredSurfaceTextureReleases.clear() }
+      }
+    }
+    surfaces.forEach { surface ->
+      runCatching { surface.release() }
+        .onFailure { Log.w(TAG, "Deferred SurfaceTexture release failed", it) }
+    }
   }
 
   override fun onSurfaceTextureUpdated(surface: SurfaceTexture) = Unit
@@ -200,7 +231,7 @@ class BenchmarkTextureView(
               if (shouldExit) {
                 return
               }
-              if (!hasSurface && eglSurface != EGL14.EGL_NO_SURFACE) {
+              if (surfaceDestroyRequested || (!hasSurface && eglSurface != EGL14.EGL_NO_SURFACE)) {
                 shouldDestroySurface = true
                 break
               }
@@ -230,9 +261,11 @@ class BenchmarkTextureView(
           if (shouldDestroySurface) {
             destroySurface()
             lock.withLock {
+              surfaceDestroyRequested = false
               surfaceReleasedAck = true
               condition.signalAll()
             }
+            releaseDeferredSurfaceTexturesIfReady()
             continue
           }
 
@@ -318,6 +351,19 @@ class BenchmarkTextureView(
           isPausedAck = true
           surfaceReleasedAck = true
           condition.signalAll()
+        }
+        releaseDeferredSurfaceTexturesIfReady()
+        lock.withLock {
+          if (restartWhenThreadExits && isAttachedToWindow) {
+            restartWhenThreadExits = false
+            shouldExit = false
+            GLRenderThread().also {
+              renderThread = it
+              it.start()
+            }
+          } else if (!isAttachedToWindow && renderThread === this) {
+            renderThread = null
+          }
         }
       }
     }

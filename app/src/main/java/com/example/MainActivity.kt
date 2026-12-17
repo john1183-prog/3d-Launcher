@@ -73,6 +73,16 @@ class MainActivity : ComponentActivity() {
   @Volatile private var spatialRendererAvailable = true
   // Static capability baseline; frame-time adaptation will refine this after measurement.
   private var adaptiveQualityBase = QualityPreset.BALANCED
+  private var adaptiveQualityCurrent = QualityPreset.BALANCED
+  private var hasQualityBaseline = false
+  private var lastQualityProfile = DeviceCapabilityProfile(
+    apiLevel = null,
+    supportsGles3 = null,
+    maxTextureSize = null,
+    memoryClassMb = null,
+    isLowRamDevice = null,
+    refreshRateHz = null,
+  )
 
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
@@ -365,6 +375,7 @@ class MainActivity : ComponentActivity() {
       },
     ).apply {
       setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
+      setQualityObservationListener(::applyFrameQualityObservation)
       setPowerSaveOrThermal(
         isPowerSave = false,
         isThermalThrottled = false,
@@ -1457,16 +1468,21 @@ class MainActivity : ComponentActivity() {
       thermalStatus = thermalStatus,
       powerSaveEnabled = powerSave,
     )
-    adaptiveQualityBase = QualityPolicy.initialPreset(profile.copy(
-      thermalStatus = ThermalStatus.NONE,
-      powerSaveEnabled = false,
-    ))
+    lastQualityProfile = profile
+    if (!hasQualityBaseline) {
+      adaptiveQualityBase = QualityPolicy.initialPreset(profile.copy(
+        thermalStatus = ThermalStatus.NONE,
+        powerSaveEnabled = false,
+      ))
+      adaptiveQualityCurrent = adaptiveQualityBase
+      hasQualityBaseline = true
+    }
     val decision = QualityPolicy.decide(
       profile = profile,
       preference = QualityPreference.AUTO,
-      current = adaptiveQualityBase,
+      current = adaptiveQualityCurrent,
     )
-    // The policy applies battery-saver and critical-thermal constraints to every preset.
+    adaptiveQualityCurrent = decision.preset
     if (::renderer.isInitialized && spatialRendererAvailable) {
       renderer.setQualityPreset(decision.preset)
     }
@@ -1484,6 +1500,20 @@ class MainActivity : ComponentActivity() {
         isThermalThrottled = thermalThrottled,
         isReducedBackdrop = uiState.value.viewMode == HomeViewMode.EASY_HOME,
       )
+    }
+  }
+
+  private fun applyFrameQualityObservation(observation: QualityObservation) {
+    if (!isForegroundResumed || !spatialRendererAvailable || !::renderer.isInitialized) return
+    val decision = QualityPolicy.decide(
+      profile = lastQualityProfile,
+      preference = QualityPreference.AUTO,
+      current = adaptiveQualityCurrent,
+      observation = observation,
+    )
+    if (decision.preset != adaptiveQualityCurrent) {
+      adaptiveQualityCurrent = decision.preset
+      renderer.setQualityPreset(decision.preset)
     }
   }
 

@@ -64,7 +64,7 @@ class FrameTimeWindow(private val capacity: Int = 240) {
     val sorted = FloatArray(size) { samples[it] }.also { it.sort() }
     val average = sorted.sum() / size
     fun percentile(fraction: Float): Float {
-      val index = kotlin.math.ceil((size - 1) * fraction).toInt().coerceIn(0, size - 1)
+      val index = (kotlin.math.ceil(size * fraction).toInt() - 1).coerceIn(0, size - 1)
       return sorted[index]
     }
     return FrameTimeSummary(average, percentile(0.50f), percentile(0.95f), percentile(0.99f))

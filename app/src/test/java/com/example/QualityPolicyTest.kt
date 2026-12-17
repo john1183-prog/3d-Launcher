@@ -7,6 +7,49 @@ import org.junit.Test
 
 class QualityPolicyTest {
     @Test
+    fun frameMonitorEmitsOnlyCompleteWindowsAndIgnoresInvalidSamples() {
+        val monitor = FrameTimeQualityMonitor(windowSize = 10)
+        repeat(9) { assertEquals(null, monitor.recordFrame(16f)) }
+        assertEquals(null, monitor.recordFrame(Float.NaN))
+        val observation = monitor.recordFrame(16f)
+        assertEquals(16f, observation?.frameTimeP95Ms ?: -1f, 0.001f)
+        assertEquals(0, observation?.sustainedSlowWindows)
+        assertEquals(1, observation?.stableWindows)
+    }
+
+    @Test
+    fun frameMonitorRequiresThreeConsecutiveSlowWindows() {
+        val monitor = FrameTimeQualityMonitor(windowSize = 10)
+        var observation: QualityObservation? = null
+        repeat(3) {
+            repeat(10) { observation = monitor.recordFrame(48f) }
+        }
+        assertEquals(3, observation?.sustainedSlowWindows)
+        assertEquals(0, observation?.stableWindows)
+    }
+
+    @Test
+    fun frameMonitorResetsSlowStreakWhenPerformanceReturnsToMiddleBand() {
+        val monitor = FrameTimeQualityMonitor(windowSize = 10)
+        repeat(20) { monitor.recordFrame(48f) }
+        var observation: QualityObservation? = null
+        repeat(10) { observation = monitor.recordFrame(30f) }
+        assertEquals(0, observation?.sustainedSlowWindows)
+        assertEquals(0, observation?.stableWindows)
+    }
+
+    @Test
+    fun frameMonitorResetClearsPartialWindowAndHysteresis() {
+        val monitor = FrameTimeQualityMonitor(windowSize = 10)
+        repeat(10) { monitor.recordFrame(48f) }
+        monitor.reset()
+        repeat(9) { assertEquals(null, monitor.recordFrame(16f)) }
+        val observation = monitor.recordFrame(16f)
+        assertEquals(1, observation?.stableWindows)
+        assertEquals(0, observation?.sustainedSlowWindows)
+    }
+
+    @Test
     fun unknownCapabilitiesStartBalanced() {
         assertEquals(
             QualityPreset.BALANCED,

@@ -1030,20 +1030,51 @@ class GLAtelierRenderer(
 
   private fun buildProgram(vsSource: String, fsSource: String): Int {
     val vs = compileShader(GLES30.GL_VERTEX_SHADER, vsSource)
-    val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fsSource)
+    val fs = try {
+      compileShader(GLES30.GL_FRAGMENT_SHADER, fsSource)
+    } catch (failure: Throwable) {
+      GLES30.glDeleteShader(vs)
+      throw failure
+    }
     val prog = GLES30.glCreateProgram()
-    GLES30.glAttachShader(prog, vs)
-    GLES30.glAttachShader(prog, fs)
-    GLES30.glLinkProgram(prog)
-    GLES30.glDeleteShader(vs)
-    GLES30.glDeleteShader(fs)
-    return prog
+    if (prog == 0) {
+      GLES30.glDeleteShader(vs)
+      GLES30.glDeleteShader(fs)
+      error("GLES program allocation failed")
+    }
+
+    try {
+      GLES30.glAttachShader(prog, vs)
+      GLES30.glAttachShader(prog, fs)
+      GLES30.glLinkProgram(prog)
+      val status = IntArray(1)
+      GLES30.glGetProgramiv(prog, GLES30.GL_LINK_STATUS, status, 0)
+      if (status[0] == 0) {
+        val log = GLES30.glGetProgramInfoLog(prog)
+        error("GLES program link failed: $log")
+      }
+      return prog
+    } catch (failure: Throwable) {
+      GLES30.glDeleteProgram(prog)
+      throw failure
+    } finally {
+      GLES30.glDeleteShader(vs)
+      GLES30.glDeleteShader(fs)
+    }
   }
 
   private fun compileShader(type: Int, source: String): Int {
     val shader = GLES30.glCreateShader(type)
+    if (shader == 0) error("GLES shader allocation failed for type $type")
     GLES30.glShaderSource(shader, source)
     GLES30.glCompileShader(shader)
+    val status = IntArray(1)
+    GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+    if (status[0] == 0) {
+      val log = GLES30.glGetShaderInfoLog(shader)
+      GLES30.glDeleteShader(shader)
+      error("GLES shader compilation failed for type $type: $log")
+    }
     return shader
   }
 

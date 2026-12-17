@@ -371,6 +371,13 @@ class MainActivity : ComponentActivity() {
           }
         } else {
           hasCreatedGlContext = true
+          // The first successful ES3 context is the earliest reliable point to read
+          // GL_MAX_TEXTURE_SIZE. Refresh the initial capability profile once here.
+          runOnUiThread {
+            if (!isFinishing && !isDestroyed && spatialRendererAvailable) {
+              syncPowerAndThermalState()
+            }
+          }
         }
       },
     ).apply {
@@ -1459,8 +1466,8 @@ class MainActivity : ComponentActivity() {
       // The production view requests an OpenGL ES 3 context; a failed renderer is
       // handled separately by the existing 2D fallback path.
       supportsGles3 = true,
-      // Queried on the GL thread after context creation in a later measurement pass.
-      maxTextureSize = null,
+      // Read by GLAtelierRenderer on the active ES3 context; null until that context exists.
+      maxTextureSize = if (::renderer.isInitialized) renderer.getMaxTextureSize() else null,
       memoryClassMb = activityManager?.memoryClass,
       isLowRamDevice = activityManager?.isLowRamDevice,
       refreshRateHz = runCatching { windowManager.defaultDisplay.refreshRate }.getOrNull(),

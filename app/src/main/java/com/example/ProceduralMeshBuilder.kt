@@ -33,9 +33,52 @@ object ProceduralMeshBuilder {
 
   private const val FLOATS_PER_VERTEX = 8 // pos(3) + normal(3) + uv(2)
 
+  /** Primitive storage avoids boxing geometry components and indices. */
+  private class FloatBuilder(initialCapacity: Int) {
+    var size: Int = 0
+      private set
+    var values: FloatArray = FloatArray(initialCapacity)
+      private set
+
+    fun add(value: Float) {
+      ensureCapacity(size + 1)
+      values[size++] = value
+    }
+
+    private fun ensureCapacity(required: Int) {
+      if (required <= values.size) return
+      var next = values.size.coerceAtLeast(1)
+      while (next < required) {
+        next = if (next > Int.MAX_VALUE / 2) required else next * 2
+      }
+      values = values.copyOf(next)
+    }
+  }
+
+  private class ShortBuilder(initialCapacity: Int) {
+    var size: Int = 0
+      private set
+    var values: ShortArray = ShortArray(initialCapacity)
+      private set
+
+    fun add(value: Short) {
+      ensureCapacity(size + 1)
+      values[size++] = value
+    }
+
+    private fun ensureCapacity(required: Int) {
+      if (required <= values.size) return
+      var next = values.size.coerceAtLeast(1)
+      while (next < required) {
+        next = if (next > Int.MAX_VALUE / 2) required else next * 2
+      }
+      values = values.copyOf(next)
+    }
+  }
+
   private class GeometryAccumulator {
-    val vertices = ArrayList<Float>(512)
-    val indices = ArrayList<Short>(256)
+    val vertices = FloatBuilder(512)
+    val indices = ShortBuilder(256)
 
     private fun ensureUnsignedShortVertexCapacity(additionalVertices: Int) {
       val currentVertices = vertices.size / FLOATS_PER_VERTEX
@@ -479,24 +522,24 @@ object ProceduralMeshBuilder {
       check(vboId != 0) { "Unable to allocate GLES vertex buffer" }
       check(iboId != 0) { "Unable to allocate GLES index buffer" }
 
-      val vArray = FloatArray(acc.vertices.size) { acc.vertices[it] }
-      val iArray = ShortArray(acc.indices.size) { acc.indices[it] }
+      val vertexFloatCount = acc.vertices.size
+      val indexCount = acc.indices.size
 
       val vertexBuffer: FloatBuffer = ByteBuffer
-        .allocateDirect(vArray.size * 4)
+        .allocateDirect(vertexFloatCount * Float.SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
         .apply {
-          put(vArray)
+          put(acc.vertices.values, 0, vertexFloatCount)
           position(0)
         }
 
       val indexBuffer: ShortBuffer = ByteBuffer
-        .allocateDirect(iArray.size * 2)
+        .allocateDirect(indexCount * Short.SIZE_BYTES)
         .order(ByteOrder.nativeOrder())
         .asShortBuffer()
         .apply {
-          put(iArray)
+          put(acc.indices.values, 0, indexCount)
           position(0)
         }
 
@@ -505,7 +548,7 @@ object ProceduralMeshBuilder {
       GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
       GLES30.glBufferData(
         GLES30.GL_ARRAY_BUFFER,
-        vArray.size * 4,
+        vertexFloatCount * Float.SIZE_BYTES,
         vertexBuffer,
         GLES30.GL_STATIC_DRAW,
       )
@@ -513,7 +556,7 @@ object ProceduralMeshBuilder {
       GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
       GLES30.glBufferData(
         GLES30.GL_ELEMENT_ARRAY_BUFFER,
-        iArray.size * 2,
+        indexCount * Short.SIZE_BYTES,
         indexBuffer,
         GLES30.GL_STATIC_DRAW,
       )
@@ -541,8 +584,6 @@ object ProceduralMeshBuilder {
       GLES30.glBindVertexArray(0)
       GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     }
-
-    val indexCount = acc.indices.size
 
     return MeshBatch(
       vaoId = vaoId,

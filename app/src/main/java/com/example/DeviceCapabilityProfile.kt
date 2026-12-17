@@ -72,6 +72,71 @@ data class QualityDecision(
 )
 
 /**
+ * Samples completed render-and-present work on the GL thread. It deliberately excludes
+ * frame pacing sleeps and warm-up frames, so a requested 30 FPS cap is not misread as
+ * poor renderer performance. This is end-to-end CPU/GLES submission + swap latency,
+ * not a measurement of GPU execution time.
+ *
+ * Each observation covers a bounded 30-frame window. Percentiles are calculated only
+ * once per full window, keeping sorting and policy callbacks off the per-frame path.
+ */
+class FrameTimeQualityMonitor(
+    private val windowSize: Int = DEFAULT_WINDOW_SIZE,
+) {
+    private val samples = FloatArray(windowSize)
+    private var sampleCount = 0
+    private var slowWindows = 0
+    private var stableWindows = 0
+
+    init {
+        require(windowSize >= MIN_WINDOW_SIZE) { "windowSize must be at least $MIN_WINDOW_SIZE" }
+    }
+
+    fun recordFrame(renderAndPresentMs: Float): QualityObservation? {
+        if (!renderAndPresentMs.isFinite() || renderAndPresentMs < 0f) return null
+        samples[sampleCount++] = renderAndPresentMs
+        if (sampleCount < windowSize) return null
+
+        val sorted = samples.copyOf().apply { sort() }
+        val p95Index = ((sorted.lastIndex * 0.95f).toInt()).coerceIn(0, sorted.lastIndex)
+        val p95 = sorted[p95Index]
+        when {
+            p95 >= SLOW_FRAME_P95_MS -> {
+                slowWindows++
+                stableWindows = 0
+            }
+            p95 <= STABLE_FRAME_P95_MS -> {
+                stableWindows++
+                slowWindows = 0
+            }
+            else -> {
+                slowWindows = 0
+                stableWindows = 0
+            }
+        }
+        sampleCount = 0
+        return QualityObservation(
+            frameTimeP95Ms = p95,
+            sustainedSlowWindows = slowWindows,
+            stableWindows = stableWindows,
+        )
+    }
+
+    fun reset() {
+        sampleCount = 0
+        slowWindows = 0
+        stableWindows = 0
+    }
+
+    companion object {
+        const val DEFAULT_WINDOW_SIZE = 30
+        const val MIN_WINDOW_SIZE = 10
+        const val SLOW_FRAME_P95_MS = 40f
+        const val STABLE_FRAME_P95_MS = 22f
+    }
+}
+
+/**
  * Pure capability-driven policy. The same inputs always produce the same result.
  * Hysteresis is represented by window counters supplied by the observer, so this class
  * remains deterministic and trivial to unit test.

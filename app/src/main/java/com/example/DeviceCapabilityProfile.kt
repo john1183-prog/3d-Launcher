@@ -142,8 +142,8 @@ class FrameTimeQualityMonitor(
  * remains deterministic and trivial to unit test.
  */
 object QualityPolicy {
-    private const val SLOW_FRAME_P95_MS = 40f
-    private const val STABLE_FRAME_P95_MS = 22f
+    private const val SLOW_FRAME_P95_MS = FrameTimeQualityMonitor.SLOW_FRAME_P95_MS
+    private const val STABLE_FRAME_P95_MS = FrameTimeQualityMonitor.STABLE_FRAME_P95_MS
     private const val SLOW_WINDOWS_TO_DOWNGRADE = 3
     private const val STABLE_WINDOWS_TO_UPGRADE = 5
 

@@ -85,6 +85,16 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
+            if (backend.equals("GLES", ignoreCase = true)) {
+              "CPU SCOPE  GLES calls + camera matrix; framework buffer swap excluded"
+            } else {
+              "CPU SCOPE  Filament beginFrame through endFrame; includes frame submission"
+            },
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
             "SCHEDULER  $scheduler",
             color = TextMuted,
             fontSize = 10.sp,

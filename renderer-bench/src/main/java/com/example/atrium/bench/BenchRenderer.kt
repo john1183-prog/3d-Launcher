@@ -41,6 +41,7 @@ const val BENCH_WARMUP_DURATION_NS = 3_000_000_000L
 /** Bounded rolling frame-time sample window; avoids unbounded benchmark allocations. */
 class FrameTimeWindow(private val capacity: Int = 240) {
   private val samples = FloatArray(capacity)
+  private val sortedScratch = FloatArray(capacity)
   private var next = 0
   private var size = 0
 
@@ -61,11 +62,14 @@ class FrameTimeWindow(private val capacity: Int = 240) {
 
   fun summary(): FrameTimeSummary {
     if (size == 0) return FrameTimeSummary(0f, 0f, 0f, 0f)
-    val sorted = FloatArray(size) { samples[it] }.also { it.sort() }
-    val average = sorted.sum() / size
+    samples.copyInto(sortedScratch, endIndex = size)
+    sortedScratch.sort(0, size)
+    var total = 0f
+    for (i in 0 until size) total += sortedScratch[i]
+    val average = total / size
     fun percentile(fraction: Float): Float {
       val index = (kotlin.math.ceil(size * fraction).toInt() - 1).coerceIn(0, size - 1)
-      return sorted[index]
+      return sortedScratch[index]
     }
     return FrameTimeSummary(average, percentile(0.50f), percentile(0.95f), percentile(0.99f))
   }

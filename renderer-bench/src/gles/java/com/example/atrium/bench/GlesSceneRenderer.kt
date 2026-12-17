@@ -90,6 +90,7 @@ class GlesSceneRenderer(
       val fps = (frameCount * 1_000_000_000.0 / elapsed).toInt()
       val mesh = lastMesh
       val timing = frameTimes.summary()
+      val cpuTiming = cpuSubmitTimes.summary()
       onStats(
         BenchStats(
           fps = fps,
@@ -97,8 +98,8 @@ class GlesSceneRenderer(
           p50FrameMs = timing.p50Ms,
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
-          cpuSubmitMs = cpuSubmitTimes.summary().averageMs,
-          p95CpuSubmitMs = cpuSubmitTimes.summary().p95Ms,
+          cpuSubmitMs = cpuTiming.averageMs,
+          p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = mesh?.objects?.size ?: 0,
           cards = mesh?.cardCount ?: 0,
           batches = if (indexCount > 0) 1 else 0,

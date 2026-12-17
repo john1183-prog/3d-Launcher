@@ -50,6 +50,9 @@ class GLTextureView(
   @Volatile private var reducedBackdrop = false
   @Volatile private var opaqueOverlayCovered = false
   @Volatile private var activityChecker: (() -> Boolean)? = null
+  @Volatile private var qualityObservationListener: ((QualityObservation) -> Unit)? = null
+  // Accessed only by GLRenderThread; bounded and allocation-light between windows.
+  private val frameTimeQualityMonitor = FrameTimeQualityMonitor()
   private var wakeRequested = false
   private var warmupFramesRemaining = 4
 
@@ -61,6 +64,10 @@ class GLTextureView(
   fun setActivityChecker(checker: () -> Boolean) {
     activityChecker = checker
     requestWake()
+  }
+
+  fun setQualityObservationListener(listener: (QualityObservation) -> Unit) {
+    qualityObservationListener = listener
   }
 
   fun setPowerSaveOrThermal(
@@ -324,6 +331,7 @@ class GLTextureView(
           }
 
           if (needSurfaceCreated) {
+            frameTimeQualityMonitor.reset()
             renderer.onSurfaceCreated(null, null)
             needSurfaceCreated = false
             onGlContextCreated()
@@ -362,7 +370,15 @@ class GLTextureView(
             }
           }
 
-          val elapsedMs = (System.nanoTime() - frameStartNs) / 1_000_000L
+          val renderAndPresentMs = (System.nanoTime() - frameStartNs) / 1_000_000f
+          if (!isWarmup) {
+            frameTimeQualityMonitor.recordFrame(renderAndPresentMs)?.let { observation ->
+              qualityObservationListener?.let { listener ->
+                post { listener(observation) }
+              }
+            }
+          }
+          val elapsedMs = renderAndPresentMs.toLong()
           val animating = isWarmup || (activityChecker?.invoke() ?: true)
           val decision = GLFramePacer.decide(
             isAnimating = animating,

@@ -29,6 +29,8 @@ class GLTextureView(
   private val condition = lock.newCondition()
 
   private var renderThread: GLRenderThread? = null
+  private var isAttachedToWindow = false
+  private var restartWhenThreadExits = false
   private var hasSurface = false
   private var surfaceTexture: SurfaceTexture? = null
   private var surfaceWidth = 0
@@ -95,9 +97,17 @@ class GLTextureView(
   override fun onAttachedToWindow() {
     super.onAttachedToWindow()
     lock.withLock {
-      if (!rendererUnavailable && (renderThread == null || !renderThread!!.isAlive)) {
-        shouldExit = false
-        renderThread = GLRenderThread().apply { start() }
+      isAttachedToWindow = true
+      if (!rendererUnavailable) {
+        if (renderThread == null || !renderThread!!.isAlive) {
+          shouldExit = false
+          restartWhenThreadExits = false
+          renderThread = GLRenderThread().apply { start() }
+        } else if (shouldExit) {
+          // A previous thread may still be unwinding after the bounded detach join.
+          // Let it start exactly one replacement after its EGL resources are gone.
+          restartWhenThreadExits = true
+        }
       }
     }
   }
@@ -105,12 +115,12 @@ class GLTextureView(
   override fun onDetachedFromWindow() {
     val threadToJoin: GLRenderThread?
     lock.withLock {
+      isAttachedToWindow = false
       shouldExit = true
       hasSurface = false
       surfaceTexture = null
       condition.signalAll()
       threadToJoin = renderThread
-      renderThread = null
     }
     if (threadToJoin != null && threadToJoin !== Thread.currentThread()) {
       runCatching { threadToJoin.join(500L) }
@@ -384,6 +394,18 @@ class GLTextureView(
           condition.signalAll()
         }
         releaseDeferredSurfaceTexturesIfReady()
+        lock.withLock {
+          if (restartWhenThreadExits && isAttachedToWindow && !rendererUnavailable) {
+            restartWhenThreadExits = false
+            shouldExit = false
+            GLRenderThread().also {
+              renderThread = it
+              it.start()
+            }
+          } else if (!isAttachedToWindow && renderThread === this) {
+            renderThread = null
+          }
+        }
       }
     }
 

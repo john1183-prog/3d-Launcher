@@ -134,7 +134,7 @@ jobs:
             AVD_CONFIG="$ANDROID_AVD_HOME/test.avd/config.ini"; test -f "$AVD_CONFIG" || { echo "AVD config not found: $AVD_CONFIG" >&2; exit 1; }; sed -i '/^disk.dataPartition.size=/d' "$AVD_CONFIG"; printf '\ndisk.dataPartition.size=2048M\n' >> "$AVD_CONFIG"; grep '^disk.dataPartition.size=' "$AVD_CONFIG"
           disable-animations: true
           script: |
-            set -euo pipefail
+            set -eu
             echo "Checking emulator and package manager health before instrumentation"
             adb wait-for-device
             for attempt in 1 2 3; do

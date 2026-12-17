@@ -385,6 +385,7 @@ class GLAtelierRenderer(
     alertPulse: Float,
   ) {
     val alerts = activeAlertStationIds
+    var lastBoundTextureId = -1
     fun renderBatch(batch: MeshBatch) {
       val r = Color.red(batch.color) / 255f
       val g = Color.green(batch.color) / 255f
@@ -426,8 +427,11 @@ class GLAtelierRenderer(
         else -> 0
       }
       if (texId != 0) {
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+        if (texId != lastBoundTextureId) {
+          GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+          GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+          lastBoundTextureId = texId
+        }
         GLES30.glUniform1i(uHasTexLoc, 1)
       } else {
         GLES30.glUniform1i(uHasTexLoc, 0)

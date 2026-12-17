@@ -75,6 +75,7 @@ class MainActivity : ComponentActivity() {
   private var adaptiveQualityBase = QualityPreset.BALANCED
   private var adaptiveQualityCurrent = QualityPreset.BALANCED
   private var hasQualityBaseline = false
+  private var hasReceivedFrameQualityObservation = false
   private var lastQualityProfile = DeviceCapabilityProfile(
     apiLevel = null,
     supportsGles3 = null,
@@ -1475,8 +1476,10 @@ class MainActivity : ComponentActivity() {
       thermalStatus = thermalStatus,
       powerSaveEnabled = powerSave,
     )
+    val textureLimitBecameAvailable =
+      lastQualityProfile.maxTextureSize == null && profile.maxTextureSize != null
     lastQualityProfile = profile
-    if (!hasQualityBaseline) {
+    if (!hasQualityBaseline || (textureLimitBecameAvailable && !hasReceivedFrameQualityObservation)) {
       adaptiveQualityBase = QualityPolicy.initialPreset(profile.copy(
         thermalStatus = ThermalStatus.NONE,
         powerSaveEnabled = false,
@@ -1512,6 +1515,7 @@ class MainActivity : ComponentActivity() {
 
   private fun applyFrameQualityObservation(observation: QualityObservation) {
     if (!isForegroundResumed || !spatialRendererAvailable || !::renderer.isInitialized) return
+    hasReceivedFrameQualityObservation = true
     val decision = QualityPolicy.decide(
       profile = lastQualityProfile,
       preference = QualityPreference.AUTO,

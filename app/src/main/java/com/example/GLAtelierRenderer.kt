@@ -117,6 +117,7 @@ class GLAtelierRenderer(
 
   // Updated from the UI/policy layer; read only on the GL thread during a frame.
   @Volatile private var qualityPreset: QualityPreset = QualityPreset.BALANCED
+  @Volatile private var maxTextureSize = 0
 
   // Camera state (owned on GL thread)
   private var camX = initialWorld.spawnX
@@ -187,6 +188,9 @@ class GLAtelierRenderer(
   @Volatile private var lastDoorBadges: List<DoorBadgePayload>? = null
 
   override fun onSurfaceCreated(gl: GL10?, config: EGLConfig?) {
+    val textureLimit = IntArray(1)
+    GLES30.glGetIntegerv(GLES30.GL_MAX_TEXTURE_SIZE, textureLimit, 0)
+    maxTextureSize = textureLimit[0].coerceAtLeast(0)
     GLES30.glClearColor(0.07f, 0.06f, 0.05f, 1.0f)
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glEnable(GLES30.GL_CULL_FACE)
@@ -974,6 +978,8 @@ class GLAtelierRenderer(
   fun updateWallPosters(items: List<WallPosterRenderItem>) {
     pendingWallPosters = items
   }
+
+  fun getMaxTextureSize(): Int? = maxTextureSize.takeIf { it > 0 }
 
   fun setQualityPreset(preset: QualityPreset) {
     qualityPreset = preset

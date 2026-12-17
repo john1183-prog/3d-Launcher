@@ -113,6 +113,14 @@ object QualityPolicy {
             ThermalStatus.SHUTDOWN,
         ) || !profile.rendererHealthy
 
+        if (profile.powerSaveEnabled) {
+            return QualityDecision(
+                preset = QualityPreset.ECO,
+                reason = "power-save",
+                temporarilyReduced = true,
+            )
+        }
+
         val preferred = when (preference) {
             QualityPreference.ECO -> QualityPreset.ECO
             QualityPreference.BALANCED -> QualityPreset.BALANCED

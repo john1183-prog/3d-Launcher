@@ -203,7 +203,10 @@ class FilamentBenchRenderer(
 
   override fun pick(x: Float, y: Float, width: Int, height: Int): String? {
     val hit = cameraRig.pick(sceneModel.snapshot(), x, y, width, height) ?: return null
-    selectedId = hit.id
+    if (selectedId != hit.id) {
+      selectedId = hit.id
+      rebuildGeometry()
+    }
     requestFrame()
     return hit.label
   }

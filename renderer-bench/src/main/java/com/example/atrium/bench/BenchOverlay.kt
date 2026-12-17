@@ -100,6 +100,12 @@ fun BenchOverlay(
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 3.dp),
           )
+          Text(
+            "STATISTICS  rolling 240-frame window · nearest-rank percentiles · 3 s warm-up",
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
         }
       }
 

@@ -462,62 +462,82 @@ object ProceduralMeshBuilder {
     val vboId = buffers[0]
     val iboId = buffers[1]
 
-    val vArray = FloatArray(acc.vertices.size) { acc.vertices[it] }
-    val iArray = ShortArray(acc.indices.size) { acc.indices[it] }
+    try {
+      check(vaoId != 0) { "Unable to allocate GLES vertex array" }
+      check(vboId != 0) { "Unable to allocate GLES vertex buffer" }
+      check(iboId != 0) { "Unable to allocate GLES index buffer" }
 
-    val vertexBuffer: FloatBuffer = ByteBuffer
-      .allocateDirect(vArray.size * 4)
-      .order(ByteOrder.nativeOrder())
-      .asFloatBuffer()
-      .apply {
-        put(vArray)
-        position(0)
+      val vArray = FloatArray(acc.vertices.size) { acc.vertices[it] }
+      val iArray = ShortArray(acc.indices.size) { acc.indices[it] }
+
+      val vertexBuffer: FloatBuffer = ByteBuffer
+        .allocateDirect(vArray.size * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+          put(vArray)
+          position(0)
+        }
+
+      val indexBuffer: ShortBuffer = ByteBuffer
+        .allocateDirect(iArray.size * 2)
+        .order(ByteOrder.nativeOrder())
+        .asShortBuffer()
+        .apply {
+          put(iArray)
+          position(0)
+        }
+
+      GLES30.glBindVertexArray(vaoId)
+
+      GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
+      GLES30.glBufferData(
+        GLES30.GL_ARRAY_BUFFER,
+        vArray.size * 4,
+        vertexBuffer,
+        GLES30.GL_STATIC_DRAW,
+      )
+
+      GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
+      GLES30.glBufferData(
+        GLES30.GL_ELEMENT_ARRAY_BUFFER,
+        iArray.size * 2,
+        indexBuffer,
+        GLES30.GL_STATIC_DRAW,
+      )
+
+      val stride = FLOATS_PER_VERTEX * 4
+      GLES30.glEnableVertexAttribArray(0)
+      GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
+
+      GLES30.glEnableVertexAttribArray(1)
+      GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
+
+      GLES30.glEnableVertexAttribArray(2)
+      GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
+    } catch (error: Throwable) {
+      // A partially-created batch must not leak GPU handles when allocation or upload fails.
+      GLES30.glBindVertexArray(0)
+      GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+      if (vaoId != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
+      val allocatedBuffers = intArrayOf(vboId, iboId).filter { it != 0 }.toIntArray()
+      if (allocatedBuffers.isNotEmpty()) {
+        GLES30.glDeleteBuffers(allocatedBuffers.size, allocatedBuffers, 0)
       }
+      throw error
+    } finally {
+      GLES30.glBindVertexArray(0)
+      GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+    }
 
-    val indexBuffer: ShortBuffer = ByteBuffer
-      .allocateDirect(iArray.size * 2)
-      .order(ByteOrder.nativeOrder())
-      .asShortBuffer()
-      .apply {
-        put(iArray)
-        position(0)
-      }
-
-    GLES30.glBindVertexArray(vaoId)
-
-    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
-    GLES30.glBufferData(
-      GLES30.GL_ARRAY_BUFFER,
-      vArray.size * 4,
-      vertexBuffer,
-      GLES30.GL_STATIC_DRAW,
-    )
-
-    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
-    GLES30.glBufferData(
-      GLES30.GL_ELEMENT_ARRAY_BUFFER,
-      iArray.size * 2,
-      indexBuffer,
-      GLES30.GL_STATIC_DRAW,
-    )
-
-    val stride = FLOATS_PER_VERTEX * 4
-    GLES30.glEnableVertexAttribArray(0)
-    GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-
-    GLES30.glEnableVertexAttribArray(1)
-    GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-
-    GLES30.glEnableVertexAttribArray(2)
-    GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
-
-    GLES30.glBindVertexArray(0)
+    val vArraySize = acc.vertices.size
+    val indexCount = acc.indices.size
 
     return MeshBatch(
       vaoId = vaoId,
       vboId = vboId,
       iboId = iboId,
-      indexCount = iArray.size,
+      indexCount = indexCount,
       color = key.color,
       textureKind = key.textureKind,
       baseEmissive = key.baseEmissive,

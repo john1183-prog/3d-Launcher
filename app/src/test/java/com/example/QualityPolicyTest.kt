@@ -9,8 +9,8 @@ class QualityPolicyTest {
     @Test
     fun frameMonitorEmitsOnlyCompleteWindowsAndIgnoresInvalidSamples() {
         val monitor = FrameTimeQualityMonitor(windowSize = 10)
-        repeat(9) { assertEquals(null, monitor.recordFrame(16f)) }
-        assertEquals(null, monitor.recordFrame(Float.NaN))
+        repeat(9) { assertTrue(monitor.recordFrame(16f) == null) }
+        assertTrue(monitor.recordFrame(Float.NaN) == null)
         val observation = monitor.recordFrame(16f)
         assertEquals(16f, observation?.frameTimeP95Ms ?: -1f, 0.001f)
         assertEquals(0, observation?.sustainedSlowWindows)
@@ -43,7 +43,7 @@ class QualityPolicyTest {
         val monitor = FrameTimeQualityMonitor(windowSize = 10)
         repeat(10) { monitor.recordFrame(48f) }
         monitor.reset()
-        repeat(9) { assertEquals(null, monitor.recordFrame(16f)) }
+        repeat(9) { assertTrue(monitor.recordFrame(16f) == null) }
         val observation = monitor.recordFrame(16f)
         assertEquals(1, observation?.stableWindows)
         assertEquals(0, observation?.sustainedSlowWindows)

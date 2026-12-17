@@ -1466,11 +1466,9 @@ class MainActivity : ComponentActivity() {
       preference = QualityPreference.AUTO,
       current = adaptiveQualityBase,
     )
-    // Battery saver is an explicit user/system request to reduce work. Critical thermal
-    // states are handled by QualityPolicy even if the selected baseline is higher.
-    val effectivePreset = if (powerSave) QualityPreset.ECO else decision.preset
+    // The policy applies battery-saver and critical-thermal constraints to every preset.
     if (::renderer.isInitialized && spatialRendererAvailable) {
-      renderer.setQualityPreset(effectivePreset)
+      renderer.setQualityPreset(decision.preset)
     }
 
     val thermalThrottled = thermalLabel == "THERMAL ECO" || animatorZero

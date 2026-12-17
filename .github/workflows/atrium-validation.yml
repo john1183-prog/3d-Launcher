@@ -1,8 +1,7 @@
 name: Atrium Automated Validation
 
 on:
-  push:
-    branches: ["rewrite/atrium-lightweight-v2"]
+  # Emulator validation is expensive; run manually for milestones or on pull requests.
   pull_request:
     branches: ["rewrite/atrium-lightweight-v2"]
   workflow_dispatch:

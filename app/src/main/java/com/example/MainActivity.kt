@@ -320,23 +320,39 @@ class MainActivity : ComponentActivity() {
       applyWindowBrightness(initialLamp)
     }
 
-    glTextureView = GLTextureView(this, renderer) { reason ->
-      spatialRendererAvailable = false
-      runOnUiThread {
-        if (isFinishing || isDestroyed) return@runOnUiThread
-        router.setHomeViewMode(HomeViewMode.EASY_HOME)
-        glTextureView.visibility = View.GONE
-        uiState.update {
-          it.copy(
-            viewMode = HomeViewMode.EASY_HOME,
-            isRoomDockOpen = false,
-            isMoreToolsOpen = false,
-            isEyeLevelPanelOpen = false,
-            statusBanner = "3D mode unavailable. 2D home is active. $reason",
-          )
+    glTextureView = GLTextureView(
+      context = this,
+      renderer = renderer,
+      onRendererUnavailable = { reason ->
+        spatialRendererAvailable = false
+        runOnUiThread {
+          if (isFinishing || isDestroyed) return@runOnUiThread
+          router.setHomeViewMode(HomeViewMode.EASY_HOME)
+          glTextureView.visibility = View.GONE
+          uiState.update {
+            it.copy(
+              viewMode = HomeViewMode.EASY_HOME,
+              isRoomDockOpen = false,
+              isMoreToolsOpen = false,
+              isEyeLevelPanelOpen = false,
+              statusBanner = "3D mode unavailable. 2D home is active. $reason",
+            )
+          }
         }
-      }
-    }.apply {
+      },
+      onGlContextCreated = {
+        runOnUiThread {
+          if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
+          // GPU resources were recreated. Re-query lightweight source data and regenerate
+          // transient bitmaps rather than retaining duplicate bitmap caches across context loss.
+          refreshAppsAndCompoundAsync()
+          pushTelemetryToRendererAsync()
+          pushWallWidgetsToRenderer()
+          pushWallPostersToRendererAsync()
+          syncPowerAndThermalState()
+        }
+      },
+    ).apply {
       setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
       setPowerSaveOrThermal(
         isPowerSave = false,

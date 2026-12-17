@@ -22,6 +22,7 @@ class GLTextureView(
   context: Context,
   private val renderer: GLSurfaceView.Renderer,
   private val onRendererUnavailable: (String) -> Unit = {},
+  private val onGlContextCreated: () -> Unit = {},
 ) : TextureView(context), TextureView.SurfaceTextureListener {
 
   private val lock = ReentrantLock()
@@ -287,6 +288,7 @@ class GLTextureView(
           if (needSurfaceCreated) {
             renderer.onSurfaceCreated(null, null)
             needSurfaceCreated = false
+            onGlContextCreated()
           }
 
           if (needResize) {

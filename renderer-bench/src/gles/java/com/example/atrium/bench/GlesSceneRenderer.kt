@@ -19,7 +19,7 @@ class GlesSceneRenderer(
   private var height = 1
   private var program = 0
   private var mvpLocation = -1
-  private var timeLocation = -1
+  private var animationLocation = -1
   private var vertexBufferId = 0
   private var indexBufferId = 0
   private var indexCount = 0
@@ -40,6 +40,7 @@ class GlesSceneRenderer(
     program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
     mvpLocation = GLES30.glGetUniformLocation(program, "uMvp")
     timeLocation = GLES30.glGetUniformLocation(program, "uTime")
+    animationLocation = GLES30.glGetUniformLocation(program, "uPulseEnabled")
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
@@ -76,6 +77,7 @@ class GlesSceneRenderer(
 
     GLES30.glUniformMatrix4fv(mvpLocation, 1, false, mvp, 0)
     GLES30.glUniform1f(timeLocation, (now - startNs) / 1_000_000_000f)
+    GLES30.glUniform1f(animationLocation, if (isAnimating) 1f else 0f)
 
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)
     val stride = 7 * 4
@@ -214,9 +216,10 @@ void main() {
 precision mediump float;
 in vec4 vColor;
 uniform float uTime;
+uniform float uPulseEnabled;
 out vec4 fragColor;
 void main() {
-  float pulse = 0.96 + 0.04 * sin(uTime * 1.8);
+  float pulse = uPulseEnabled > 0.5 ? (0.96 + 0.04 * sin(uTime * 1.8)) : 1.0;
   fragColor = vec4(vColor.rgb * pulse, vColor.a);
 }
 """

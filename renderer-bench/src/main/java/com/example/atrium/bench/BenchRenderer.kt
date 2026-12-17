@@ -36,6 +36,8 @@ data class FrameTimeSummary(
   val p99Ms: Float,
 )
 
+const val BENCH_WARMUP_DURATION_NS = 3_000_000_000L
+
 /** Bounded rolling frame-time sample window; avoids unbounded benchmark allocations. */
 class FrameTimeWindow(private val capacity: Int = 240) {
   private val samples = FloatArray(capacity)
@@ -46,6 +48,11 @@ class FrameTimeWindow(private val capacity: Int = 240) {
     samples[next] = frameMs.coerceIn(0.1f, 200f)
     next = (next + 1) % capacity
     if (size < capacity) size++
+  }
+
+  fun clear() {
+    next = 0
+    size = 0
   }
 
   fun summary(): FrameTimeSummary {

@@ -62,6 +62,7 @@ class FilamentBenchRenderer(
   private var selectedId = -1
   private var lastFrameNs = 0L
   private var lastStatsNs = 0L
+  private var warmupUntilNs = 0L
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
   private val frameTimes = FrameTimeWindow()
@@ -99,6 +100,13 @@ class FilamentBenchRenderer(
       override fun onNativeWindowChanged(surface: Surface) {
         swapChain?.let { engine.destroySwapChain(it) }
         swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
+        warmupUntilNs = System.nanoTime() + BENCH_WARMUP_DURATION_NS
+        lastFrameNs = 0L
+        lastStatsNs = warmupUntilNs
+        frameCount = 0
+        frameTimeTotalMs = 0f
+        frameTimes.clear()
+        cpuSubmitTimes.clear()
         requestFrame()
       }
 
@@ -317,27 +325,36 @@ class FilamentBenchRenderer(
 
   private fun renderFrame(frameTimeNanos: Long) {
     val chain = swapChain
-    val submitStartNs = System.nanoTime()
-    if (chain != null && uiHelper.isReadyToRender && filamentRenderer.beginFrame(chain, frameTimeNanos)) {
-      val seconds = frameTimeNanos / 1_000_000_000.0
-      val pulse = if (animating) (0.96 + 0.04 * sin(seconds * 1.8)).toFloat() else 1f
-      materialInstance.setParameter("pulse", pulse)
-      updateCamera()
-      filamentRenderer.render(filamentView)
-      filamentRenderer.endFrame()
-      cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
-      recordFrame(frameTimeNanos)
+    if (chain != null && uiHelper.isReadyToRender) {
+      // Include beginFrame, camera setup, render submission, and endFrame in the CPU window.
+      val submitStartNs = System.nanoTime()
+      if (filamentRenderer.beginFrame(chain, frameTimeNanos)) {
+        val seconds = frameTimeNanos / 1_000_000_000.0
+        val pulse = if (animating) (0.96 + 0.04 * sin(seconds * 1.8)).toFloat() else 1f
+        materialInstance.setParameter("pulse", pulse)
+        updateCamera()
+        filamentRenderer.render(filamentView)
+        filamentRenderer.endFrame()
+        if (frameTimeNanos >= warmupUntilNs) {
+          cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
+        }
+        recordFrame(frameTimeNanos)
+      }
     }
     if (animating) requestFrame()
   }
 
   private fun recordFrame(now: Long) {
-    val dt = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    if (now < warmupUntilNs) {
+      lastFrameNs = now
+      return
+    }
+    val dt = if (lastFrameNs == 0L || lastFrameNs < warmupUntilNs) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
     lastFrameNs = now
     frameTimes.add(dt)
     frameCount++
     frameTimeTotalMs += dt
-    if (lastStatsNs == 0L) lastStatsNs = now
+    if (lastStatsNs == 0L) lastStatsNs = warmupUntilNs
     if (now - lastStatsNs >= 1_000_000_000L) {
       val fps = (frameCount * 1_000_000_000.0 / (now - lastStatsNs).coerceAtLeast(1L)).toInt()
       val timing = frameTimes.summary()

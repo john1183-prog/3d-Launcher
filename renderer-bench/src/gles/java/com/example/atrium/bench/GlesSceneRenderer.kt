@@ -32,6 +32,7 @@ class GlesSceneRenderer(
   private val frameTimes = FrameTimeWindow()
   private val cpuSubmitTimes = FrameTimeWindow()
   private var startNs = 0L
+  private var warmupUntilNs = 0L
   private val mvp = FloatArray(16)
   private var lastMesh: BenchMeshData? = null
 
@@ -44,8 +45,13 @@ class GlesSceneRenderer(
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
     sceneVersion = -1
     startNs = System.nanoTime()
-    lastStatsNs = startNs
+    warmupUntilNs = startNs + BENCH_WARMUP_DURATION_NS
+    lastStatsNs = warmupUntilNs
     lastFrameNs = startNs
+    frameCount = 0
+    frameTimeTotalMs = 0f
+    frameTimes.clear()
+    cpuSubmitTimes.clear()
     rebuildMesh()
   }
 
@@ -57,14 +63,14 @@ class GlesSceneRenderer(
 
   override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
     val now = System.nanoTime()
-    val dtMs = if (lastFrameNs == 0L) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    val dtMs = if (lastFrameNs == 0L || lastFrameNs < warmupUntilNs) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
     lastFrameNs = now
-    frameTimes.add(dtMs)
     if (scene.version != sceneVersion) rebuildMesh()
 
+    // Include camera matrix generation in the CPU frame-submission window, matching Filament.
+    val submitStartNs = System.nanoTime()
     val vp = camera.viewProjection(width, height)
     System.arraycopy(vp, 0, mvp, 0, 16)
-    val submitStartNs = System.nanoTime()
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
     GLES30.glUseProgram(program)
 
@@ -79,13 +85,17 @@ class GlesSceneRenderer(
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 6 * 4)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
     GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
-    cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
+    val cpuSubmitMs = (System.nanoTime() - submitStartNs) / 1_000_000f
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
 
-    frameCount++
-    frameTimeTotalMs += dtMs
-    if (now - lastStatsNs >= 1_000_000_000L) {
+    if (now >= warmupUntilNs) {
+      frameTimes.add(dtMs)
+      cpuSubmitTimes.add(cpuSubmitMs)
+      frameCount++
+      frameTimeTotalMs += dtMs
+    }
+    if (now >= warmupUntilNs && now - lastStatsNs >= 1_000_000_000L) {
       val elapsed = (now - lastStatsNs).coerceAtLeast(1L)
       val fps = (frameCount * 1_000_000_000.0 / elapsed).toInt()
       val mesh = lastMesh

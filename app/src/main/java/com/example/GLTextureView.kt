@@ -10,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLSurfaceView
 import android.util.Log
 import android.view.TextureView
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
 
@@ -53,6 +54,7 @@ class GLTextureView(
   @Volatile private var qualityObservationListener: ((QualityObservation) -> Unit)? = null
   // Accessed only by GLRenderThread; bounded and allocation-light between windows.
   private val frameTimeQualityMonitor = FrameTimeQualityMonitor()
+  private val qualityMonitorResetRequested = AtomicBoolean(true)
   private var wakeRequested = false
   private var warmupFramesRemaining = 4
 
@@ -137,6 +139,7 @@ class GLTextureView(
 
   fun onResume() {
     if (rendererUnavailable) return
+    qualityMonitorResetRequested.set(true)
     lock.withLock {
       paused = false
       wakeRequested = true
@@ -150,6 +153,7 @@ class GLTextureView(
   }
 
   fun onPause() {
+    qualityMonitorResetRequested.set(true)
     lock.withLock {
       paused = true
       condition.signalAll()
@@ -332,6 +336,7 @@ class GLTextureView(
 
           if (needSurfaceCreated) {
             frameTimeQualityMonitor.reset()
+            qualityMonitorResetRequested.set(false)
             renderer.onSurfaceCreated(null, null)
             needSurfaceCreated = false
             onGlContextCreated()
@@ -371,6 +376,9 @@ class GLTextureView(
           }
 
           val renderAndPresentMs = (System.nanoTime() - frameStartNs) / 1_000_000f
+          if (qualityMonitorResetRequested.getAndSet(false)) {
+            frameTimeQualityMonitor.reset()
+          }
           if (!isWarmup) {
             frameTimeQualityMonitor.recordFrame(renderAndPresentMs)?.let { observation ->
               qualityObservationListener?.let { listener ->

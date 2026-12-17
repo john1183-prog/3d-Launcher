@@ -348,12 +348,12 @@ class MainActivity : ComponentActivity() {
         if (hasCreatedGlContext) {
           runOnUiThread {
             if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
-          // GPU resources were recreated. Re-query lightweight source data and regenerate
-          // transient bitmaps rather than retaining duplicate bitmap caches across context loss.
-          refreshAppsAndCompoundAsync()
-          pushTelemetryToRendererAsync()
-          pushWallWidgetsToRenderer()
-          pushWallPostersToRendererAsync()
+            // GPU resources were recreated. Re-query lightweight source data and regenerate
+            // transient bitmaps rather than retaining duplicate bitmap caches across context loss.
+            refreshAppsAndCompoundAsync()
+            pushTelemetryToRendererAsync()
+            pushWallWidgetsToRenderer()
+            pushWallPostersToRendererAsync()
             syncPowerAndThermalState()
           }
         } else {

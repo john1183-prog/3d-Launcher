@@ -1,5 +1,6 @@
 package com.example
 
+import android.app.ActivityManager
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.BroadcastReceiver
@@ -70,6 +71,8 @@ class MainActivity : ComponentActivity() {
   private var isForegroundResumed = false
   private var lastHomeIntentElapsedMs = -1L
   @Volatile private var spatialRendererAvailable = true
+  // Static capability baseline; frame-time adaptation will refine this after measurement.
+  private var adaptiveQualityBase = QualityPreset.BALANCED
 
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
@@ -1410,22 +1413,66 @@ class MainActivity : ComponentActivity() {
 
   private fun syncPowerAndThermalState() {
     val pm = getSystemService(Context.POWER_SERVICE) as? PowerManager
+    val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager
     val powerSave = pm?.isPowerSaveMode == true
     val animatorZero = runCatching {
       Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
     }.getOrDefault(false)
-    val thermalLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+
+    val thermalStatus = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       when (pm?.currentThermalStatus) {
-        PowerManager.THERMAL_STATUS_SEVERE,
-        PowerManager.THERMAL_STATUS_CRITICAL,
-        PowerManager.THERMAL_STATUS_EMERGENCY,
-        PowerManager.THERMAL_STATUS_SHUTDOWN -> "THERMAL ECO"
-        PowerManager.THERMAL_STATUS_MODERATE -> "WARM"
-        else -> null
+        PowerManager.THERMAL_STATUS_NONE -> ThermalStatus.NONE
+        PowerManager.THERMAL_STATUS_LIGHT -> ThermalStatus.LIGHT
+        PowerManager.THERMAL_STATUS_MODERATE -> ThermalStatus.MODERATE
+        PowerManager.THERMAL_STATUS_SEVERE -> ThermalStatus.SEVERE
+        PowerManager.THERMAL_STATUS_CRITICAL -> ThermalStatus.CRITICAL
+        PowerManager.THERMAL_STATUS_EMERGENCY -> ThermalStatus.EMERGENCY
+        PowerManager.THERMAL_STATUS_SHUTDOWN -> ThermalStatus.SHUTDOWN
+        else -> ThermalStatus.UNKNOWN
       }
     } else {
-      null
+      ThermalStatus.UNKNOWN
     }
+
+    val thermalLabel = when (thermalStatus) {
+      ThermalStatus.SEVERE,
+      ThermalStatus.CRITICAL,
+      ThermalStatus.EMERGENCY,
+      ThermalStatus.SHUTDOWN -> "THERMAL ECO"
+      ThermalStatus.MODERATE -> "WARM"
+      else -> null
+    }
+
+    val profile = DeviceCapabilityProfile(
+      apiLevel = Build.VERSION.SDK_INT,
+      // The production view requests an OpenGL ES 3 context; a failed renderer is
+      // handled separately by the existing 2D fallback path.
+      supportsGles3 = true,
+      // Queried on the GL thread after context creation in a later measurement pass.
+      maxTextureSize = null,
+      memoryClassMb = activityManager?.memoryClass,
+      isLowRamDevice = activityManager?.isLowRamDevice,
+      refreshRateHz = runCatching { windowManager.defaultDisplay.refreshRate }.getOrNull(),
+      rendererHealthy = spatialRendererAvailable,
+      thermalStatus = thermalStatus,
+      powerSaveEnabled = powerSave,
+    )
+    adaptiveQualityBase = QualityPolicy.initialPreset(profile.copy(
+      thermalStatus = ThermalStatus.NONE,
+      powerSaveEnabled = false,
+    ))
+    val decision = QualityPolicy.decide(
+      profile = profile,
+      preference = QualityPreference.AUTO,
+      current = adaptiveQualityBase,
+    )
+    // Battery saver is an explicit user/system request to reduce work. Critical thermal
+    // states are handled by QualityPolicy even if the selected baseline is higher.
+    val effectivePreset = if (powerSave) QualityPreset.ECO else decision.preset
+    if (::renderer.isInitialized && spatialRendererAvailable) {
+      renderer.setQualityPreset(effectivePreset)
+    }
+
     val thermalThrottled = thermalLabel == "THERMAL ECO" || animatorZero
     uiState.update {
       it.copy(

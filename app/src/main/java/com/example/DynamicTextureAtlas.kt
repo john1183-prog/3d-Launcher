@@ -273,6 +273,7 @@ class DynamicTextureAtlas {
       } else {
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
+        check(ids[0] != 0) { "Unable to allocate GLES texture for socket ${slot.socketPropId}" }
         socketTextureIds[slot.socketPropId] = ids[0]
         ids[0]
       }
@@ -290,6 +291,7 @@ class DynamicTextureAtlas {
       } else {
         val ids = IntArray(1)
         GLES30.glGenTextures(1, ids, 0)
+        check(ids[0] != 0) { "Unable to allocate GLES texture for AI crystal ${slot.propId}" }
         aiCrystalTextureIds[slot.propId] = ids[0]
         ids[0]
       }
@@ -712,6 +714,7 @@ class DynamicTextureAtlas {
     } else {
       val ids = IntArray(1)
       GLES30.glGenTextures(1, ids, 0)
+      check(ids[0] != 0) { "Unable to allocate GLES texture for ${kind}" }
       textureIds[kind] = ids[0]
       ids[0]
     }

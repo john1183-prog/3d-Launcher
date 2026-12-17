@@ -37,6 +37,13 @@ object ProceduralMeshBuilder {
     val vertices = ArrayList<Float>(512)
     val indices = ArrayList<Short>(256)
 
+    private fun ensureUnsignedShortVertexCapacity(additionalVertices: Int) {
+      val currentVertices = vertices.size / FLOATS_PER_VERTEX
+      require(additionalVertices >= 0 && currentVertices + additionalVertices <= 65_536) {
+        "Mesh batch exceeds the 16-bit index limit: $currentVertices + $additionalVertices vertices"
+      }
+    }
+
     fun addBox(box: BoxSpec, isTiledSurface: Boolean) {
       val x0 = box.minX
       val y0 = box.minY
@@ -56,6 +63,7 @@ object ProceduralMeshBuilder {
         dxp: Float, dyp: Float, dzp: Float, du: Float, dv: Float,
         nx: Float, ny: Float, nz: Float,
       ) {
+        ensureUnsignedShortVertexCapacity(4)
         val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
         fun addV(px: Float, py: Float, pz: Float, u: Float, v: Float) {
           vertices.add(px)
@@ -142,6 +150,7 @@ object ProceduralMeshBuilder {
      * Emits a soft dark floor-contact ambient occlusion quad beneath grounded furniture.
      */
     fun addContactShadowQuad(minX: Float, floorY: Float, minZ: Float, maxX: Float, maxZ: Float) {
+      ensureUnsignedShortVertexCapacity(4)
       val y = floorY + 0.004f
       val base = (vertices.size / FLOATS_PER_VERTEX).toShort()
       fun addV(px: Float, pz: Float, u: Float, v: Float) {
@@ -171,6 +180,9 @@ object ProceduralMeshBuilder {
      * Generates a 3D heightfield terrain mesh for the Topographic Map Table.
      */
     fun addTerrainGrid(box: BoxSpec, steps: Int = 10) {
+      require(steps > 0) { "Terrain grid steps must be positive" }
+      val gridSide = steps + 1
+      ensureUnsignedShortVertexCapacity(gridSide * gridSide)
       val x0 = box.minX
       val x1 = box.maxX
       val z0 = box.minZ

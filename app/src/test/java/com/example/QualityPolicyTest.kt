@@ -73,6 +73,12 @@ class QualityPolicyTest {
     }
 
     @Test
+    fun constrainedTextureLimitStartsEco() {
+        val constrained = DeviceCapabilityProfile(35, true, 2048, 384, false, 60f)
+        assertEquals(QualityPreset.ECO, QualityPolicy.initialPreset(constrained))
+    }
+
+    @Test
     fun expressiveRequiresSeveralIndependentCapabilitySignals() {
         val capable = DeviceCapabilityProfile(35, true, 8192, 768, false, 120f)
         assertEquals(QualityPreset.EXPRESSIVE, QualityPolicy.initialPreset(capable))

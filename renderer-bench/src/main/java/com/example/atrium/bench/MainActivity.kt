@@ -42,6 +42,11 @@ class MainActivity : ComponentActivity() {
         BenchOverlay(
           backend = if (BuildConfig.BACKEND == "filament") "FILAMENT / OPENGL" else "GLES 3.0",
           surface = BuildConfig.SURFACE,
+          scheduler = when {
+            BuildConfig.BACKEND == "filament" -> "Choreographer / UI thread"
+            BuildConfig.SURFACE == "textureview" -> "EGL render thread"
+            else -> "GLSurfaceView GL thread"
+          },
           stats = stats,
           selected = selected,
           animating = animating,

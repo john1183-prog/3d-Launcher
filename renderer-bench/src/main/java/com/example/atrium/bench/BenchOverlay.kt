@@ -36,6 +36,7 @@ private val TextMuted = Color(0xFFB4BEC4)
 fun BenchOverlay(
   backend: String,
   surface: String,
+  scheduler: String,
   stats: BenchStats,
   selected: String,
   animating: Boolean,
@@ -79,6 +80,12 @@ fun BenchOverlay(
           )
           Text(
             "CPU SUBMIT  AVG ${if (stats.cpuSubmitMs > 0f) String.format("%.2f", stats.cpuSubmitMs) else "—"} ms   ·   P95 ${if (stats.p95CpuSubmitMs > 0f) String.format("%.2f", stats.p95CpuSubmitMs) else "—"} ms  (not GPU time)",
+            color = TextMuted,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
+            "SCHEDULER  $scheduler",
             color = TextMuted,
             fontSize = 10.sp,
             modifier = Modifier.padding(top = 3.dp),

@@ -77,6 +77,24 @@ object ProceduralMeshBuilder {
       values[size++] = value
     }
 
+    fun addTriangle(a: Short, b: Short, c: Short) {
+      ensureCapacity(size + 3)
+      values[size++] = a
+      values[size++] = b
+      values[size++] = c
+    }
+
+    /** Preserves the existing two-triangle quad winding: (a,b,c), (a,c,d). */
+    fun addQuad(a: Short, b: Short, c: Short, d: Short) {
+      ensureCapacity(size + 6)
+      values[size++] = a
+      values[size++] = b
+      values[size++] = c
+      values[size++] = a
+      values[size++] = c
+      values[size++] = d
+    }
+
     private fun ensureCapacity(required: Int) {
       if (required <= values.size) return
       var next = values.size.coerceAtLeast(1)
@@ -127,12 +145,12 @@ object ProceduralMeshBuilder {
         addV(cx, cy, cz, cu, cv)
         addV(dxp, dyp, dzp, du, dv)
 
-        indices.add(base)
-        indices.add((base + 1).toShort())
-        indices.add((base + 2).toShort())
-        indices.add(base)
-        indices.add((base + 2).toShort())
-        indices.add((base + 3).toShort())
+        indices.addQuad(
+          base,
+          (base + 1).toShort(),
+          (base + 2).toShort(),
+          (base + 3).toShort(),
+        )
       }
 
       val tileScale = 0.65f
@@ -208,12 +226,12 @@ object ProceduralMeshBuilder {
       addV(maxX, minZ, 1f, 0f)
       addV(minX, minZ, 0f, 0f)
 
-      indices.add(base)
-      indices.add((base + 1).toShort())
-      indices.add((base + 2).toShort())
-      indices.add(base)
-      indices.add((base + 2).toShort())
-      indices.add((base + 3).toShort())
+      indices.addQuad(
+        base,
+        (base + 1).toShort(),
+        (base + 2).toShort(),
+        (base + 3).toShort(),
+      )
     }
 
     /**
@@ -264,12 +282,8 @@ object ProceduralMeshBuilder {
           val i1 = (baseVertex + iz * row + ix + 1).toShort()
           val i2 = (baseVertex + (iz + 1) * row + ix).toShort()
           val i3 = (baseVertex + (iz + 1) * row + ix + 1).toShort()
-          indices.add(i0)
-          indices.add(i2)
-          indices.add(i1)
-          indices.add(i1)
-          indices.add(i2)
-          indices.add(i3)
+          indices.addTriangle(i0, i2, i1)
+          indices.addTriangle(i1, i2, i3)
         }
       }
     }

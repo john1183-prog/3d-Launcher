@@ -43,6 +43,16 @@ class ProceduralAtlasTest {
   }
 
   @Test
+  fun uvRowsMatchBottomLeftOpenGlTextureOrigin() {
+    val topRowTile = ProceduralAtlas.uvRectForObject(0)
+    val bottomRowTile = ProceduralAtlas.uvRectForObject(12)
+    assertTrue(topRowTile.minV > 0.75f)
+    assertTrue(topRowTile.maxV < 1f)
+    assertTrue(bottomRowTile.minV > 0f)
+    assertTrue(bottomRowTile.maxV < 0.25f)
+  }
+
+  @Test
   fun idsRepeatAcrossSixteenAtlasTiles() {
     assertEquals(ProceduralAtlas.uvRectForObject(3), ProceduralAtlas.uvRectForObject(19))
     assertEquals(ProceduralAtlas.uvRectForObject(0), ProceduralAtlas.uvRectForObject(-16))

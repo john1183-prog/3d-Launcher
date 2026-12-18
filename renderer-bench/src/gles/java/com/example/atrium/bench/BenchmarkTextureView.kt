@@ -390,9 +390,17 @@ class BenchmarkTextureView(
       val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
       if (display == EGL14.EGL_NO_DISPLAY) return false
       val version = IntArray(2)
-      if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
+      if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
+        Log.e(TAG, "Unable to initialize EGL display: ${EGL14.eglGetError()}")
+        return false
+      }
 
-      val config = chooseEglConfig(display) ?: return false
+      val config = chooseEglConfig(display)
+      if (config == null) {
+        Log.e(TAG, "No compatible EGL ES 3 window config: ${EGL14.eglGetError()}")
+        EGL14.eglTerminate(display)
+        return false
+      }
       val context = EGL14.eglCreateContext(
         display,
         config,
@@ -401,7 +409,9 @@ class BenchmarkTextureView(
         0,
       )
       if (context == EGL14.EGL_NO_CONTEXT) {
-        Log.e(TAG, "Unable to create EGL context: ${EGL14.eglGetError()}")
+        val error = EGL14.eglGetError()
+        EGL14.eglTerminate(display)
+        Log.e(TAG, "Unable to create EGL context: $error")
         return false
       }
 

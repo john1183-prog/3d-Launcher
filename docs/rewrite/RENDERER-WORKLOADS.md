@@ -7,7 +7,7 @@ Do not select a production renderer from the geometry-only baseline. A renderer 
 ## Workload A: geometry and submission baseline
 
 - Deterministic room made from box geometry.
-- Position + vertex-colour data, one material, one indexed draw submission.
+- Position + vertex-colour data, one material, one indexed draw submission. The shared mesh now also carries UV0, but Workload A's shaders/material ignore it.
 - No texture sampling, transparency, shadows, or post-processing.
 - Purpose: isolate baseline scene submission, vertex processing, and surface composition overhead.
 
@@ -53,4 +53,4 @@ Implement as a second selectable scenario in the same benchmark APK. Both backen
 
 ## Current status
 
-Workload A is implemented. Workload B is specified but not yet implemented or measured. No renderer winner is declared until both workloads have valid device measurements.
+Workload A remains the active rendered workload. The deterministic RGBA8 atlas generator is implemented in `ProceduralAtlas.kt`, with coverage for byte count, deterministic output, opaque alpha, pattern variation, and UV tile mapping. The shared scene mesh now carries UV0 in a nine-float position/color/UV layout, with tests for UV bounds, index validity, and the built-in card count. Backend texture upload, sampling, workload selection, and physical-device measurement are not yet implemented, so Workload B is not runnable. The atlas generator passed an independent Kotlin sandbox smoke check; this is not an Android Gradle build or device validation. No renderer winner is declared until both workloads have valid device measurements.

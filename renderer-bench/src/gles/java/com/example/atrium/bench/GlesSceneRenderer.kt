@@ -88,9 +88,10 @@ class GlesSceneRenderer(
     // Include camera matrix generation in the CPU frame-submission window, matching Filament.
     val submitStartNs = System.nanoTime()
     pollGpuTimerQueries()
-    val gpuQuerySlot = beginGpuTimerQuery(now >= warmupUntilNs)
     val vp = camera.viewProjection(width, height)
     System.arraycopy(vp, 0, mvp, 0, 16)
+    // Start immediately before GPU work; keep CPU-side camera math outside the query.
+    val gpuQuerySlot = beginGpuTimerQuery(now >= warmupUntilNs)
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
     GLES30.glUseProgram(program)
 

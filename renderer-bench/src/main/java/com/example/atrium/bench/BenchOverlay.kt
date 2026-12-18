@@ -40,6 +40,8 @@ fun BenchOverlay(
   stats: BenchStats,
   selected: String,
   animating: Boolean,
+  workload: BenchWorkload,
+  onToggleWorkload: () -> Unit,
   onToggleAnimation: () -> Unit,
   onAddCard: () -> Unit,
   onReset: () -> Unit,
@@ -107,7 +109,7 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
-            "WORKLOAD  untextured · unlit · vertex-colour geometry · 1 draw call · animated pulse",
+            if (workload == BenchWorkload.A) "WORKLOAD A  untextured · unlit · vertex-colour geometry" else "WORKLOAD B  shared 256² RGBA atlas · linear filtering · no mipmaps",
             color = TextMuted,
             fontSize = 9.sp,
             modifier = Modifier.padding(top = 3.dp),
@@ -141,6 +143,9 @@ fun BenchOverlay(
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
           ) {
+            OutlinedButton(onClick = onToggleWorkload, modifier = Modifier.weight(0.9f)) {
+              Text(if (workload == BenchWorkload.A) "Workload B" else "Workload A", color = TextMain)
+            }
             Button(
               onClick = onToggleAnimation,
               colors = ButtonDefaults.buttonColors(containerColor = if (animating) Cyan else Color(0xFF39464E)),

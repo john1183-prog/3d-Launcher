@@ -95,6 +95,18 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
+            "GPU / BACKEND FRAME  AVG ${if (stats.gpuFrameMs > 0f) String.format("%.2f", stats.gpuFrameMs) else "—"} ms   ·   P95 ${if (stats.p95GpuFrameMs > 0f) String.format("%.2f", stats.p95GpuFrameMs) else "—"} ms   ·   MAX ${if (stats.maxGpuFrameMs > 0f) String.format("%.2f", stats.maxGpuFrameMs) else "—"} ms",
+            color = TextMuted,
+            fontSize = 10.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
+            "GPU SOURCE  ${stats.gpuTimingSource}",
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
             "WORKLOAD  untextured · unlit · vertex-colour geometry · 1 draw call · animated pulse",
             color = TextMuted,
             fontSize = 9.sp,

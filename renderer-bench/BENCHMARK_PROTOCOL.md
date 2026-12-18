@@ -43,7 +43,7 @@ A renderer is not selected from one run or one metric. Compare repeated-run medi
 
 ## Known blockers before a production decision
 
-- Complete backend texture upload/sampling and a workload selector for the second matched workload with representative material variation.
+- Validate matched Workload B texture orientation, Filament material compilation, pixel-buffer lifetime, and visual parity.
 - Validate the benchmark build variants on Android and run the protocol on the target Tecno Spark 30C.
 - Capture memory and thermal behavior over sustained sessions.
 - Confirm the Tecno exposes `GL_EXT_disjoint_timer_query`; otherwise the GLES GPU metric correctly remains unavailable. Record whether Filament reports valid frame-history timings on the same device.

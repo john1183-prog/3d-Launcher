@@ -311,13 +311,15 @@ class FilamentBenchRenderer(
     var nextEntity = 0
     try {
       // Build the replacement completely before releasing the currently visible scene.
-      nextVertexBuffer = createVertexBuffer(mesh)
-      nextIndexBuffer = createIndexBuffer(mesh)
-      nextEntity = createRenderable(mesh, nextVertexBuffer, nextIndexBuffer)
+      val createdVertexBuffer = createVertexBuffer(mesh)
+      nextVertexBuffer = createdVertexBuffer
+      val createdIndexBuffer = createIndexBuffer(mesh)
+      nextIndexBuffer = createdIndexBuffer
+      nextEntity = createRenderable(mesh, createdVertexBuffer, createdIndexBuffer)
     } catch (failure: Throwable) {
       if (nextEntity != 0) destroyRenderable(nextEntity)
-      nextIndexBuffer?.let(engine::destroyIndexBuffer)
-      nextVertexBuffer?.let(engine::destroyVertexBuffer)
+      nextIndexBuffer?.let { engine.destroyIndexBuffer(it) }
+      nextVertexBuffer?.let { engine.destroyVertexBuffer(it) }
       throw failure
     }
 

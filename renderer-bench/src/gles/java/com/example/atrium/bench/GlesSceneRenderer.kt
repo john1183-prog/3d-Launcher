@@ -32,6 +32,14 @@ class GlesSceneRenderer(
   private var frameTimeTotalMs = 0f
   private val frameTimes = FrameTimeWindow()
   private val cpuSubmitTimes = FrameTimeWindow()
+  private val gpuFrameTimes = FrameTimeWindow()
+  private val gpuQueries = IntArray(GPU_QUERY_COUNT)
+  private val gpuQueryPending = BooleanArray(GPU_QUERY_COUNT)
+  private val gpuQueryAvailable = IntArray(1)
+  private val gpuQueryResult = IntArray(1)
+  private val gpuDisjoint = IntArray(1)
+  private var gpuTimerSupported = false
+  private var gpuQueryWriteIndex = 0
   private var startNs = 0L
   private var warmupUntilNs = 0L
   private val mvp = FloatArray(16)
@@ -45,6 +53,7 @@ class GlesSceneRenderer(
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
+    initializeGpuTimerQueries()
     // onSurfaceCreated runs for a newly created EGL context. Buffer names from
     // the previous context are invalid and may be reused by glGenBuffers here;
     // clear the stale names so rebuildMesh cannot delete its new allocations.
@@ -78,6 +87,8 @@ class GlesSceneRenderer(
 
     // Include camera matrix generation in the CPU frame-submission window, matching Filament.
     val submitStartNs = System.nanoTime()
+    pollGpuTimerQueries()
+    val gpuQuerySlot = beginGpuTimerQuery(now >= warmupUntilNs)
     val vp = camera.viewProjection(width, height)
     System.arraycopy(vp, 0, mvp, 0, 16)
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
@@ -95,6 +106,7 @@ class GlesSceneRenderer(
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 3 * 4)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
     GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+    endGpuTimerQuery(gpuQuerySlot)
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
     val cpuSubmitMs = (System.nanoTime() - submitStartNs) / 1_000_000f
@@ -111,6 +123,7 @@ class GlesSceneRenderer(
       val mesh = lastMesh
       val timing = frameTimes.summary()
       val cpuTiming = cpuSubmitTimes.summary()
+      val gpuTiming = gpuFrameTimes.summary()
       onStats(
         BenchStats(
           fps = fps,
@@ -119,6 +132,9 @@ class GlesSceneRenderer(
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
           maxFrameMs = timing.maxMs,
+          gpuFrameMs = gpuTiming.averageMs,
+          p95GpuFrameMs = gpuTiming.p95Ms,
+          maxGpuFrameMs = gpuTiming.maxMs,
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = mesh?.objects?.size ?: 0,
@@ -150,6 +166,54 @@ class GlesSceneRenderer(
 
   fun resetCamera() = camera.reset()
 
+  private fun initializeGpuTimerQueries() {
+    gpuQueries.fill(0)
+    gpuQueryPending.fill(false)
+    gpuQueryWriteIndex = 0
+    gpuFrameTimes.clear()
+    val extensions = GLES30.glGetString(GLES30.GL_EXTENSIONS).orEmpty()
+    gpuTimerSupported = extensions.split(' ').any { it == EXT_DISJOINT_TIMER_QUERY }
+    if (!gpuTimerSupported) return
+    GLES30.glGenQueries(GPU_QUERY_COUNT, gpuQueries, 0)
+    if (gpuQueries.any { it == 0 }) {
+      gpuTimerSupported = false
+      gpuQueries.fill(0)
+    }
+  }
+
+  private fun beginGpuTimerQuery(enabled: Boolean): Int {
+    if (!enabled || !gpuTimerSupported) return -1
+    val slot = gpuQueryWriteIndex
+    if (gpuQueryPending[slot]) return -1
+    GLES30.glBeginQuery(GL_TIME_ELAPSED_EXT, gpuQueries[slot])
+    return slot
+  }
+
+  private fun endGpuTimerQuery(slot: Int) {
+    if (slot < 0) return
+    GLES30.glEndQuery(GL_TIME_ELAPSED_EXT)
+    gpuQueryPending[slot] = true
+    gpuQueryWriteIndex = (slot + 1) % GPU_QUERY_COUNT
+  }
+
+  private fun pollGpuTimerQueries() {
+    if (!gpuTimerSupported) return
+    GLES30.glGetIntegerv(GL_GPU_DISJOINT_EXT, gpuDisjoint, 0)
+    if (gpuDisjoint[0] != 0) {
+      gpuQueryPending.fill(false)
+      gpuFrameTimes.clear()
+      return
+    }
+    for (index in gpuQueries.indices) {
+      if (!gpuQueryPending[index]) continue
+      GLES30.glGetQueryObjectuiv(gpuQueries[index], GL_QUERY_RESULT_AVAILABLE, gpuQueryAvailable, 0)
+      if (gpuQueryAvailable[0] == 0) continue
+      GLES30.glGetQueryObjectuiv(gpuQueries[index], GL_QUERY_RESULT, gpuQueryResult, 0)
+      val elapsedNs = Integer.toUnsignedLong(gpuQueryResult[0])
+      if (elapsedNs > 0L) gpuFrameTimes.add(elapsedNs / 1_000_000f)
+      gpuQueryPending[index] = false
+    }
+  }
   private fun rebuildMesh() {
     val mesh = scene.buildMesh(selectedId)
     val vertexBytes = ByteBuffer.allocateDirect(mesh.vertices.size * 4).order(ByteOrder.nativeOrder())
@@ -249,6 +313,12 @@ class GlesSceneRenderer(
   }
 
   companion object {
+    private const val GPU_QUERY_COUNT = 4
+    private const val EXT_DISJOINT_TIMER_QUERY = "GL_EXT_disjoint_timer_query"
+    private const val GL_TIME_ELAPSED_EXT = 0x88BF
+    private const val GL_QUERY_RESULT = 0x8866
+    private const val GL_QUERY_RESULT_AVAILABLE = 0x8867
+    private const val GL_GPU_DISJOINT_EXT = 0x8FBB
     private const val VERTEX_SHADER = """#version 300 es
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec4 aColor;

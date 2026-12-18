@@ -2,7 +2,10 @@ package com.example.atrium.bench
 
 import android.view.View
 
+enum class BenchWorkload { A, B }
+
 data class BenchStats(
+  val workload: String = "A",
   val fps: Int = 0,
   val frameMs: Float = 0f,
   val p50FrameMs: Float = 0f,
@@ -27,6 +30,7 @@ interface BenchRenderer {
   fun release()
   fun requestFrame()
   fun setAnimating(enabled: Boolean)
+  fun setWorkload(workload: BenchWorkload)
   fun addCard(): Int
   fun look(deltaX: Float, deltaY: Float)
   fun pick(x: Float, y: Float, width: Int, height: Int): String?

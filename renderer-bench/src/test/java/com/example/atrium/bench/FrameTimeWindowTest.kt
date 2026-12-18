@@ -16,6 +16,7 @@ class FrameTimeWindowTest {
     assertEquals((16f + 250f + 900f) / 3f, summary.averageMs, 0.001f)
     assertEquals(900f, summary.p95Ms, 0f)
     assertEquals(900f, summary.p99Ms, 0f)
+    assertEquals(900f, summary.maxMs, 0f)
   }
 
   @Test
@@ -29,6 +30,7 @@ class FrameTimeWindowTest {
 
     assertEquals(0f, window.summary().averageMs, 0f)
     assertEquals(0f, window.summary().p95Ms, 0f)
+    assertEquals(0f, window.summary().maxMs, 0f)
 
     window.add(16f)
     assertEquals(16f, window.summary().averageMs, 0f)

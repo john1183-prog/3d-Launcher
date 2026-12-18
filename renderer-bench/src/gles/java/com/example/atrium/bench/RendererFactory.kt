@@ -14,7 +14,7 @@ private class GlesBenchRenderer(
   context: Context,
   onStats: (BenchStats) -> Unit,
 ) : BenchRenderer {
-  private val sceneRenderer = GlesSceneRenderer(onStats)
+  private val sceneRenderer = GlesSceneRenderer(context, onStats)
   private val glView: GLSurfaceView?
   private val textureView: BenchmarkTextureView?
   private val choreographer = Choreographer.getInstance()

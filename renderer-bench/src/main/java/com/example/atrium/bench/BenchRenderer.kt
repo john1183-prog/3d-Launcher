@@ -7,6 +7,8 @@ enum class BenchWorkload { A, B }
 data class BenchStats(
   val workload: String = "A",
   val firstFrameSubmitMs: Float = 0f,
+  val totalPssMb: Float = 0f,
+  val nativePssMb: Float = 0f,
   val javaHeapMb: Float = 0f,
   val nativeHeapMb: Float = 0f,
   val thermalStatus: String = "unavailable",

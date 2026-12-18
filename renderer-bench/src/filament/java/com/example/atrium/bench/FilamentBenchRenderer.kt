@@ -43,7 +43,6 @@ class FilamentBenchRenderer(
     init { Filament.init() }
   }
 
-  private val telemetry = BenchTelemetry(context)
   private val createdAtNs = System.nanoTime()
   private var firstFrameSubmitMs = 0f
   private var hasFirstFrame = false
@@ -526,7 +525,6 @@ class FilamentBenchRenderer(
       val timing = frameTimes.summary()
       val cpuTiming = cpuSubmitTimes.summary()
       val gpuTiming = gpuFrameTimes.summary()
-      val process = telemetry.snapshot()
       onStats(
         BenchStats(
           fps = fps,
@@ -540,9 +538,6 @@ class FilamentBenchRenderer(
           maxGpuFrameMs = gpuTiming.maxMs,
           workload = if (workload == BenchWorkload.A) "A · untextured" else "B · atlas textured",
           firstFrameSubmitMs = firstFrameSubmitMs,
-          javaHeapMb = process.javaHeapMb,
-          nativeHeapMb = process.nativeHeapMb,
-          thermalStatus = process.thermalStatus,
           gpuTimingSource = "Filament FrameInfo (backend-dependent)",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,

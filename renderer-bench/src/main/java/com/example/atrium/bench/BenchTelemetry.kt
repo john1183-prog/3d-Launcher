@@ -6,6 +6,8 @@ import android.os.Debug
 import android.os.PowerManager
 
 data class BenchTelemetrySnapshot(
+  val totalPssMb: Float,
+  val nativePssMb: Float,
   val javaHeapMb: Float,
   val nativeHeapMb: Float,
   val thermalStatus: String,
@@ -18,6 +20,8 @@ class BenchTelemetry(context: Context) {
     val runtime = Runtime.getRuntime()
     val javaHeapBytes = runtime.totalMemory() - runtime.freeMemory()
     val nativeHeapBytes = Debug.getNativeHeapAllocatedSize()
+    val memoryInfo = Debug.MemoryInfo()
+    Debug.getMemoryInfo(memoryInfo)
     val thermal = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       val manager = appContext.getSystemService(Context.POWER_SERVICE) as? PowerManager
       manager?.currentThermalStatus?.let(::thermalLabel) ?: "unavailable"
@@ -25,6 +29,8 @@ class BenchTelemetry(context: Context) {
       "unsupported"
     }
     return BenchTelemetrySnapshot(
+      totalPssMb = memoryInfo.totalPss / 1024f,
+      nativePssMb = memoryInfo.nativePss / 1024f,
       javaHeapMb = javaHeapBytes / (1024f * 1024f),
       nativeHeapMb = nativeHeapBytes / (1024f * 1024f),
       thermalStatus = thermal,

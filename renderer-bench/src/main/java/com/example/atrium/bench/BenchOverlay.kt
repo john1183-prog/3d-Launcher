@@ -109,7 +109,7 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
-            "PROCESS  Java ${String.format("%.1f", stats.javaHeapMb)} MB · Native ${String.format("%.1f", stats.nativeHeapMb)} MB · THERMAL ${stats.thermalStatus.uppercase()}",
+            "PROCESS  PSS ${String.format("%.1f", stats.totalPssMb)} MB · Native PSS ${String.format("%.1f", stats.nativePssMb)} MB · Java heap ${String.format("%.1f", stats.javaHeapMb)} MB · THERMAL ${stats.thermalStatus.uppercase()}",
             color = TextMuted,
             fontSize = 9.sp,
             modifier = Modifier.padding(top = 3.dp),

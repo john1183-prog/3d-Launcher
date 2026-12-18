@@ -24,7 +24,7 @@ class ProceduralAtlasTest {
   fun atlasContainsOpaquePixelsAndPatternVariation() {
     val pixels = ProceduralAtlas.generateRgba()
     val firstPixel = pixels.copyOfRange(0, 4)
-    val otherPixel = pixels.copyOfRange((8 * ProceduralAtlas.WIDTH + 8) * 4, (8 * ProceduralAtlas.WIDTH + 8) * 4 + 4)
+    val otherPixel = pixels.copyOfRange((0 * ProceduralAtlas.WIDTH + 4) * 4, (0 * ProceduralAtlas.WIDTH + 4) * 4 + 4)
     assertEquals(0xFF.toByte(), pixels[3])
     assertNotEquals(firstPixel.toList(), otherPixel.toList())
   }

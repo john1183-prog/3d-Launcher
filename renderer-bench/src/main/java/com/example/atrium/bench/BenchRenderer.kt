@@ -50,7 +50,10 @@ class FrameTimeWindow(private val capacity: Int = 240) {
   }
 
   fun add(frameMs: Float) {
-    samples[next] = frameMs.coerceIn(0.1f, 200f)
+    // Preserve real stalls: clipping at 200 ms hides severe jank and biases
+    // average/P95/P99 downward. Ignore only values that cannot be measurements.
+    if (!frameMs.isFinite() || frameMs <= 0f) return
+    samples[next] = frameMs
     next = (next + 1) % capacity
     if (size < capacity) size++
   }

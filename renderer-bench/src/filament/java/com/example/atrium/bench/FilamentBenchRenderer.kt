@@ -256,24 +256,36 @@ class FilamentBenchRenderer(
     val buffer = ByteBuffer.allocateDirect(source.size * 4).order(ByteOrder.nativeOrder())
     val floats: FloatBuffer = buffer.asFloatBuffer()
     floats.put(source).position(0)
-    return VertexBuffer.Builder()
+    val result = VertexBuffer.Builder()
       .bufferCount(1)
       .vertexCount(mesh.vertexCount)
       .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
       .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.FLOAT4, 3 * 4, stride)
       .build(engine)
-      .also { it.setBufferAt(engine, 0, floats) }
+    try {
+      result.setBufferAt(engine, 0, floats)
+      return result
+    } catch (failure: Throwable) {
+      engine.destroyVertexBuffer(result)
+      throw failure
+    }
   }
 
   private fun createIndexBuffer(mesh: BenchMeshData): IndexBuffer {
     val buffer = ByteBuffer.allocateDirect(mesh.indices.size * 2).order(ByteOrder.nativeOrder())
     val shorts: ShortBuffer = buffer.asShortBuffer()
     shorts.put(mesh.indices).position(0)
-    return IndexBuffer.Builder()
+    val result = IndexBuffer.Builder()
       .indexCount(mesh.indices.size)
       .bufferType(IndexBuffer.Builder.IndexType.USHORT)
       .build(engine)
-      .also { it.setBuffer(engine, shorts) }
+    try {
+      result.setBuffer(engine, shorts)
+      return result
+    } catch (failure: Throwable) {
+      engine.destroyIndexBuffer(result)
+      throw failure
+    }
   }
 
   private fun createRenderable(

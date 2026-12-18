@@ -212,7 +212,7 @@ class FilamentBenchRenderer(
     if (next == BenchWorkload.B) ensureAtlasTexture()
     workload = next
     rebuildGeometry()
-    resetFrameTiming(System.nanoTime(), animating)
+    resetFrameTiming(System.nanoTime(), animating, forceWarmup = true)
     requestFrame()
   }
 
@@ -453,10 +453,11 @@ class FilamentBenchRenderer(
     if (animating) requestFrame()
   }
 
-  private fun resetFrameTiming(now: Long, active: Boolean) {
+  private fun resetFrameTiming(now: Long, active: Boolean, forceWarmup: Boolean = false) {
     lastFrameNs = now
-    warmupUntilNs = if (active) now + BENCH_WARMUP_DURATION_NS else 0L
-    lastStatsNs = if (active) warmupUntilNs else now
+    val warmup = active || forceWarmup
+    warmupUntilNs = if (warmup) now + BENCH_WARMUP_DURATION_NS else 0L
+    lastStatsNs = if (warmup) warmupUntilNs else now
     frameCount = 0
     frameTimeTotalMs = 0f
     frameTimes.clear()

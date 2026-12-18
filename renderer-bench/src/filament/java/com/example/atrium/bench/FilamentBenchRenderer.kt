@@ -323,11 +323,13 @@ class FilamentBenchRenderer(
       throw failure
     }
 
+    val replacementVertexBuffer = checkNotNull(nextVertexBuffer)
+    val replacementIndexBuffer = checkNotNull(nextIndexBuffer)
     val previousEntity = renderableEntity
     val previousVertexBuffer = vertexBuffer
     val previousIndexBuffer = indexBuffer
-    vertexBuffer = nextVertexBuffer
-    indexBuffer = nextIndexBuffer
+    vertexBuffer = replacementVertexBuffer
+    indexBuffer = replacementIndexBuffer
     renderableEntity = nextEntity
 
     destroyRenderable(previousEntity)

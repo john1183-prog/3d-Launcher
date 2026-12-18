@@ -4,6 +4,9 @@ import android.content.Context
 import android.os.Build
 import android.os.Debug
 import android.os.PowerManager
+import android.os.Handler
+import android.os.HandlerThread
+import android.os.Looper
 
 data class BenchTelemetrySnapshot(
   val totalPssMb: Float,
@@ -15,8 +18,22 @@ data class BenchTelemetrySnapshot(
 
 class BenchTelemetry(context: Context) {
   private val appContext = context.applicationContext
+  private val worker = HandlerThread("BenchTelemetry").apply { start() }
+  private val workerHandler = Handler(worker.looper)
+  private val mainHandler = Handler(Looper.getMainLooper())
 
-  fun snapshot(): BenchTelemetrySnapshot {
+  fun snapshotAsync(onResult: (BenchTelemetrySnapshot) -> Unit) {
+    workerHandler.post {
+      val result = snapshot()
+      mainHandler.post { onResult(result) }
+    }
+  }
+
+  fun close() {
+    worker.quitSafely()
+  }
+
+  private fun snapshot(): BenchTelemetrySnapshot {
     val runtime = Runtime.getRuntime()
     val javaHeapBytes = runtime.totalMemory() - runtime.freeMemory()
     val nativeHeapBytes = Debug.getNativeHeapAllocatedSize()

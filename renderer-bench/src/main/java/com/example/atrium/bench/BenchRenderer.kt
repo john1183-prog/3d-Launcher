@@ -12,6 +12,7 @@ data class BenchStats(
   val gpuFrameMs: Float = 0f,
   val p95GpuFrameMs: Float = 0f,
   val maxGpuFrameMs: Float = 0f,
+  val gpuTimingSource: String = "unavailable",
   val cpuSubmitMs: Float = 0f,
   val p95CpuSubmitMs: Float = 0f,
   val objects: Int = 0,

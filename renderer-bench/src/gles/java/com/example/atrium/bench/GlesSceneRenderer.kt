@@ -144,9 +144,6 @@ class GlesSceneRenderer(
 
   private fun rebuildMesh() {
     val mesh = scene.buildMesh(selectedId)
-    if (vertexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(vertexBufferId), 0)
-    if (indexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(indexBufferId), 0)
-
     val vertexBytes = ByteBuffer.allocateDirect(mesh.vertices.size * 4).order(ByteOrder.nativeOrder())
     val vertexFloats: FloatBuffer = vertexBytes.asFloatBuffer()
     vertexFloats.put(mesh.vertices).position(0)
@@ -154,19 +151,48 @@ class GlesSceneRenderer(
     val indexShorts: ShortBuffer = indexBytes.asShortBuffer()
     indexShorts.put(mesh.indices).position(0)
 
-    val buffers = IntArray(2)
-    GLES30.glGenBuffers(2, buffers, 0)
-    vertexBufferId = buffers[0]
-    indexBufferId = buffers[1]
-    GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)
-    GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.vertices.size * 4, vertexFloats, GLES30.GL_STATIC_DRAW)
-    GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
-    GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 2, indexShorts, GLES30.GL_STATIC_DRAW)
+    val replacement = IntArray(2)
+    GLES30.glGenBuffers(2, replacement, 0)
+    val nextVertexBufferId = replacement[0]
+    val nextIndexBufferId = replacement[1]
+    try {
+      check(nextVertexBufferId != 0 && nextIndexBufferId != 0) {
+        "GLES failed to allocate benchmark buffers"
+      }
+      // Clear pre-existing errors so this transaction reports only its own GL failures.
+      while (GLES30.glGetError() != GLES30.GL_NO_ERROR) Unit
+      GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, nextVertexBufferId)
+      GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, mesh.vertices.size * 4, vertexFloats, GLES30.GL_STATIC_DRAW)
+      checkGlError("upload benchmark vertices")
+      GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, nextIndexBufferId)
+      GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, mesh.indices.size * 2, indexShorts, GLES30.GL_STATIC_DRAW)
+      checkGlError("upload benchmark indices")
+    } catch (failure: Throwable) {
+      GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
+      GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+      if (nextVertexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(nextVertexBufferId), 0)
+      if (nextIndexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(nextIndexBufferId), 0)
+      throw failure
+    }
+
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
+    val previousVertexBufferId = vertexBufferId
+    val previousIndexBufferId = indexBufferId
+    vertexBufferId = nextVertexBufferId
+    indexBufferId = nextIndexBufferId
     indexCount = mesh.indices.size
     sceneVersion = scene.version
     lastMesh = mesh
+    if (previousVertexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(previousVertexBufferId), 0)
+    if (previousIndexBufferId != 0) GLES30.glDeleteBuffers(1, intArrayOf(previousIndexBufferId), 0)
+  }
+
+  private fun checkGlError(operation: String) {
+    val error = GLES30.glGetError()
+    check(error == GLES30.GL_NO_ERROR) {
+      "GLES failed to $operation (0x${error.toString(16)})"
+    }
   }
 
   private fun createProgram(vertexSource: String, fragmentSource: String): Int {

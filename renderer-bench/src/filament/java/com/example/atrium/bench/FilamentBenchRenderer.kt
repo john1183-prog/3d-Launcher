@@ -324,7 +324,11 @@ class FilamentBenchRenderer(
   private fun releaseTexturedResources() {
     texturedMaterialInstance?.let { engine.destroyMaterialInstance(it) }
     texturedMaterialInstance = null
-    atlasTexture?.let { engine.destroyTexture(it) }
+    atlasTexture?.let {
+      engine.destroyTexture(it)
+      // Complete queued texture work before releasing the direct upload buffer.
+      engine.flushAndWait()
+    }
     atlasTexture = null
     atlasPixelBuffer = null
     texturedMaterial?.let { engine.destroyMaterial(it) }

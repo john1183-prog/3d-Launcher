@@ -94,7 +94,7 @@ class FilamentBenchRenderer(
     val initialMesh = sceneModel.buildMesh(selectedId)
     vertexBuffer = createVertexBuffer(initialMesh)
     indexBuffer = createIndexBuffer(initialMesh)
-    renderableEntity = createRenderable(initialMesh)
+    renderableEntity = createRenderable(initialMesh, vertexBuffer, indexBuffer)
 
     uiHelper.renderCallback = object : UiHelper.RendererCallback {
       override fun onNativeWindowChanged(surface: Surface) {
@@ -276,29 +276,61 @@ class FilamentBenchRenderer(
       .also { it.setBuffer(engine, shorts) }
   }
 
-  private fun createRenderable(mesh: BenchMeshData): Int {
+  private fun createRenderable(
+    mesh: BenchMeshData,
+    vertices: VertexBuffer,
+    indices: IndexBuffer,
+  ): Int {
     val entity = EntityManager.get().create()
-    RenderableManager.Builder(1)
-      .boundingBox(Box(0f, 1.8f, -0.2f, 5.2f, 2.2f, 5.2f))
-      .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertexBuffer, indexBuffer, 0, mesh.indices.size)
-      .material(0, materialInstance)
-      .build(engine, entity)
-    scene.addEntity(entity)
-    return entity
+    try {
+      RenderableManager.Builder(1)
+        .boundingBox(Box(0f, 1.8f, -0.2f, 5.2f, 2.2f, 5.2f))
+        .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, mesh.indices.size)
+        .material(0, materialInstance)
+        .build(engine, entity)
+      scene.addEntity(entity)
+      return entity
+    } catch (failure: Throwable) {
+      engine.destroyEntity(entity)
+      EntityManager.get().destroy(entity)
+      throw failure
+    }
+  }
+
+  private fun destroyRenderable(entity: Int) {
+    if (entity == 0) return
+    scene.remove(entity)
+    engine.destroyEntity(entity)
+    EntityManager.get().destroy(entity)
   }
 
   private fun rebuildGeometry() {
     val mesh = sceneModel.buildMesh(selectedId)
-    if (renderableEntity != 0) {
-      scene.remove(renderableEntity)
-      engine.destroyEntity(renderableEntity)
-      EntityManager.get().destroy(renderableEntity)
+    var nextVertexBuffer: VertexBuffer? = null
+    var nextIndexBuffer: IndexBuffer? = null
+    var nextEntity = 0
+    try {
+      // Build the replacement completely before releasing the currently visible scene.
+      nextVertexBuffer = createVertexBuffer(mesh)
+      nextIndexBuffer = createIndexBuffer(mesh)
+      nextEntity = createRenderable(mesh, nextVertexBuffer, nextIndexBuffer)
+    } catch (failure: Throwable) {
+      if (nextEntity != 0) destroyRenderable(nextEntity)
+      nextIndexBuffer?.let(engine::destroyIndexBuffer)
+      nextVertexBuffer?.let(engine::destroyVertexBuffer)
+      throw failure
     }
-    engine.destroyVertexBuffer(vertexBuffer)
-    engine.destroyIndexBuffer(indexBuffer)
-    vertexBuffer = createVertexBuffer(mesh)
-    indexBuffer = createIndexBuffer(mesh)
-    renderableEntity = createRenderable(mesh)
+
+    val previousEntity = renderableEntity
+    val previousVertexBuffer = vertexBuffer
+    val previousIndexBuffer = indexBuffer
+    vertexBuffer = nextVertexBuffer
+    indexBuffer = nextIndexBuffer
+    renderableEntity = nextEntity
+
+    destroyRenderable(previousEntity)
+    engine.destroyVertexBuffer(previousVertexBuffer)
+    engine.destroyIndexBuffer(previousIndexBuffer)
   }
 
   private fun updateViewport(width: Int, height: Int) {

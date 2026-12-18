@@ -19,6 +19,7 @@ class GlesSceneRenderer(
   private var height = 1
   private var program = 0
   private var mvpLocation = -1
+  private var timeLocation = -1
   private var animationLocation = -1
   private var vertexBufferId = 0
   private var indexBufferId = 0

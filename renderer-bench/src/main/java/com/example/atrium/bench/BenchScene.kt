@@ -28,7 +28,7 @@ data class BenchMeshData(
   val objects: List<BenchObject>,
   val cardCount: Int,
 ) {
-  val vertexCount: Int get() = vertices.size / 7
+  val vertexCount: Int get() = vertices.size / 9
 }
 
 class BenchScene {
@@ -78,7 +78,7 @@ class BenchScene {
   @Synchronized
   fun buildMesh(selectedId: Int): BenchMeshData {
     val copy = items.toList()
-    val vertices = FloatArray(copy.size * 24 * 7)
+    val vertices = FloatArray(copy.size * 24 * 9)
     val indices = ShortArray(copy.size * 36)
     var vertexCursor = 0
     var indexCursor = 0
@@ -99,8 +99,9 @@ class BenchScene {
       val y0 = item.minY; val y1 = item.maxY
       val z0 = item.minZ; val z1 = item.maxZ
 
-      // Position + color only: normals are unused by both benchmark shaders.
-      fun vertex(x: Float, y: Float, z: Float) {
+      // Position + color + UV0. Workload A ignores UV0; Workload B samples the shared atlas.
+      val uv = ProceduralAtlas.uvRectForObject(item.id)
+      fun vertex(x: Float, y: Float, z: Float, u: Float, v: Float) {
         vertices[vertexCursor++] = x
         vertices[vertexCursor++] = y
         vertices[vertexCursor++] = z
@@ -108,6 +109,8 @@ class BenchScene {
         vertices[vertexCursor++] = g
         vertices[vertexCursor++] = b
         vertices[vertexCursor++] = a
+        vertices[vertexCursor++] = u
+        vertices[vertexCursor++] = v
       }
 
       fun face(
@@ -116,11 +119,11 @@ class BenchScene {
         cx: Float, cy: Float, cz: Float,
         dx: Float, dy: Float, dz: Float,
       ) {
-        val base = (vertexCursor / 7).toShort()
-        vertex(ax, ay, az)
-        vertex(bx, by, bz)
-        vertex(cx, cy, cz)
-        vertex(dx, dy, dz)
+        val base = (vertexCursor / 9).toShort()
+        vertex(ax, ay, az, uv.minU, uv.minV)
+        vertex(bx, by, bz, uv.maxU, uv.minV)
+        vertex(cx, cy, cz, uv.maxU, uv.maxV)
+        vertex(dx, dy, dz, uv.minU, uv.maxV)
         indices[indexCursor++] = base
         indices[indexCursor++] = (base + 1).toShort()
         indices[indexCursor++] = (base + 2).toShort()

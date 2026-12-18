@@ -184,7 +184,9 @@ class GlesSceneRenderer(
     frameTimes.clear()
     cpuSubmitTimes.clear()
     gpuFrameTimes.clear()
+    gpuQueryPending.fill(false)
   }
+
   private fun initializeGpuTimerQueries() {
     gpuQueries.fill(0)
     gpuQueryPending.fill(false)

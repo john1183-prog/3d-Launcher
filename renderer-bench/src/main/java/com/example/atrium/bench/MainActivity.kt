@@ -17,6 +17,7 @@ import kotlin.math.hypot
 class MainActivity : ComponentActivity() {
   private lateinit var renderer: BenchRenderer
   private val mainHandler = Handler(Looper.getMainLooper())
+  private lateinit var telemetry: BenchTelemetry
   private var stats by mutableStateOf(BenchStats())
   private var selected by mutableStateOf("Drag to look • tap a station or wall card")
   private var animating by mutableStateOf(false)
@@ -27,8 +28,18 @@ class MainActivity : ComponentActivity() {
     window.statusBarColor = android.graphics.Color.rgb(15, 22, 28)
     window.navigationBarColor = android.graphics.Color.rgb(15, 22, 28)
 
+    telemetry = BenchTelemetry(this)
     renderer = RendererFactory.create(this) { next ->
-      mainHandler.post { stats = next }
+      mainHandler.post {
+        val process = telemetry.snapshot()
+        stats = next.copy(
+          totalPssMb = process.totalPssMb,
+          nativePssMb = process.nativePssMb,
+          javaHeapMb = process.javaHeapMb,
+          nativeHeapMb = process.nativeHeapMb,
+          thermalStatus = process.thermalStatus,
+        )
+      }
     }
 
     val root = FrameLayout(this)

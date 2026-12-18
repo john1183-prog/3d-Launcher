@@ -139,12 +139,13 @@ class GlesSceneRenderer(
     val stride = 9 * 4
     GLES30.glEnableVertexAttribArray(0)
     GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-    GLES30.glEnableVertexAttribArray(2)
-    GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 3 * 4)
     if (useTexture) {
+      GLES30.glDisableVertexAttribArray(2)
       GLES30.glEnableVertexAttribArray(1)
       GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 7 * 4)
     } else {
+      GLES30.glEnableVertexAttribArray(2)
+      GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 3 * 4)
       GLES30.glDisableVertexAttribArray(1)
     }
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)

@@ -56,15 +56,11 @@ class GlesSceneRenderer(
 
   override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
     program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
-    texturedProgram = createProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
+    texturedProgram = 0
     atlasTexture = 0
     mvpLocation = GLES30.glGetUniformLocation(program, "uMvp")
     timeLocation = GLES30.glGetUniformLocation(program, "uTime")
     animationLocation = GLES30.glGetUniformLocation(program, "uPulseEnabled")
-    texturedMvpLocation = GLES30.glGetUniformLocation(texturedProgram, "uMvp")
-    texturedTimeLocation = GLES30.glGetUniformLocation(texturedProgram, "uTime")
-    texturedAnimationLocation = GLES30.glGetUniformLocation(texturedProgram, "uPulseEnabled")
-    texturedAtlasLocation = GLES30.glGetUniformLocation(texturedProgram, "uAtlas")
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
@@ -110,7 +106,20 @@ class GlesSceneRenderer(
     val gpuQuerySlot = beginGpuTimerQuery(now >= warmupUntilNs)
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
     val useTexture = workload == BenchWorkload.B
-    if (useTexture && atlasTexture == 0) createAtlasTexture()
+    if (useTexture) {
+      ensureTexturedProgram()
+      if (atlasTexture == 0) createAtlasTexture()
+    } else {
+      // Keep Workload A free of Workload B GPU allocations during baseline measurements.
+      if (atlasTexture != 0) {
+        GLES30.glDeleteTextures(1, intArrayOf(atlasTexture), 0)
+        atlasTexture = 0
+      }
+      if (texturedProgram != 0) {
+        GLES30.glDeleteProgram(texturedProgram)
+        texturedProgram = 0
+      }
+    }
     val activeProgram = if (useTexture) texturedProgram else program
     GLES30.glUseProgram(activeProgram)
     if (useTexture) {
@@ -276,6 +285,15 @@ class GlesSceneRenderer(
       gpuQueryPending[index] = false
     }
   }
+  private fun ensureTexturedProgram() {
+    if (texturedProgram != 0) return
+    texturedProgram = createProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
+    texturedMvpLocation = GLES30.glGetUniformLocation(texturedProgram, "uMvp")
+    texturedTimeLocation = GLES30.glGetUniformLocation(texturedProgram, "uTime")
+    texturedAnimationLocation = GLES30.glGetUniformLocation(texturedProgram, "uPulseEnabled")
+    texturedAtlasLocation = GLES30.glGetUniformLocation(texturedProgram, "uAtlas")
+  }
+
   private fun createAtlasTexture() {
     val pixels = ProceduralAtlas.generateRgba()
     val buffer = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder())

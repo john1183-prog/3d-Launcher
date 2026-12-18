@@ -1,8 +1,6 @@
 package com.example.atrium.bench
 
 import android.os.Bundle
-import android.os.Handler
-import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -16,7 +14,6 @@ import kotlin.math.hypot
 
 class MainActivity : ComponentActivity() {
   private lateinit var renderer: BenchRenderer
-  private val mainHandler = Handler(Looper.getMainLooper())
   private lateinit var telemetry: BenchTelemetry
   private var stats by mutableStateOf(BenchStats())
   private var selected by mutableStateOf("Drag to look • tap a station or wall card")
@@ -30,15 +27,16 @@ class MainActivity : ComponentActivity() {
 
     telemetry = BenchTelemetry(this)
     renderer = RendererFactory.create(this) { next ->
-      mainHandler.post {
-        val process = telemetry.snapshot()
-        stats = next.copy(
-          totalPssMb = process.totalPssMb,
-          nativePssMb = process.nativePssMb,
-          javaHeapMb = process.javaHeapMb,
-          nativeHeapMb = process.nativeHeapMb,
-          thermalStatus = process.thermalStatus,
-        )
+      telemetry.snapshotAsync { process ->
+        if (!isFinishing && !isDestroyed) {
+          stats = next.copy(
+            totalPssMb = process.totalPssMb,
+            nativePssMb = process.nativePssMb,
+            javaHeapMb = process.javaHeapMb,
+            nativeHeapMb = process.nativeHeapMb,
+            thermalStatus = process.thermalStatus,
+          )
+        }
       }
     }
 
@@ -151,6 +149,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     if (::renderer.isInitialized) renderer.release()
+    if (::telemetry.isInitialized) telemetry.close()
     super.onDestroy()
   }
 }

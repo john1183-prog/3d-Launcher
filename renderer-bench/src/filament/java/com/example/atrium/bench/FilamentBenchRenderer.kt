@@ -196,6 +196,7 @@ class FilamentBenchRenderer(
   }
 
   override fun setAnimating(enabled: Boolean) {
+    if (animating != enabled) resetFrameTiming(System.nanoTime(), enabled)
     animating = enabled
     requestFrame()
   }
@@ -396,6 +397,17 @@ class FilamentBenchRenderer(
     if (animating) requestFrame()
   }
 
+  private fun resetFrameTiming(now: Long, active: Boolean) {
+    lastFrameNs = now
+    warmupUntilNs = if (active) now + BENCH_WARMUP_DURATION_NS else 0L
+    lastStatsNs = if (active) warmupUntilNs else now
+    frameCount = 0
+    frameTimeTotalMs = 0f
+    frameTimes.clear()
+    cpuSubmitTimes.clear()
+    gpuFrameTimes.clear()
+    frameInfoPollFrames = 0
+  }
   private fun collectGpuFrameTimesPeriodically() {
     frameInfoPollFrames++
     if (frameInfoPollFrames < 4) return

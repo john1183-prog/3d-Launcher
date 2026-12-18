@@ -27,6 +27,7 @@ class GlesSceneRenderer(
   private var sceneVersion = -1
   private var selectedId = -1
   private var lastStatsNs = 0L
+  @Volatile private var resetFrameTimingRequested = false
   private var lastFrameNs = 0L
   private var frameCount = 0
   private var frameTimeTotalMs = 0f
@@ -81,6 +82,7 @@ class GlesSceneRenderer(
 
   override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
     val now = System.nanoTime()
+    if (resetFrameTimingRequested) resetFrameTiming(now)
     val dtMs = if (lastFrameNs == 0L || lastFrameNs < warmupUntilNs) 16f else ((now - lastFrameNs) / 1_000_000f).coerceAtLeast(0.1f)
     lastFrameNs = now
     if (scene.version != sceneVersion) rebuildMesh()
@@ -150,7 +152,11 @@ class GlesSceneRenderer(
     }
   }
 
-  fun setAnimating(enabled: Boolean) { isAnimating = enabled }
+  fun setAnimating(enabled: Boolean) {
+    if (isAnimating == enabled) return
+    isAnimating = enabled
+    resetFrameTimingRequested = true
+  }
 
   fun addCard(): Int {
     val count = scene.addCard()
@@ -168,6 +174,17 @@ class GlesSceneRenderer(
 
   fun resetCamera() = camera.reset()
 
+  private fun resetFrameTiming(now: Long) {
+    resetFrameTimingRequested = false
+    lastFrameNs = now
+    warmupUntilNs = if (isAnimating) now + BENCH_WARMUP_DURATION_NS else 0L
+    lastStatsNs = if (isAnimating) warmupUntilNs else now
+    frameCount = 0
+    frameTimeTotalMs = 0f
+    frameTimes.clear()
+    cpuSubmitTimes.clear()
+    gpuFrameTimes.clear()
+  }
   private fun initializeGpuTimerQueries() {
     gpuQueries.fill(0)
     gpuQueryPending.fill(false)

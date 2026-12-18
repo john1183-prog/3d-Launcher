@@ -196,36 +196,48 @@ class GlesSceneRenderer(
   }
 
   private fun createProgram(vertexSource: String, fragmentSource: String): Int {
-    val vs = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
-    val fs = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
-    val p = GLES30.glCreateProgram()
-    GLES30.glAttachShader(p, vs)
-    GLES30.glAttachShader(p, fs)
-    GLES30.glLinkProgram(p)
-    val status = IntArray(1)
-    GLES30.glGetProgramiv(p, GLES30.GL_LINK_STATUS, status, 0)
-    if (status[0] == 0) {
-      val log = GLES30.glGetProgramInfoLog(p)
-      GLES30.glDeleteProgram(p)
-      error("GLES program link failed: $log")
+    var vertexShader = 0
+    var fragmentShader = 0
+    var linkedProgram = 0
+    try {
+      vertexShader = compileShader(GLES30.GL_VERTEX_SHADER, vertexSource)
+      fragmentShader = compileShader(GLES30.GL_FRAGMENT_SHADER, fragmentSource)
+      linkedProgram = GLES30.glCreateProgram()
+      check(linkedProgram != 0) { "GLES failed to allocate benchmark program" }
+      GLES30.glAttachShader(linkedProgram, vertexShader)
+      GLES30.glAttachShader(linkedProgram, fragmentShader)
+      GLES30.glLinkProgram(linkedProgram)
+      val status = IntArray(1)
+      GLES30.glGetProgramiv(linkedProgram, GLES30.GL_LINK_STATUS, status, 0)
+      check(status[0] != 0) {
+        "GLES program link failed: ${GLES30.glGetProgramInfoLog(linkedProgram)}"
+      }
+      return linkedProgram
+    } catch (failure: Throwable) {
+      if (linkedProgram != 0) GLES30.glDeleteProgram(linkedProgram)
+      throw failure
+    } finally {
+      if (vertexShader != 0) GLES30.glDeleteShader(vertexShader)
+      if (fragmentShader != 0) GLES30.glDeleteShader(fragmentShader)
     }
-    GLES30.glDeleteShader(vs)
-    GLES30.glDeleteShader(fs)
-    return p
   }
 
   private fun compileShader(type: Int, source: String): Int {
     val shader = GLES30.glCreateShader(type)
-    GLES30.glShaderSource(shader, source)
-    GLES30.glCompileShader(shader)
-    val status = IntArray(1)
-    GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
-    if (status[0] == 0) {
-      val log = GLES30.glGetShaderInfoLog(shader)
+    check(shader != 0) { "GLES failed to allocate benchmark shader" }
+    try {
+      GLES30.glShaderSource(shader, source)
+      GLES30.glCompileShader(shader)
+      val status = IntArray(1)
+      GLES30.glGetShaderiv(shader, GLES30.GL_COMPILE_STATUS, status, 0)
+      check(status[0] != 0) {
+        "GLES shader compile failed: ${GLES30.glGetShaderInfoLog(shader)}"
+      }
+      return shader
+    } catch (failure: Throwable) {
       GLES30.glDeleteShader(shader)
-      error("GLES shader compile failed: $log")
+      throw failure
     }
-    return shader
   }
 
   companion object {

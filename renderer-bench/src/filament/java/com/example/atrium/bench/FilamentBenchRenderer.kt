@@ -55,6 +55,8 @@ class FilamentBenchRenderer(
   private val texturedMaterial: Material
   private val texturedMaterialInstance: MaterialInstance
   private var atlasTexture: Texture? = null
+  // Retain the direct upload buffer for the lifetime of the texture; Filament may consume it asynchronously.
+  private var atlasPixelBuffer: ByteBuffer? = null
   private var workload = BenchWorkload.A
   private val skybox: Skybox
   private var vertexBuffer: VertexBuffer
@@ -187,8 +189,9 @@ class FilamentBenchRenderer(
     }
     engine.destroyVertexBuffer(vertexBuffer)
     engine.destroyIndexBuffer(indexBuffer)
-    atlasTexture?.let { engine.destroyTexture(it) }
     engine.destroyMaterialInstance(texturedMaterialInstance)
+    atlasTexture?.let { engine.destroyTexture(it) }
+    atlasPixelBuffer = null
     engine.destroyMaterial(texturedMaterial)
     engine.destroyMaterialInstance(materialInstance)
     engine.destroyMaterial(material)
@@ -306,6 +309,7 @@ class FilamentBenchRenderer(
         "atlas", texture,
         TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE),
       )
+      atlasPixelBuffer = buffer
       atlasTexture = texture
     } catch (failure: Throwable) {
       engine.destroyTexture(texture)

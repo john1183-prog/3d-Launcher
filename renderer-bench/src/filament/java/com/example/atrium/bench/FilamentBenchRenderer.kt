@@ -261,7 +261,7 @@ class FilamentBenchRenderer(
 
   private fun createVertexBuffer(mesh: BenchMeshData): VertexBuffer {
     val source = mesh.vertices
-    val stride = 7 * 4
+    val stride = 9 * 4
     val buffer = ByteBuffer.allocateDirect(source.size * 4).order(ByteOrder.nativeOrder())
     val floats: FloatBuffer = buffer.asFloatBuffer()
     floats.put(source).position(0)
@@ -270,6 +270,7 @@ class FilamentBenchRenderer(
       .vertexCount(mesh.vertexCount)
       .attribute(VertexBuffer.VertexAttribute.POSITION, 0, VertexBuffer.AttributeType.FLOAT3, 0, stride)
       .attribute(VertexBuffer.VertexAttribute.COLOR, 0, VertexBuffer.AttributeType.FLOAT4, 3 * 4, stride)
+      .attribute(VertexBuffer.VertexAttribute.UV0, 0, VertexBuffer.AttributeType.FLOAT2, 7 * 4, stride)
       .build(engine)
     try {
       result.setBufferAt(engine, 0, floats)

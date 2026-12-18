@@ -9,6 +9,10 @@ Compare the current GLES 3.0 renderer path with the Filament backend without tre
 - Filament + SurfaceView
 - Filament + TextureView
 
+## Comparison validity note
+
+The current Filament benchmark calls `beginFrame` / `render` / `endFrame` from a Choreographer callback on the UI thread. GLES + SurfaceView renders on GLSurfaceView's GL thread, while GLES + TextureView owns a dedicated EGL render thread. These are different scheduling models, so results currently compare practical integration paths rather than isolating renderer-library overhead. Keep scheduler/thread placement visible in every report. Before claiming a renderer-only winner, either normalize the caller-thread model or explicitly limit the conclusion to the complete implementation path being measured. Filament's own engine also creates internal render/worker threads, but its Java `Renderer.render()` call still performs CPU-side work on the calling thread.
+
 ## Current workloads and limits
 
 The checked-in scene is a deterministic room made from box geometry. Both backends consume the same position + RGBA + UV0 vertex layout (nine floats per vertex) and unsigned-short triangle indices. Workload A is untextured, unlit, and uses vertex colour; its shader/material ignores UV0. Workload B uses a separate textured shader/material and the shared procedural 256 x 256 RGBA8 atlas. Both B paths use one mip level, linear minification/magnification, and clamp-to-edge wrapping. The optional animation is a small pulse. Neither workload includes transparency, normal maps, shadows, post-processing, or realistic widget content.

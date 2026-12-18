@@ -45,6 +45,13 @@ class GlesSceneRenderer(
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
+    // onSurfaceCreated runs for a newly created EGL context. Buffer names from
+    // the previous context are invalid and may be reused by glGenBuffers here;
+    // clear the stale names so rebuildMesh cannot delete its new allocations.
+    vertexBufferId = 0
+    indexBufferId = 0
+    indexCount = 0
+    lastMesh = null
     sceneVersion = -1
     startNs = System.nanoTime()
     warmupUntilNs = startNs + BENCH_WARMUP_DURATION_NS

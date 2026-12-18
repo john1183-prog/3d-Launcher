@@ -29,6 +29,8 @@ Use the overlay selector to switch A/B. Every switch resets timing statistics an
 ## Metrics and interpretation
 
 - FPS and frame interval percentiles describe presentation cadence, not GPU execution time.
+- The overlay reports first-frame submission latency from renderer construction to its first submitted frame. This is not a display-present timestamp and should not be treated as exact time-to-visible-pixels.
+- Process PSS, native PSS, Java heap, and thermal status are sampled asynchronously off the rendering thread. PSS is useful for process-footprint comparisons but does not guarantee visibility into all driver-managed GPU allocations.
 - P50/P95/P99 are nearest-rank percentiles over a rolling 240-frame window; the overlay also reports the maximum interval in that window so isolated stalls are not hidden by P99.
 - Valid frame intervals are not capped at 200 ms. Non-finite and non-positive samples are ignored rather than allowed to corrupt the statistics.
 - The first 3 seconds are excluded as warm-up.
@@ -45,7 +47,7 @@ A renderer is not selected from one run or one metric. Compare repeated-run medi
 
 - Validate matched Workload B texture orientation, Filament material compilation, pixel-buffer lifetime, and visual parity.
 - Validate the benchmark build variants on Android and run the protocol on the target Tecno Spark 30C.
-- Capture memory and thermal behavior over sustained sessions.
+- Capture memory and thermal behavior over sustained sessions, including GPU/driver memory where the device exposes a reliable measurement.
 - Confirm the Tecno exposes `GL_EXT_disjoint_timer_query`; otherwise the GLES GPU metric correctly remains unavailable. Record whether Filament reports valid frame-history timings on the same device.
 - Verify all four variants visually and exercise pause/resume, surface recreation, context loss, and Activity destruction.
 

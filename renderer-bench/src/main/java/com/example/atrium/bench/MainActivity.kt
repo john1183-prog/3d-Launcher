@@ -1,6 +1,8 @@
 package com.example.atrium.bench
 
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.view.MotionEvent
 import android.view.View
 import android.widget.FrameLayout
@@ -14,6 +16,7 @@ import kotlin.math.hypot
 
 class MainActivity : ComponentActivity() {
   private lateinit var renderer: BenchRenderer
+  private val mainHandler = Handler(Looper.getMainLooper())
   private var stats by mutableStateOf(BenchStats())
   private var selected by mutableStateOf("Drag to look • tap a station or wall card")
   private var animating by mutableStateOf(false)
@@ -24,7 +27,7 @@ class MainActivity : ComponentActivity() {
     window.navigationBarColor = android.graphics.Color.rgb(15, 22, 28)
 
     renderer = RendererFactory.create(this) { next ->
-      runOnUiThread { stats = next }
+      mainHandler.post { stats = next }
     }
 
     val root = FrameLayout(this)

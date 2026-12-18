@@ -118,6 +118,7 @@ class GlesSceneRenderer(
           p50FrameMs = timing.p50Ms,
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
+          maxFrameMs = timing.maxMs,
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = mesh?.objects?.size ?: 0,

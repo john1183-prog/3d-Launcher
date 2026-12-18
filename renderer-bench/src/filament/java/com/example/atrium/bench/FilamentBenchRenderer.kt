@@ -442,6 +442,7 @@ class FilamentBenchRenderer(
           gpuFrameMs = gpuTiming.averageMs,
           p95GpuFrameMs = gpuTiming.p95Ms,
           maxGpuFrameMs = gpuTiming.maxMs,
+          gpuTimingSource = "Filament FrameInfo (backend-dependent)",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = sceneModel.objectCount(),

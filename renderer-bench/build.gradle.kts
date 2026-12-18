@@ -55,4 +55,5 @@ dependencies {
   implementation(libs.androidx.core.ktx)
   add("filamentImplementation", "com.google.android.filament:filament-android:1.81.2")
   add("filamentImplementation", "com.google.android.filament:filamat-android:1.81.2")
+  testImplementation(libs.junit)
 }

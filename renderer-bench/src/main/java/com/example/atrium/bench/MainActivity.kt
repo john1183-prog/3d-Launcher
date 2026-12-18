@@ -20,6 +20,7 @@ class MainActivity : ComponentActivity() {
   private var stats by mutableStateOf(BenchStats())
   private var selected by mutableStateOf("Drag to look • tap a station or wall card")
   private var animating by mutableStateOf(false)
+  private var workload by mutableStateOf(BenchWorkload.A)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
@@ -53,6 +54,11 @@ class MainActivity : ComponentActivity() {
           stats = stats,
           selected = selected,
           animating = animating,
+          workload = workload,
+          onToggleWorkload = {
+            workload = if (workload == BenchWorkload.A) BenchWorkload.B else BenchWorkload.A
+            renderer.setWorkload(workload)
+          },
           onToggleAnimation = {
             animating = !animating
             renderer.setAnimating(animating)

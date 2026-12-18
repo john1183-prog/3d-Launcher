@@ -68,8 +68,9 @@ object ProceduralAtlas {
     val inset = 0.5f / WIDTH
     val minU = column.toFloat() / TILE_COLUMNS + inset
     val maxU = (column + 1).toFloat() / TILE_COLUMNS - inset
-    val minV = row.toFloat() / TILE_ROWS + inset
-    val maxV = (row + 1).toFloat() / TILE_ROWS - inset
+    // OpenGL texture coordinates use a bottom-left origin; generated pixel rows are top-first.
+    val minV = (TILE_ROWS - row - 1).toFloat() / TILE_ROWS + inset
+    val maxV = (TILE_ROWS - row).toFloat() / TILE_ROWS - inset
     return UvRect(minU, minV, maxU, maxV)
   }
 

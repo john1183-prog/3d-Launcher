@@ -18,6 +18,13 @@ class GlesSceneRenderer(
   private var width = 1
   private var height = 1
   private var program = 0
+  private var texturedProgram = 0
+  private var atlasTexture = 0
+  @Volatile private var workload = BenchWorkload.A
+  private var texturedMvpLocation = -1
+  private var texturedTimeLocation = -1
+  private var texturedAnimationLocation = -1
+  private var texturedAtlasLocation = -1
   private var mvpLocation = -1
   private var timeLocation = -1
   private var animationLocation = -1
@@ -48,9 +55,15 @@ class GlesSceneRenderer(
 
   override fun onSurfaceCreated(gl: javax.microedition.khronos.opengles.GL10?, config: javax.microedition.khronos.egl.EGLConfig?) {
     program = createProgram(VERTEX_SHADER, FRAGMENT_SHADER)
+    texturedProgram = createProgram(TEXTURED_VERTEX_SHADER, TEXTURED_FRAGMENT_SHADER)
+    atlasTexture = 0
     mvpLocation = GLES30.glGetUniformLocation(program, "uMvp")
     timeLocation = GLES30.glGetUniformLocation(program, "uTime")
     animationLocation = GLES30.glGetUniformLocation(program, "uPulseEnabled")
+    texturedMvpLocation = GLES30.glGetUniformLocation(texturedProgram, "uMvp")
+    texturedTimeLocation = GLES30.glGetUniformLocation(texturedProgram, "uTime")
+    texturedAnimationLocation = GLES30.glGetUniformLocation(texturedProgram, "uPulseEnabled")
+    texturedAtlasLocation = GLES30.glGetUniformLocation(texturedProgram, "uAtlas")
     GLES30.glEnable(GLES30.GL_DEPTH_TEST)
     GLES30.glDisable(GLES30.GL_CULL_FACE)
     GLES30.glClearColor(0.025f, 0.035f, 0.045f, 1f)
@@ -95,20 +108,35 @@ class GlesSceneRenderer(
     // Start immediately before GPU work; keep CPU-side camera math outside the query.
     val gpuQuerySlot = beginGpuTimerQuery(now >= warmupUntilNs)
     GLES30.glClear(GLES30.GL_COLOR_BUFFER_BIT or GLES30.GL_DEPTH_BUFFER_BIT)
-    GLES30.glUseProgram(program)
-
-    GLES30.glUniformMatrix4fv(mvpLocation, 1, false, mvp, 0)
-    GLES30.glUniform1f(timeLocation, (now - startNs) / 1_000_000_000f)
-    GLES30.glUniform1f(animationLocation, if (isAnimating) 1f else 0f)
+    val useTexture = workload == BenchWorkload.B
+    if (useTexture && atlasTexture == 0) createAtlasTexture()
+    val activeProgram = if (useTexture) texturedProgram else program
+    GLES30.glUseProgram(activeProgram)
+    if (useTexture) {
+      GLES30.glUniformMatrix4fv(texturedMvpLocation, 1, false, mvp, 0)
+      GLES30.glUniform1f(texturedTimeLocation, (now - startNs) / 1_000_000_000f)
+      GLES30.glUniform1f(texturedAnimationLocation, if (isAnimating) 1f else 0f)
+      GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+      GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, atlasTexture)
+      GLES30.glUniform1i(texturedAtlasLocation, 0)
+    } else {
+      GLES30.glUniformMatrix4fv(mvpLocation, 1, false, mvp, 0)
+      GLES30.glUniform1f(timeLocation, (now - startNs) / 1_000_000_000f)
+      GLES30.glUniform1f(animationLocation, if (isAnimating) 1f else 0f)
+    }
 
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vertexBufferId)
     val stride = 9 * 4
     GLES30.glEnableVertexAttribArray(0)
     GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-    GLES30.glEnableVertexAttribArray(1)
-    GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 7 * 4)
     GLES30.glEnableVertexAttribArray(2)
     GLES30.glVertexAttribPointer(2, 4, GLES30.GL_FLOAT, false, stride, 3 * 4)
+    if (useTexture) {
+      GLES30.glEnableVertexAttribArray(1)
+      GLES30.glVertexAttribPointer(1, 2, GLES30.GL_FLOAT, false, stride, 7 * 4)
+    } else {
+      GLES30.glDisableVertexAttribArray(1)
+    }
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexBufferId)
     GLES30.glDrawElements(GLES30.GL_TRIANGLES, indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
     endGpuTimerQuery(gpuQuerySlot)
@@ -140,6 +168,7 @@ class GlesSceneRenderer(
           gpuFrameMs = gpuTiming.averageMs,
           p95GpuFrameMs = gpuTiming.p95Ms,
           maxGpuFrameMs = gpuTiming.maxMs,
+          workload = if (workload == BenchWorkload.A) "A · untextured" else "B · atlas textured",
           gpuTimingSource = if (gpuTimerSupported) EXT_DISJOINT_TIMER_QUERY else "unavailable: extension absent",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
@@ -152,6 +181,12 @@ class GlesSceneRenderer(
       frameTimeTotalMs = 0f
       lastStatsNs = now
     }
+  }
+
+  fun setWorkload(next: BenchWorkload) {
+    if (workload == next) return
+    workload = next
+    resetFrameTimingRequested = true
   }
 
   fun setAnimating(enabled: Boolean) {
@@ -237,6 +272,29 @@ class GlesSceneRenderer(
       gpuQueryPending[index] = false
     }
   }
+  private fun createAtlasTexture() {
+    val pixels = ProceduralAtlas.generateRgba()
+    val buffer = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder())
+    buffer.put(pixels).position(0)
+    val ids = IntArray(1)
+    GLES30.glGenTextures(1, ids, 0)
+    check(ids[0] != 0) { "GLES failed to allocate atlas texture" }
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, ids[0])
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_LINEAR)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_MAG_FILTER, GLES30.GL_LINEAR)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_CLAMP_TO_EDGE)
+    GLES30.glTexParameteri(GLES30.GL_TEXTURE_2D, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_CLAMP_TO_EDGE)
+    GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+    GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGBA8, ProceduralAtlas.WIDTH, ProceduralAtlas.HEIGHT, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buffer)
+    val error = GLES30.glGetError()
+    if (error != GLES30.GL_NO_ERROR) {
+      GLES30.glDeleteTextures(1, ids, 0)
+      throw IllegalStateException("GLES atlas upload failed (0x${error.toString(16)})")
+    }
+    atlasTexture = ids[0]
+    GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, 0)
+  }
+
   private fun rebuildMesh() {
     val mesh = scene.buildMesh(selectedId)
     val vertexBytes = ByteBuffer.allocateDirect(mesh.vertices.size * 4).order(ByteOrder.nativeOrder())
@@ -342,6 +400,28 @@ class GlesSceneRenderer(
     private const val GL_QUERY_RESULT = 0x8866
     private const val GL_QUERY_RESULT_AVAILABLE = 0x8867
     private const val GL_GPU_DISJOINT_EXT = 0x8FBB
+    private const val TEXTURED_VERTEX_SHADER = """#version 300 es
+layout(location = 0) in vec3 aPosition;
+layout(location = 1) in vec2 aUv;
+uniform mat4 uMvp;
+out vec2 vUv;
+void main() {
+  vUv = aUv;
+  gl_Position = uMvp * vec4(aPosition, 1.0);
+}
+"""
+    private const val TEXTURED_FRAGMENT_SHADER = """#version 300 es
+precision mediump float;
+in vec2 vUv;
+uniform sampler2D uAtlas;
+uniform float uTime;
+uniform float uPulseEnabled;
+out vec4 fragColor;
+void main() {
+  float pulse = uPulseEnabled > 0.5 ? (0.96 + 0.04 * sin(uTime * 1.8)) : 1.0;
+  fragColor = vec4(texture(uAtlas, vUv).rgb * pulse, 1.0);
+}
+"""
     private const val VERTEX_SHADER = """#version 300 es
 layout(location = 0) in vec3 aPosition;
 layout(location = 2) in vec4 aColor;

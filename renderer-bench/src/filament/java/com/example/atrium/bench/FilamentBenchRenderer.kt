@@ -52,8 +52,8 @@ class FilamentBenchRenderer(
   private val camera: Camera
   private val material: Material
   private val materialInstance: MaterialInstance
-  private val texturedMaterial: Material
-  private val texturedMaterialInstance: MaterialInstance
+  private var texturedMaterial: Material? = null
+  private var texturedMaterialInstance: MaterialInstance? = null
   private var atlasTexture: Texture? = null
   // Retain the direct upload buffer for the lifetime of the texture; Filament may consume it asynchronously.
   private var atlasPixelBuffer: ByteBuffer? = null
@@ -105,8 +105,6 @@ class FilamentBenchRenderer(
 
     material = buildMaterial(textured = false)
     materialInstance = material.createInstance()
-    texturedMaterial = buildMaterial(textured = true)
-    texturedMaterialInstance = texturedMaterial.createInstance()
     val initialMesh = sceneModel.buildMesh(selectedId)
     vertexBuffer = createVertexBuffer(initialMesh)
     indexBuffer = createIndexBuffer(initialMesh)
@@ -189,10 +187,7 @@ class FilamentBenchRenderer(
     }
     engine.destroyVertexBuffer(vertexBuffer)
     engine.destroyIndexBuffer(indexBuffer)
-    engine.destroyMaterialInstance(texturedMaterialInstance)
-    atlasTexture?.let { engine.destroyTexture(it) }
-    atlasPixelBuffer = null
-    engine.destroyMaterial(texturedMaterial)
+    releaseTexturedResources()
     engine.destroyMaterialInstance(materialInstance)
     engine.destroyMaterial(material)
     engine.destroySkybox(skybox)
@@ -215,6 +210,7 @@ class FilamentBenchRenderer(
     if (next == BenchWorkload.B) ensureAtlasTexture()
     workload = next
     rebuildGeometry()
+    if (next == BenchWorkload.A) releaseTexturedResources()
     resetFrameTiming(System.nanoTime(), animating, forceWarmup = true)
     requestFrame()
   }
@@ -292,6 +288,11 @@ class FilamentBenchRenderer(
   }
 
   private fun ensureAtlasTexture() {
+    if (texturedMaterial == null) {
+      val createdMaterial = buildMaterial(textured = true)
+      texturedMaterial = createdMaterial
+      texturedMaterialInstance = createdMaterial.createInstance()
+    }
     if (atlasTexture != null) return
     val pixels = ProceduralAtlas.generateRgba()
     val buffer = ByteBuffer.allocateDirect(pixels.size).order(ByteOrder.nativeOrder())
@@ -305,7 +306,7 @@ class FilamentBenchRenderer(
       .build(engine)
     try {
       texture.setImage(engine, 0, PixelBufferDescriptor(buffer, Texture.Format.RGBA, Texture.Type.UBYTE))
-      texturedMaterialInstance.setParameter(
+      checkNotNull(texturedMaterialInstance).setParameter(
         "atlas", texture,
         TextureSampler(TextureSampler.MinFilter.LINEAR, TextureSampler.MagFilter.LINEAR, TextureSampler.WrapMode.CLAMP_TO_EDGE),
       )
@@ -315,6 +316,16 @@ class FilamentBenchRenderer(
       engine.destroyTexture(texture)
       throw failure
     }
+  }
+
+  private fun releaseTexturedResources() {
+    texturedMaterialInstance?.let { engine.destroyMaterialInstance(it) }
+    texturedMaterialInstance = null
+    atlasTexture?.let { engine.destroyTexture(it) }
+    atlasTexture = null
+    atlasPixelBuffer = null
+    texturedMaterial?.let { engine.destroyMaterial(it) }
+    texturedMaterial = null
   }
 
   private fun createVertexBuffer(mesh: BenchMeshData): VertexBuffer {
@@ -366,7 +377,7 @@ class FilamentBenchRenderer(
       RenderableManager.Builder(1)
         .boundingBox(Box(0f, 1.8f, -0.2f, 5.2f, 2.2f, 5.2f))
         .geometry(0, RenderableManager.PrimitiveType.TRIANGLES, vertices, indices, 0, mesh.indices.size)
-        .material(0, if (workload == BenchWorkload.B) texturedMaterialInstance else materialInstance)
+        .material(0, if (workload == BenchWorkload.B) checkNotNull(texturedMaterialInstance) else materialInstance)
         .build(engine, entity)
       scene.addEntity(entity)
       return entity
@@ -442,8 +453,11 @@ class FilamentBenchRenderer(
       if (filamentRenderer.beginFrame(chain, frameTimeNanos)) {
         val seconds = frameTimeNanos / 1_000_000_000.0
         val pulse = if (animating) (0.96 + 0.04 * sin(seconds * 1.8)).toFloat() else 1f
-        materialInstance.setParameter("pulse", pulse)
-        texturedMaterialInstance.setParameter("pulse", pulse)
+        if (workload == BenchWorkload.B) {
+          checkNotNull(texturedMaterialInstance).setParameter("pulse", pulse)
+        } else {
+          materialInstance.setParameter("pulse", pulse)
+        }
         updateCamera()
         filamentRenderer.render(filamentView)
         filamentRenderer.endFrame()

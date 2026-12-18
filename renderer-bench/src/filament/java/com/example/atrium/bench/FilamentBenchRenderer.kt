@@ -259,7 +259,6 @@ class FilamentBenchRenderer(
         .targetApi(MaterialBuilder.TargetApi.OPENGL)
         .shading(MaterialBuilder.Shading.UNLIT)
         .require(MaterialBuilder.VertexAttribute.POSITION)
-        .require(MaterialBuilder.VertexAttribute.COLOR)
         .uniformParameter(MaterialBuilder.UniformType.FLOAT, "pulse")
       if (textured) {
         builder.require(MaterialBuilder.VertexAttribute.UV0)
@@ -271,7 +270,8 @@ class FilamentBenchRenderer(
             }
           """.trimIndent())
       } else {
-        builder.material("""
+        builder.require(MaterialBuilder.VertexAttribute.COLOR)
+          .material("""
           void material(inout MaterialInputs material) {
             prepareMaterial(material);
             material.baseColor = getColor() * materialParams.pulse;

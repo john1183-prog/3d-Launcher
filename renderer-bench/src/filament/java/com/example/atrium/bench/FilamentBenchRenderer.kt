@@ -67,6 +67,10 @@ class FilamentBenchRenderer(
   private var frameTimeTotalMs = 0f
   private val frameTimes = FrameTimeWindow()
   private val cpuSubmitTimes = FrameTimeWindow()
+  private val gpuFrameTimes = FrameTimeWindow()
+  private val frameInfoHistory: Array<FilamentRenderer.FrameInfo>
+  private var lastGpuFrameId = -1
+  private var frameInfoPollFrames = 0
   private var viewportWidth = 1
   private var viewportHeight = 1
 
@@ -80,6 +84,7 @@ class FilamentBenchRenderer(
   init {
     engine = Engine.create(Engine.Backend.OPENGL)
     filamentRenderer = engine.createRenderer()
+    frameInfoHistory = Array(filamentRenderer.maxFrameHistorySize.coerceAtLeast(1)) { FilamentRenderer.FrameInfo() }
     scene = engine.createScene()
     filamentView = engine.createView()
     camera = engine.createCamera(engine.entityManager.create())
@@ -111,6 +116,9 @@ class FilamentBenchRenderer(
         frameTimeTotalMs = 0f
         frameTimes.clear()
         cpuSubmitTimes.clear()
+        gpuFrameTimes.clear()
+        lastGpuFrameId = -1
+        frameInfoPollFrames = 0
         requestFrame()
       }
 
@@ -378,6 +386,7 @@ class FilamentBenchRenderer(
         updateCamera()
         filamentRenderer.render(filamentView)
         filamentRenderer.endFrame()
+        collectGpuFrameTimesPeriodically()
         if (frameTimeNanos >= warmupUntilNs) {
           cpuSubmitTimes.add((System.nanoTime() - submitStartNs) / 1_000_000f)
         }
@@ -387,6 +396,25 @@ class FilamentBenchRenderer(
     if (animating) requestFrame()
   }
 
+  private fun collectGpuFrameTimesPeriodically() {
+    frameInfoPollFrames++
+    if (frameInfoPollFrames < 4) return
+    frameInfoPollFrames = 0
+
+    // Filament exposes GPU frame durations asynchronously through a bounded history.
+    // PENDING/INVALID entries are skipped; this path never waits for the GPU.
+    val count = filamentRenderer.getFrameInfoHistory(frameInfoHistory)
+      .coerceIn(0, frameInfoHistory.size)
+    for (index in 0 until count) {
+      val info = frameInfoHistory[index]
+      if (info.frameId <= lastGpuFrameId) continue
+      val durationNs = info.gpuFrameDuration
+      if (durationNs > 0L) {
+        gpuFrameTimes.add(durationNs / 1_000_000f)
+        lastGpuFrameId = info.frameId
+      }
+    }
+  }
   private fun recordFrame(now: Long) {
     if (now < warmupUntilNs) {
       lastFrameNs = now
@@ -402,6 +430,7 @@ class FilamentBenchRenderer(
       val fps = (frameCount * 1_000_000_000.0 / (now - lastStatsNs).coerceAtLeast(1L)).toInt()
       val timing = frameTimes.summary()
       val cpuTiming = cpuSubmitTimes.summary()
+      val gpuTiming = gpuFrameTimes.summary()
       onStats(
         BenchStats(
           fps = fps,
@@ -410,6 +439,9 @@ class FilamentBenchRenderer(
           p95FrameMs = timing.p95Ms,
           p99FrameMs = timing.p99Ms,
           maxFrameMs = timing.maxMs,
+          gpuFrameMs = gpuTiming.averageMs,
+          p95GpuFrameMs = gpuTiming.p95Ms,
+          maxGpuFrameMs = gpuTiming.maxMs,
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = sceneModel.objectCount(),

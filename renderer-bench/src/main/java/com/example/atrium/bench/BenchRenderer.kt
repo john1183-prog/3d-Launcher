@@ -8,6 +8,7 @@ data class BenchStats(
   val p50FrameMs: Float = 0f,
   val p95FrameMs: Float = 0f,
   val p99FrameMs: Float = 0f,
+  val maxFrameMs: Float = 0f,
   val cpuSubmitMs: Float = 0f,
   val p95CpuSubmitMs: Float = 0f,
   val objects: Int = 0,
@@ -34,6 +35,7 @@ data class FrameTimeSummary(
   val p50Ms: Float,
   val p95Ms: Float,
   val p99Ms: Float,
+  val maxMs: Float,
 )
 
 const val BENCH_WARMUP_DURATION_NS = 3_000_000_000L
@@ -64,7 +66,7 @@ class FrameTimeWindow(private val capacity: Int = 240) {
   }
 
   fun summary(): FrameTimeSummary {
-    if (size == 0) return FrameTimeSummary(0f, 0f, 0f, 0f)
+    if (size == 0) return FrameTimeSummary(0f, 0f, 0f, 0f, 0f)
     samples.copyInto(sortedScratch, endIndex = size)
     sortedScratch.sort(0, size)
     var total = 0f
@@ -74,6 +76,6 @@ class FrameTimeWindow(private val capacity: Int = 240) {
       val index = (kotlin.math.ceil(size * fraction).toInt() - 1).coerceIn(0, size - 1)
       return sortedScratch[index]
     }
-    return FrameTimeSummary(average, percentile(0.50f), percentile(0.95f), percentile(0.99f))
+    return FrameTimeSummary(average, percentile(0.50f), percentile(0.95f), percentile(0.99f), sortedScratch[size - 1])
   }
 }

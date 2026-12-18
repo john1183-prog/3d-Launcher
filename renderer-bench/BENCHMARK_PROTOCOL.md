@@ -29,7 +29,8 @@ The current workload is therefore a geometry / submission baseline, not a comple
 ## Metrics and interpretation
 
 - FPS and frame interval percentiles describe presentation cadence, not GPU execution time.
-- P50/P95/P99 are nearest-rank percentiles over a rolling 240-frame window.
+- P50/P95/P99 are nearest-rank percentiles over a rolling 240-frame window; the overlay also reports the maximum interval in that window so isolated stalls are not hidden by P99.
+- Valid frame intervals are not capped at 200 ms. Non-finite and non-positive samples are ignored rather than allowed to corrupt the statistics.
 - The first 3 seconds are excluded as warm-up.
 - CPU submit timing is backend-specific and its scope is explicitly disclosed in the overlay. GLES timing excludes framework buffer swap; Filament timing includes beginFrame through endFrame. Do not compare these CPU values as perfectly equivalent.
 - CPU submit time is not GPU time. GPU timing is currently unavailable and must not be inferred from CPU submission or frame interval.

@@ -1,5 +1,6 @@
 package com.example.atrium.bench
 
+import android.content.Context
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
@@ -9,8 +10,13 @@ import java.nio.FloatBuffer
 import java.nio.ShortBuffer
 
 class GlesSceneRenderer(
+  context: Context,
   private val onStats: (BenchStats) -> Unit,
 ) : GLSurfaceView.Renderer {
+  private val telemetry = BenchTelemetry(context)
+  private val createdAtNs = System.nanoTime()
+  private var firstFrameSubmitMs = 0f
+  private var hasFirstFrame = false
   private val scene = BenchScene()
   private val camera = BenchCamera()
   @Volatile var isAnimating = false
@@ -153,7 +159,12 @@ class GlesSceneRenderer(
     endGpuTimerQuery(gpuQuerySlot)
     GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
     GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, 0)
-    val cpuSubmitMs = (System.nanoTime() - submitStartNs) / 1_000_000f
+    val frameSubmitNs = System.nanoTime()
+    val cpuSubmitMs = (frameSubmitNs - submitStartNs) / 1_000_000f
+    if (!hasFirstFrame) {
+      firstFrameSubmitMs = (frameSubmitNs - createdAtNs) / 1_000_000f
+      hasFirstFrame = true
+    }
 
     if (now >= warmupUntilNs) {
       frameTimes.add(dtMs)
@@ -168,6 +179,7 @@ class GlesSceneRenderer(
       val timing = frameTimes.summary()
       val cpuTiming = cpuSubmitTimes.summary()
       val gpuTiming = gpuFrameTimes.summary()
+      val process = telemetry.snapshot()
       onStats(
         BenchStats(
           fps = fps,
@@ -180,6 +192,10 @@ class GlesSceneRenderer(
           p95GpuFrameMs = gpuTiming.p95Ms,
           maxGpuFrameMs = gpuTiming.maxMs,
           workload = if (workload == BenchWorkload.A) "A · untextured" else "B · atlas textured",
+          firstFrameSubmitMs = firstFrameSubmitMs,
+          javaHeapMb = process.javaHeapMb,
+          nativeHeapMb = process.nativeHeapMb,
+          thermalStatus = process.thermalStatus,
           gpuTimingSource = if (gpuTimerSupported) EXT_DISJOINT_TIMER_QUERY else "unavailable: extension absent",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,

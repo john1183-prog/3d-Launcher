@@ -9,18 +9,18 @@ Compare the current GLES 3.0 renderer path with the Filament backend without tre
 - Filament + SurfaceView
 - Filament + TextureView
 
-## Current workload and limits
+## Current workloads and limits
 
-The checked-in scene is a deterministic, single-batch room made from box geometry. Both backends consume the same position + RGBA + UV0 vertex layout (nine floats per vertex) and unsigned-short triangle indices. Workload A's shaders/material ignore UV0. The material is unlit and uses vertex colour; the optional animation is a small pulse. There are no sampled textures, normal maps, transparency layers, shadows, post-processing, or realistic widget content.
+The checked-in scene is a deterministic room made from box geometry. Both backends consume the same position + RGBA + UV0 vertex layout (nine floats per vertex) and unsigned-short triangle indices. Workload A is untextured, unlit, and uses vertex colour; its shader/material ignores UV0. Workload B uses a separate textured shader/material and the shared procedural 256 x 256 RGBA8 atlas. Both B paths use one mip level, linear minification/magnification, and clamp-to-edge wrapping. The optional animation is a small pulse. Neither workload includes transparency, normal maps, shadows, post-processing, or realistic widget content.
 
-The current workload is therefore a geometry / submission baseline, not a complete simulation of the launcher. Do not use it alone to select a production renderer.
+Use the overlay selector to switch A/B. Every switch resets timing statistics and starts a fresh three-second warm-up. Workload B is implemented in both backends but remains unvalidated until Android builds and device runs confirm material compilation, upload, orientation, and visual parity. Neither workload alone is a complete simulation of the launcher.
 
 ## Run procedure
 
 1. Build and install one flavor at a time. Use the same device, OS build, display resolution, refresh-rate setting, battery state, and app build.
 2. Close background apps and allow the device to return to a comparable thermal state before each run. Record battery percentage and thermal status.
 3. Keep the device unplugged during measurement unless all runs use the same charging condition.
-4. Launch the app and enable animation for the measured run. Allow the 3-second warm-up identified in the overlay's statistics note after enabling animation, then record at least 60 seconds. The benchmark resets its timing windows and warm-up when animation is toggled so idle gaps are not counted as frame stalls.
+4. Launch the app, select Workload A or B, and enable animation for the measured run. Allow the fresh 3-second warm-up after changing workload or animation, then record at least 60 seconds. Record A and B as separate scenarios; do not compare results from different workload selections as if they were the same test.
 5. Repeat at the baseline scene and at the maximum supported card load of 20 total wall cards (the 12 built-in cards plus 8 added cards). Wait through the fresh warm-up after each animation restart.
 6. Run each of the four backend/surface combinations at least five times per scene load. Alternate backend order between repetitions to reduce order and thermal bias.
 7. Record the exact build variant, device model, Android build, screen refresh rate, ambient conditions, battery state, and thermal status with every result.

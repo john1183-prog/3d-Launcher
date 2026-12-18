@@ -11,7 +11,7 @@ Compare the current GLES 3.0 renderer path with the Filament backend without tre
 
 ## Current workload and limits
 
-The checked-in scene is a deterministic, single-batch room made from box geometry. Both backends consume the same position + RGBA vertex layout and unsigned-short triangle indices. The material is unlit and uses vertex colour; the optional animation is a small pulse. There are no sampled textures, normal maps, transparency layers, shadows, post-processing, or realistic widget content.
+The checked-in scene is a deterministic, single-batch room made from box geometry. Both backends consume the same position + RGBA + UV0 vertex layout (nine floats per vertex) and unsigned-short triangle indices. Workload A's shaders/material ignore UV0. The material is unlit and uses vertex colour; the optional animation is a small pulse. There are no sampled textures, normal maps, transparency layers, shadows, post-processing, or realistic widget content.
 
 The current workload is therefore a geometry / submission baseline, not a complete simulation of the launcher. Do not use it alone to select a production renderer.
 
@@ -43,7 +43,7 @@ A renderer is not selected from one run or one metric. Compare repeated-run medi
 
 ## Known blockers before a production decision
 
-- Add a second matched workload with texture sampling and representative material variation.
+- Complete backend texture upload/sampling and a workload selector for the second matched workload with representative material variation.
 - Validate the benchmark build variants on Android and run the protocol on the target Tecno Spark 30C.
 - Capture memory and thermal behavior over sustained sessions.
 - Confirm the Tecno exposes `GL_EXT_disjoint_timer_query`; otherwise the GLES GPU metric correctly remains unavailable. Record whether Filament reports valid frame-history timings on the same device.

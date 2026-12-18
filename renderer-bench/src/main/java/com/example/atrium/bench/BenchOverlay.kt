@@ -95,6 +95,12 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
+            "WORKLOAD  untextured · unlit · vertex-colour geometry · 1 draw call · animated pulse",
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
             "SCHEDULER  $scheduler",
             color = TextMuted,
             fontSize = 10.sp,

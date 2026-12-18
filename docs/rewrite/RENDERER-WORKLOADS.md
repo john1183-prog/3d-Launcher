@@ -30,8 +30,8 @@ Implement as a second selectable scenario in the same benchmark APK. Both backen
 ### Material variation
 
 - Use the atlas to distinguish wall panels, desk surfaces, app stations, and wall cards.
-- Apply the same modest emissive accent and roughness/material parameters to corresponding surfaces in both backends. If a parameter cannot be matched exactly, document the difference rather than pretending equivalence.
-- Keep lighting and post-processing disabled for the first matched texture pass. A later lighting workload can be added separately.
+- The first matched pass is intentionally unlit and uses atlas colour only. It does not claim to reproduce emissive accents, roughness, or physically based material response.
+- Keep lighting and post-processing disabled for this first texture pass. Add matched emissive/roughness parameters only in a later workload with separately documented parity checks.
 
 ### Measurement
 

@@ -33,7 +33,8 @@ The current workload is therefore a geometry / submission baseline, not a comple
 - Valid frame intervals are not capped at 200 ms. Non-finite and non-positive samples are ignored rather than allowed to corrupt the statistics.
 - The first 3 seconds are excluded as warm-up.
 - CPU submit timing is backend-specific and its scope is explicitly disclosed in the overlay. GLES timing excludes framework buffer swap; Filament timing includes beginFrame through endFrame. Do not compare these CPU values as perfectly equivalent.
-- CPU submit time is not GPU time. GPU timing is currently unavailable and must not be inferred from CPU submission or frame interval.
+- CPU submit time is not GPU time. The GLES path reports GPU elapsed time only when `GL_EXT_disjoint_timer_query` is exposed; it uses a four-query ring, polls availability without waiting, and discards samples after a GPU-disjoint event. Otherwise it reports unavailable.
+- The Filament path reads `Renderer.FrameInfo.gpuFrameDuration` from its bounded frame history. Filament can select native timer queries, fence-based timing, or a CPU fallback depending on backend capabilities, so the overlay discloses this as backend-dependent frame telemetry rather than claiming every value is a hardware GPU measurement. Compare it cautiously with GLES timer-query results.
 - A SurfaceView and TextureView comparison includes their different composition and scheduling costs. Treat the surface variants as separate deployment choices, not merely renderer API measurements.
 
 ## Acceptance criteria for a renderer decision
@@ -45,7 +46,7 @@ A renderer is not selected from one run or one metric. Compare repeated-run medi
 - Add a second matched workload with texture sampling and representative material variation.
 - Validate the benchmark build variants on Android and run the protocol on the target Tecno Spark 30C.
 - Capture memory and thermal behavior over sustained sessions.
-- Add GPU timer-query measurements only where the device exposes a supported timer-query extension; poll asynchronously and discard disjoint results. Otherwise report GPU time as unavailable.
+- Confirm the Tecno exposes `GL_EXT_disjoint_timer_query`; otherwise the GLES GPU metric correctly remains unavailable. Record whether Filament reports valid frame-history timings on the same device.
 - Verify all four variants visually and exercise pause/resume, surface recreation, context loss, and Activity destruction.
 
 Until these checks are complete, results are preliminary and no renderer winner should be declared.

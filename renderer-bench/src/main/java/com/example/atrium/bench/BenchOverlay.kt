@@ -109,6 +109,18 @@ fun BenchOverlay(
             modifier = Modifier.padding(top = 3.dp),
           )
           Text(
+            "PROCESS  Java ${String.format("%.1f", stats.javaHeapMb)} MB · Native ${String.format("%.1f", stats.nativeHeapMb)} MB · THERMAL ${stats.thermalStatus.uppercase()}",
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
+            "FIRST FRAME SUBMIT  ${if (stats.firstFrameSubmitMs > 0f) String.format("%.1f ms", stats.firstFrameSubmitMs) else "—"}",
+            color = TextMuted,
+            fontSize = 9.sp,
+            modifier = Modifier.padding(top = 3.dp),
+          )
+          Text(
             if (workload == BenchWorkload.A) "WORKLOAD A  untextured · unlit · vertex-colour geometry" else "WORKLOAD B  shared 256² RGBA atlas · linear filtering · no mipmaps",
             color = TextMuted,
             fontSize = 9.sp,

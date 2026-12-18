@@ -70,6 +70,11 @@ private class GlesBenchRenderer(
     textureView?.requestWake()
   }
 
+  override fun setWorkload(workload: BenchWorkload) {
+    sceneRenderer.setWorkload(workload)
+    requestFrame()
+  }
+
   override fun setAnimating(enabled: Boolean) {
     sceneRenderer.setAnimating(enabled)
     if (enabled) {

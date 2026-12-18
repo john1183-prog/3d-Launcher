@@ -135,6 +135,7 @@ class GlesSceneRenderer(
           gpuFrameMs = gpuTiming.averageMs,
           p95GpuFrameMs = gpuTiming.p95Ms,
           maxGpuFrameMs = gpuTiming.maxMs,
+          gpuTimingSource = if (gpuTimerSupported) EXT_DISJOINT_TIMER_QUERY else "unavailable: extension absent",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,
           objects = mesh?.objects?.size ?: 0,

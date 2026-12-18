@@ -10,6 +10,12 @@ Prefer **direct Android OpenGL ES 3.x on GLSurfaceView / SurfaceView** as the pr
 
 This is an architecture decision based on workload fit and documented platform behavior, not a claim that direct GLES has already won a device benchmark.
 
+## Target-device implications
+
+The primary known test target is the Tecno Spark 30C: public device listings identify a MediaTek Helio G81 with Mali-G52 MC2 and Android 14. One device database reports GLES 3.2 and Vulkan 1.1 for the KL5 variant, but this is not a manufacturer guarantee and the installed driver capabilities must be queried on-device before relying on them. The 720p display reduces pixel workload compared with higher-resolution phones, but the launcher must still budget for Android's own UI, widgets, and background services.
+
+Android now positions Vulkan as its primary low-level graphics API and documents lower CPU driver overhead versus GLES. That makes Vulkan a legitimate future candidate, not an automatic replacement here: it adds explicit resource/synchronization complexity, while this project needs a small controlled scene and a robust fallback across budget devices. Keep the renderer API behind a narrow boundary so a Vulkan backend can be added later if measured CPU submission becomes the bottleneck.
+
 ## Why this is the leading choice
 
 1. **The intended scene does not initially need a general PBR engine.** The launcher is a controlled, stylized environment: repeated architectural geometry, a few materials, a limited atlas, simple camera movement, and restrained lighting. A compact renderer can implement exactly those features without carrying a broader material, lighting, and scene abstraction.
@@ -54,4 +60,5 @@ Reconsider TextureView only if the product's actual UI composition requires its 
 - AOSP TextureView / SurfaceView composition guidance: https://source.android.com/docs/core/graphics/arch-tv
 - Filament introduction and Android backend/features: https://google.github.io/filament/dup/intro.html
 - Android OpenGL ES support: https://developer.android.com/develop/ui/views/graphics/opengl/about-opengl
-- Android Vulkan overview (context for future API review, not a current migration recommendation): https://developer.android.com/games/develop/vulkan/overview
+- Android Vulkan overview (documents lower CPU driver overhead; context for future API review, not a current migration recommendation): https://developer.android.com/games/develop/vulkan/overview
+- Tecno Spark 30C KL5 device capability listing (third-party, verify on-device): https://www.deviceinfo.app/devices/tecno/spark-30c/

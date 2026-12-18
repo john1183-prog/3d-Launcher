@@ -21,8 +21,8 @@ The current workload is therefore a geometry / submission baseline, not a comple
 2. Close background apps and allow the device to return to a comparable thermal state before each run. Record battery percentage and thermal status.
 3. Keep the device unplugged during measurement unless all runs use the same charging condition.
 4. Launch the app and enable animation for the measured run. Wait for the displayed 3-second warm-up after enabling it, then record at least 60 seconds. The benchmark resets its timing windows and warm-up when animation is toggled so idle gaps are not counted as frame stalls.
-5. Repeat at the baseline scene and after adding 20 wall cards. Wait through the fresh warm-up after each animation restart.
-6. Run each of the four backend/surface combinations at least three times. Alternate backend order between repetitions to reduce order and thermal bias.
+5. Repeat at the baseline scene and at the maximum supported card load of 20 total wall cards (the 12 built-in cards plus 8 added cards). Wait through the fresh warm-up after each animation restart.
+6. Run each of the four backend/surface combinations at least five times per scene load. Alternate backend order between repetitions to reduce order and thermal bias. Alternate backend order between repetitions to reduce order and thermal bias.
 7. Record the exact build variant, device model, Android build, screen refresh rate, ambient conditions, battery state, and thermal status with every result.
 8. Reject runs with interruptions, incoming overlays, thermal escalation, context loss, or backgrounding. Repeat after the device cools.
 

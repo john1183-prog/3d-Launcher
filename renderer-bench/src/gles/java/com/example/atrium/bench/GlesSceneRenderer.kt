@@ -13,7 +13,6 @@ class GlesSceneRenderer(
   context: Context,
   private val onStats: (BenchStats) -> Unit,
 ) : GLSurfaceView.Renderer {
-  private val telemetry = BenchTelemetry(context)
   private val createdAtNs = System.nanoTime()
   private var firstFrameSubmitMs = 0f
   private var hasFirstFrame = false
@@ -179,7 +178,6 @@ class GlesSceneRenderer(
       val timing = frameTimes.summary()
       val cpuTiming = cpuSubmitTimes.summary()
       val gpuTiming = gpuFrameTimes.summary()
-      val process = telemetry.snapshot()
       onStats(
         BenchStats(
           fps = fps,
@@ -193,9 +191,6 @@ class GlesSceneRenderer(
           maxGpuFrameMs = gpuTiming.maxMs,
           workload = if (workload == BenchWorkload.A) "A · untextured" else "B · atlas textured",
           firstFrameSubmitMs = firstFrameSubmitMs,
-          javaHeapMb = process.javaHeapMb,
-          nativeHeapMb = process.nativeHeapMb,
-          thermalStatus = process.thermalStatus,
           gpuTimingSource = if (gpuTimerSupported) EXT_DISJOINT_TIMER_QUERY else "unavailable: extension absent",
           cpuSubmitMs = cpuTiming.averageMs,
           p95CpuSubmitMs = cpuTiming.p95Ms,

@@ -98,7 +98,11 @@ class FilamentBenchRenderer(
 
     uiHelper.renderCallback = object : UiHelper.RendererCallback {
       override fun onNativeWindowChanged(surface: Surface) {
-        swapChain?.let { engine.destroySwapChain(it) }
+        swapChain?.let {
+          engine.destroySwapChain(it)
+          engine.flushAndWait()
+          swapChain = null
+        }
         swapChain = engine.createSwapChain(surface, uiHelper.swapChainFlags)
         warmupUntilNs = System.nanoTime() + BENCH_WARMUP_DURATION_NS
         lastFrameNs = 0L

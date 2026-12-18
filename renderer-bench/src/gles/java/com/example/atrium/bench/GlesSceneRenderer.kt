@@ -72,7 +72,7 @@ class GlesSceneRenderer(
 
   override fun onDrawFrame(gl: javax.microedition.khronos.opengles.GL10?) {
     val now = System.nanoTime()
-    val dtMs = if (lastFrameNs == 0L || lastFrameNs < warmupUntilNs) 16f else ((now - lastFrameNs) / 1_000_000f).coerceIn(0.1f, 200f)
+    val dtMs = if (lastFrameNs == 0L || lastFrameNs < warmupUntilNs) 16f else ((now - lastFrameNs) / 1_000_000f).coerceAtLeast(0.1f)
     lastFrameNs = now
     if (scene.version != sceneVersion) rebuildMesh()
 

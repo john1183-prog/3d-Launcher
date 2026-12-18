@@ -230,7 +230,7 @@ class GlesSceneRenderer(
       GLES30.glGetQueryObjectuiv(gpuQueries[index], GL_QUERY_RESULT_AVAILABLE, gpuQueryAvailable, 0)
       if (gpuQueryAvailable[0] == 0) continue
       GLES30.glGetQueryObjectuiv(gpuQueries[index], GL_QUERY_RESULT, gpuQueryResult, 0)
-      val elapsedNs = Integer.toUnsignedLong(gpuQueryResult[0])
+      val elapsedNs = gpuQueryResult[0].toLong() and 0xFFFF_FFFFL
       if (elapsedNs > 0L) gpuFrameTimes.add(elapsedNs / 1_000_000f)
       gpuQueryPending[index] = false
     }

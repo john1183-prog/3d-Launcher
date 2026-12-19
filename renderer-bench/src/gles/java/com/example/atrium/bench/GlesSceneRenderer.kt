@@ -36,8 +36,8 @@ class GlesSceneRenderer(
   private var vertexBufferId = 0
   private var indexBufferId = 0
   private var indexCount = 0
-  private var sceneVersion = -1
-  private var selectedId = -1
+  @Volatile private var sceneVersion = -1
+  @Volatile private var selectedId = -1
   private var lastStatsNs = 0L
   @Volatile private var resetFrameTimingRequested = false
   @Volatile private var forceWarmupRequested = false

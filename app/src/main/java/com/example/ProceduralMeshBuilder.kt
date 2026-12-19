@@ -445,10 +445,10 @@ object ProceduralMeshBuilder {
 
     val batches = ArrayList<MeshBatch>(buckets.size + 1)
     for ((key, acc) in buckets) {
-      if (acc.indices.isEmpty()) continue
+      if (acc.indices.size == 0) continue
       batches.add(uploadBatch(key, acc))
     }
-    if (shadowAcc.indices.isNotEmpty()) {
+    if (shadowAcc.indices.size > 0) {
       batches.add(
         uploadBatch(
           BatchKey(
@@ -512,6 +512,8 @@ object ProceduralMeshBuilder {
   }
 
   private fun uploadBatch(key: BatchKey, acc: GeometryAccumulator): MeshBatch {
+    val vertexFloatCount = acc.vertices.size
+    val indexCount = acc.indices.size
     val vao = IntArray(1)
     val buffers = IntArray(2)
     GLES30.glGenVertexArrays(1, vao, 0)
@@ -525,9 +527,6 @@ object ProceduralMeshBuilder {
       check(vaoId != 0) { "Unable to allocate GLES vertex array" }
       check(vboId != 0) { "Unable to allocate GLES vertex buffer" }
       check(iboId != 0) { "Unable to allocate GLES index buffer" }
-
-      val vertexFloatCount = acc.vertices.size
-      val indexCount = acc.indices.size
 
       val vertexBuffer: FloatBuffer = ByteBuffer
         .allocateDirect(vertexFloatCount * Float.SIZE_BYTES)

@@ -65,6 +65,19 @@ data class TelemetrySnapshot(
   val hourOfDay: Float,
 )
 
+private object SkyPalette {
+  val RAIN = floatArrayOf(0.14f, 0.21f, 0.29f) to floatArrayOf(0.32f, 0.42f, 0.52f)
+  val NIGHT = floatArrayOf(0.05f, 0.08f, 0.16f) to floatArrayOf(0.14f, 0.17f, 0.27f)
+  val SUNRISE = floatArrayOf(0.24f, 0.36f, 0.56f) to floatArrayOf(0.90f, 0.58f, 0.36f)
+  val DAY = floatArrayOf(0.22f, 0.52f, 0.80f) to floatArrayOf(0.66f, 0.84f, 0.92f)
+  val SUNSET = floatArrayOf(0.20f, 0.22f, 0.42f) to floatArrayOf(0.88f, 0.46f, 0.28f)
+
+  val RAIN_BOUNCE = floatArrayOf(0.42f, 0.54f, 0.66f)
+  val NIGHT_BOUNCE = floatArrayOf(0.26f, 0.34f, 0.54f)
+  val WARM_BOUNCE = floatArrayOf(0.90f, 0.62f, 0.38f)
+  val DAY_BOUNCE = floatArrayOf(0.68f, 0.78f, 0.86f)
+}
+
 class GLAtelierRenderer(
   initialWorld: AtelierWorld,
   private val onGazeTargetChanged: (StationProp?, ZoneConfig?) -> Unit,
@@ -1024,33 +1037,23 @@ class GLAtelierRenderer(
   }
 
   private fun computeSkyColors(hour: Float, weatherMode: Int): Pair<FloatArray, FloatArray> {
-    if (weatherMode == WeatherFxMode.RAIN.shaderId) {
-      return floatArrayOf(0.14f, 0.21f, 0.29f) to floatArrayOf(0.32f, 0.42f, 0.52f)
-    }
+    if (weatherMode == WeatherFxMode.RAIN.shaderId) return SkyPalette.RAIN
     return when {
-      hour < 5.5f || hour >= 20.5f -> {
-        floatArrayOf(0.05f, 0.08f, 0.16f) to floatArrayOf(0.14f, 0.17f, 0.27f)
-      }
-      hour < 8.5f -> {
-        floatArrayOf(0.24f, 0.36f, 0.56f) to floatArrayOf(0.90f, 0.58f, 0.36f)
-      }
-      hour < 17.0f -> {
-        floatArrayOf(0.22f, 0.52f, 0.80f) to floatArrayOf(0.66f, 0.84f, 0.92f)
-      }
-      else -> {
-        floatArrayOf(0.20f, 0.22f, 0.42f) to floatArrayOf(0.88f, 0.46f, 0.28f)
-      }
+      hour < 5.5f || hour >= 20.5f -> SkyPalette.NIGHT
+      hour < 8.5f -> SkyPalette.SUNRISE
+      hour < 17.0f -> SkyPalette.DAY
+      else -> SkyPalette.SUNSET
     }
   }
 
   private fun computeBounceTint(hour: Float, weatherMode: Int): FloatArray {
     return when {
-      weatherMode == WeatherFxMode.RAIN.shaderId -> floatArrayOf(0.42f, 0.54f, 0.66f)
+      weatherMode == WeatherFxMode.RAIN.shaderId -> SkyPalette.RAIN_BOUNCE
       weatherMode == WeatherFxMode.STARLIGHT.shaderId || hour < 5.5f || hour >= 20.5f ->
-        floatArrayOf(0.26f, 0.34f, 0.54f)
+        SkyPalette.NIGHT_BOUNCE
       weatherMode == WeatherFxMode.MIST.shaderId || hour < 8.5f || hour >= 17.0f ->
-        floatArrayOf(0.90f, 0.62f, 0.38f)
-      else -> floatArrayOf(0.68f, 0.78f, 0.86f)
+        SkyPalette.WARM_BOUNCE
+      else -> SkyPalette.DAY_BOUNCE
     }
   }
 

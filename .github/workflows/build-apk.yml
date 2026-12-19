@@ -1,8 +1,9 @@
 name: Build Atrium Debug APK
 
 on:
-  # Push-triggered builds are disabled to conserve the repository's monthly Actions
-  # allowance. Run manually for milestones or automatically when a PR is opened.
+  # Validate every development-branch update. Release branches remain PR/manual.
+  push:
+    branches: ["rewrite/atrium-lightweight-v2"]
   pull_request:
     branches: [ main, master, "rewrite/**" ]
   workflow_dispatch:

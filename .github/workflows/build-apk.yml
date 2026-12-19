@@ -78,9 +78,9 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run unit tests
-        timeout-minutes: 15
-        run: ./gradlew :app:testDebugUnitTest --no-daemon --max-workers=2 --console=plain
+      - name: Run launcher and renderer-benchmark unit tests
+        timeout-minutes: 20
+        run: ./gradlew :app:testDebugUnitTest :renderer-bench:testGlesSurfaceviewDebugUnitTest --no-daemon --max-workers=2 --console=plain
 
       - name: Build launcher and renderer-host prototypes
         timeout-minutes: 20

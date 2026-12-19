@@ -455,7 +455,13 @@ class GLTextureView(
       val display = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
       if (display == EGL14.EGL_NO_DISPLAY) return false
       val version = IntArray(2)
-      if (!EGL14.eglInitialize(display, version, 0, version, 1)) return false
+      if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
+        // eglGetDisplay can return a handle even when initialization fails.
+        // Release that handle before retrying so repeated recovery attempts do not
+        // accumulate uninitialized display references.
+        EGL14.eglTerminate(display)
+        return false
+      }
 
       val config = chooseEglConfig(display)
       if (config == null) {

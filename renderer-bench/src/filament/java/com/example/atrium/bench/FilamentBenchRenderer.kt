@@ -16,7 +16,7 @@ import com.google.android.filament.Filament
 import com.google.android.filament.IndexBuffer
 import com.google.android.filament.Material
 import com.google.android.filament.MaterialInstance
-import com.google.android.filament.PixelBufferDescriptor
+import com.google.android.filament.Texture.PixelBufferDescriptor
 import com.google.android.filament.Texture
 import com.google.android.filament.TextureSampler
 import com.google.android.filament.RenderableManager

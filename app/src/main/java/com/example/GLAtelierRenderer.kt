@@ -314,14 +314,20 @@ class GLAtelierRenderer(
       pendingDynamicSockets != null -> {
         val (sockets, visuals) = pendingDynamicSockets!!
         pendingDynamicSockets = null
-        // Keep the old socket geometry alive until the replacement has uploaded successfully.
+        // Prepare both GPU resources before publishing either replacement.
+        // If texture upload fails, discard the new mesh and keep the old scene intact.
         val replacement = ProceduralMeshBuilder.buildDynamicSocketBatches(sockets)
+        try {
+          textureAtlas.updateDynamicSocketTextures(visuals)
+        } catch (failure: Throwable) {
+          ProceduralMeshBuilder.deleteBatches(replacement)
+          throw failure
+        }
         val previous = dynamicSocketBatches
         dynamicSocketBatches = replacement
         dynamicSockets = sockets
         mergedStations = currentWorld.stations + sockets
         ProceduralMeshBuilder.deleteBatches(previous)
-        textureAtlas.updateDynamicSocketTextures(visuals)
       }
       pendingAiCrystals != null -> {
         val crystals = pendingAiCrystals!!

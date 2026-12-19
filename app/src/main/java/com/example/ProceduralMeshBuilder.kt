@@ -444,58 +444,68 @@ object ProceduralMeshBuilder {
     }
 
     val batches = ArrayList<MeshBatch>(buckets.size + 1)
-    for ((key, acc) in buckets) {
-      if (acc.indices.size == 0) continue
-      batches.add(uploadBatch(key, acc))
-    }
-    if (shadowAcc.indices.size > 0) {
-      batches.add(
-        uploadBatch(
-          BatchKey(
-            propId = null,
-            textureKind = TextureKind.SOLID,
-            color = 0xFF000000.toInt(),
-            baseEmissive = 0f,
-            isConduit = false,
-            isSkyGlass = false,
-            isAiCrystal = false,
-            isSocialAccent = false,
-            isDynamicSocket = false,
-            isAcousticAccent = false,
-            isShadowQuad = true,
-            zoneId = null,
-          ),
-          shadowAcc,
+    try {
+      for ((key, acc) in buckets) {
+        if (acc.indices.size == 0) continue
+        batches.add(uploadBatch(key, acc))
+      }
+      if (shadowAcc.indices.size > 0) {
+        batches.add(
+          uploadBatch(
+            BatchKey(
+              propId = null,
+              textureKind = TextureKind.SOLID,
+              color = 0xFF000000.toInt(),
+              baseEmissive = 0f,
+              isConduit = false,
+              isSkyGlass = false,
+              isAiCrystal = false,
+              isSocialAccent = false,
+              isDynamicSocket = false,
+              isAcousticAccent = false,
+              isShadowQuad = true,
+              zoneId = null,
+            ),
+            shadowAcc,
+          )
         )
-      )
+      }
+      return batches
+    } catch (failure: Throwable) {
+      deleteBatches(batches)
+      throw failure
     }
-    return batches
   }
 
   fun buildDynamicSocketBatches(sockets: List<StationProp>): List<MeshBatch> {
     val batches = ArrayList<MeshBatch>(sockets.size)
-    for (socket in sockets) {
-      for (part in socket.parts) {
-        val acc = GeometryAccumulator()
-        acc.addBox(part, isTiledSurface = false)
-        val key = BatchKey(
-          propId = socket.id,
-          textureKind = part.texture,
-          color = part.color,
-          baseEmissive = part.emissive,
-          isConduit = false,
-          isSkyGlass = false,
-          isAiCrystal = false,
-          isSocialAccent = false,
-          isDynamicSocket = true,
-          isAcousticAccent = false,
-          isShadowQuad = false,
-          zoneId = socket.zoneId,
-        )
-        batches.add(uploadBatch(key, acc))
+    try {
+      for (socket in sockets) {
+        for (part in socket.parts) {
+          val acc = GeometryAccumulator()
+          acc.addBox(part, isTiledSurface = false)
+          val key = BatchKey(
+            propId = socket.id,
+            textureKind = part.texture,
+            color = part.color,
+            baseEmissive = part.emissive,
+            isConduit = false,
+            isSkyGlass = false,
+            isAiCrystal = false,
+            isSocialAccent = false,
+            isDynamicSocket = true,
+            isAcousticAccent = false,
+            isShadowQuad = false,
+            zoneId = socket.zoneId,
+          )
+          batches.add(uploadBatch(key, acc))
+        }
       }
+      return batches
+    } catch (failure: Throwable) {
+      deleteBatches(batches)
+      throw failure
     }
-    return batches
   }
 
   fun deleteBatches(batches: List<MeshBatch>) {

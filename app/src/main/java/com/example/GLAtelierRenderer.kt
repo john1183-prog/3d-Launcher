@@ -314,10 +314,13 @@ class GLAtelierRenderer(
       pendingDynamicSockets != null -> {
         val (sockets, visuals) = pendingDynamicSockets!!
         pendingDynamicSockets = null
-        ProceduralMeshBuilder.deleteBatches(dynamicSocketBatches)
+        // Keep the old socket geometry alive until the replacement has uploaded successfully.
+        val replacement = ProceduralMeshBuilder.buildDynamicSocketBatches(sockets)
+        val previous = dynamicSocketBatches
+        dynamicSocketBatches = replacement
         dynamicSockets = sockets
         mergedStations = currentWorld.stations + sockets
-        dynamicSocketBatches = ProceduralMeshBuilder.buildDynamicSocketBatches(sockets)
+        ProceduralMeshBuilder.deleteBatches(previous)
         textureAtlas.updateDynamicSocketTextures(visuals)
       }
       pendingAiCrystals != null -> {
@@ -950,10 +953,13 @@ class GLAtelierRenderer(
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
     glActions.add {
+      // Build first so a failed replacement leaves the currently visible world intact.
+      val replacement = ProceduralMeshBuilder.buildStaticWorldBatches(updatedWorld)
+      val previous = staticBatches
+      staticBatches = replacement
       currentWorld = updatedWorld
       mergedStations = updatedWorld.stations + dynamicSockets
-      ProceduralMeshBuilder.deleteBatches(staticBatches)
-      staticBatches = ProceduralMeshBuilder.buildStaticWorldBatches(updatedWorld)
+      ProceduralMeshBuilder.deleteBatches(previous)
       updateCenterGaze()
     }
   }

@@ -5,10 +5,23 @@ import org.junit.Test
 
 class GLFramePacerTest {
   @Test
-  fun idleRendererSleepsUntilExplicitlyWoken() {
+  fun idleRendererUsesLowFrequencyFallbackPolling() {
     val decision = GLFramePacer.decide(
       isAnimating = false,
       isPowerSave = false,
+      isThermalThrottled = false,
+      isReducedBackdrop = false,
+      isOpaqueCovered = false,
+    )
+    assertEquals(FramePacingAction.SLEEP_MS, decision.action)
+    assertEquals(350L, decision.delayMs)
+  }
+
+  @Test
+  fun powerSavingIdleRendererSleepsUntilExplicitlyWoken() {
+    val decision = GLFramePacer.decide(
+      isAnimating = false,
+      isPowerSave = true,
       isThermalThrottled = false,
       isReducedBackdrop = false,
       isOpaqueCovered = false,

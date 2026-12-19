@@ -515,9 +515,17 @@ object NavigationAndPhysics {
     eyeHeight: Float = AtelierWorldConfig.EYE_HEIGHT,
   ): ZoneConfig? {
     val footY = cameraY - eyeHeight
-    return zones
-      .filter { x in it.minX..it.maxX && z in it.minZ..it.maxZ }
-      .minByOrNull { abs(it.baseFloorY - footY) }
+    var bestZone: ZoneConfig? = null
+    var bestFloorDelta = Float.POSITIVE_INFINITY
+    for (zone in zones) {
+      if (x !in zone.minX..zone.maxX || z !in zone.minZ..zone.maxZ) continue
+      val floorDelta = abs(zone.baseFloorY - footY)
+      if (floorDelta < bestFloorDelta) {
+        bestZone = zone
+        bestFloorDelta = floorDelta
+      }
+    }
+    return bestZone
   }
 
   fun computeZoneWaypointPathToPoint(

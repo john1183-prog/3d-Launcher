@@ -30,6 +30,8 @@ class DynamicTextureAtlas {
   private val aiCrystalTextureIds = HashMap<String, Int>()
   private data class TextureSize(val width: Int, val height: Int)
   private val textureSizes = HashMap<Int, TextureSize>()
+  // Reused for the live audio meter to avoid allocating a 256x192 bitmap every refresh.
+  private var liveAudioVuBitmap: Bitmap? = null
 
   fun initStaticTextures() {
     textureIds.clear()
@@ -92,9 +94,13 @@ class DynamicTextureAtlas {
   }
 
   fun updateAudioVuTexture(audioLevel: Float, phaseSec: Float) {
-    val bmp = createAudioVuBitmap(audioLevel = audioLevel, phaseSec = phaseSec)
+    val bmp = createAudioVuBitmap(
+      audioLevel = audioLevel,
+      phaseSec = phaseSec,
+      reusable = liveAudioVuBitmap,
+    )
+    liveAudioVuBitmap = bmp
     uploadTexture(TextureKind.AUDIO_VU, bmp, repeat = false)
-    bmp.recycle()
   }
 
   fun updateClockTexture(timeText: String, dateText: String) {
@@ -1012,8 +1018,14 @@ class DynamicTextureAtlas {
     return bmp
   }
 
-  private fun createAudioVuBitmap(audioLevel: Float = 0f, phaseSec: Float = 0f): Bitmap {
-    val bmp = Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
+  private fun createAudioVuBitmap(
+    audioLevel: Float = 0f,
+    phaseSec: Float = 0f,
+    reusable: Bitmap? = null,
+  ): Bitmap {
+    val bmp = reusable?.takeIf {
+      !it.isRecycled && it.width == 256 && it.height == 192
+    } ?: Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
     val c = Canvas(bmp)
     c.drawColor(0xFF14161A.toInt())
 

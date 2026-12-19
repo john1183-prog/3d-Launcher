@@ -260,31 +260,48 @@ class DynamicTextureAtlas {
   }
 
   fun updateDynamicSocketTextures(slots: List<SocketVisualSlot>) {
-    val activeIds = slots.mapTo(HashSet()) { it.socketPropId }
-    val staleIds = socketTextureIds.entries
-      .filter { it.key !in activeIds && it.value != 0 }
-      .map { it.value }
-    if (staleIds.isNotEmpty()) {
-      val arr = staleIds.toIntArray()
-      GLES30.glDeleteTextures(arr.size, arr, 0)
-      staleIds.forEach(textureSizes::remove)
-    }
-    socketTextureIds.keys.retainAll(activeIds)
-
-    for (slot in slots) {
-      val bmp = renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
-      val existing = socketTextureIds[slot.socketPropId]
-      val texId = if (existing != null && existing != 0) {
-        existing
-      } else {
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
-        check(ids[0] != 0) { "Unable to allocate GLES texture for socket ${slot.socketPropId}" }
-        socketTextureIds[slot.socketPropId] = ids[0]
-        ids[0]
+    // Upload a complete replacement set before touching the currently visible textures.
+    // This is an infrequent topology update, so temporary duplicate texture storage is
+    // preferable to leaving sockets half-updated when one bitmap upload fails.
+    val replacementIds = HashMap<String, Int>(slots.size)
+    val allocatedIds = ArrayList<Int>(slots.size)
+    try {
+      for (slot in slots) {
+        check(!replacementIds.containsKey(slot.socketPropId)) {
+          "Duplicate dynamic socket texture id: ${slot.socketPropId}"
+        }
+        val bmp = renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
+        try {
+          val ids = IntArray(1)
+          GLES30.glGenTextures(1, ids, 0)
+          check(ids[0] != 0) {
+            "Unable to allocate GLES texture for socket ${slot.socketPropId}"
+          }
+          allocatedIds += ids[0]
+          uploadBitmapToId(ids[0], bmp, repeat = false)
+          replacementIds[slot.socketPropId] = ids[0]
+        } finally {
+          bmp.recycle()
+        }
       }
-      uploadBitmapToId(texId, bmp, repeat = false)
-      bmp.recycle()
+    } catch (failure: Throwable) {
+      if (allocatedIds.isNotEmpty()) {
+        val ids = allocatedIds.toIntArray()
+        GLES30.glDeleteTextures(ids.size, ids, 0)
+        allocatedIds.forEach(textureSizes::remove)
+      }
+      throw failure
+    }
+
+    val previousIds = socketTextureIds.values.filter { it != 0 }
+    socketTextureIds.clear()
+    socketTextureIds.putAll(replacementIds)
+
+    val retiredIds = previousIds.filter { it !in replacementIds.values }
+    if (retiredIds.isNotEmpty()) {
+      val ids = retiredIds.toIntArray()
+      GLES30.glDeleteTextures(ids.size, ids, 0)
+      retiredIds.forEach(textureSizes::remove)
     }
   }
 

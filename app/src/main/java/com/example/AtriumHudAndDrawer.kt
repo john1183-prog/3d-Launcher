@@ -789,6 +789,7 @@ fun AtriumOverlay(
         onClose = onCloseDrawer,
         onSearchChange = onSearchChange,
         onLaunchApp = onLaunchApp,
+        loadAppIcon = loadAppIcon,
         onVisitStation = { station ->
           onCloseDrawer()
           onVisitStation(station)
@@ -883,6 +884,7 @@ private fun AppDrawerSheet(
   onClose: () -> Unit,
   onSearchChange: (String) -> Unit,
   onLaunchApp: (LaunchableApp) -> Unit,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
   onVisitStation: (StationProp) -> Unit,
   onLongPressApp: (LaunchableApp) -> Unit,
   onTogglePinApp: (LaunchableApp) -> Unit,

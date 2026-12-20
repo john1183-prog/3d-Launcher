@@ -29,7 +29,10 @@ object NavigationAndPhysics {
     val fx = (sin(yawRad) * cosPitch).toFloat()
     val fy = sin(pitchRad).toFloat()
     val fz = (-cos(yawRad) * cosPitch).toFloat()
-    return normalize(Vec3(fx, fy, fz))
+    // The trigonometric construction is unit length by identity:
+    // cos²(pitch) * (sin²(yaw) + cos²(yaw)) + sin²(pitch) = 1.
+    // Avoid a redundant sqrt and second Vec3 allocation in the per-frame camera path.
+    return Vec3(fx, fy, fz)
   }
 
   fun screenPointToRay(

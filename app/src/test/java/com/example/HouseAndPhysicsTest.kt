@@ -719,6 +719,48 @@ class HouseAndPhysicsTest {
   }
 
   @Test
+  fun `forward vector remains unit length across camera yaw and pitch`() {
+    val forward = NavigationAndPhysics.forwardVector(0f, 0f)
+    assertEquals(0f, forward.x, 0.0001f)
+    assertEquals(0f, forward.y, 0.0001f)
+    assertEquals(-1f, forward.z, 0.0001f)
+
+    val right = NavigationAndPhysics.forwardVector(90f, 0f)
+    assertEquals(1f, right.x, 0.0001f)
+    assertEquals(0f, right.y, 0.0001f)
+    assertEquals(0f, right.z, 0.0001f)
+
+    val angled = NavigationAndPhysics.forwardVector(37f, 28f)
+    val length = kotlin.math.sqrt(
+      angled.x * angled.x + angled.y * angled.y + angled.z * angled.z
+    )
+    assertEquals(1f, length, 0.0001f)
+  }
+
+  @Test
+  fun `zone lookup selects the zone at the matching floor elevation`() {
+    val bridge = world.zones.first { it.id == "bridge" }
+    val x = (bridge.minX + bridge.maxX) * 0.5f
+    val z = (bridge.minZ + bridge.maxZ) * 0.5f
+    val found = NavigationAndPhysics.findZoneAt(
+      x = x,
+      z = z,
+      zones = world.zones,
+      cameraY = bridge.baseFloorY + AtelierWorldConfig.EYE_HEIGHT,
+    )
+    assertEquals("bridge", found?.id)
+  }
+
+  @Test
+  fun `floor elevation lookup preserves current elevation outside all floor zones`() {
+    assertEquals(
+      1.25f,
+      NavigationAndPhysics.resolveFloorElevation(100f, 100f, world.floorZones, 1.25f),
+      0.0001f,
+    )
+  }
+
+  @Test
   fun `gl frame pacer and home press policy respect battery thermal and double-tap home rules`() {
     assertEquals(
       FramePacingAction.SLEEP_INDEFINITE,

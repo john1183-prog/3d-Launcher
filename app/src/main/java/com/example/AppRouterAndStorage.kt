@@ -94,6 +94,27 @@ class AppRouterAndStorage(
     context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
 ) {
 
+  private data class AppCatalogIndex(
+    val source: List<LaunchableApp>,
+    val byKey: Map<String, LaunchableApp>,
+    val byPackage: Map<String, LaunchableApp>,
+    val frequentByLimit: MutableMap<Int, Pair<Long, List<LaunchableApp>>> = mutableMapOf(),
+  )
+
+  @Volatile private var cachedAppIndex: AppCatalogIndex? = null
+  private var rankingRevision = 0L
+
+  private fun appIndexFor(apps: List<LaunchableApp>): AppCatalogIndex {
+    cachedAppIndex?.takeIf { it.source === apps }?.let { return it }
+    return synchronized(this) {
+      cachedAppIndex?.takeIf { it.source === apps } ?: AppCatalogIndex(
+        source = apps,
+        byKey = apps.associateBy { it.key },
+        byPackage = apps.associateBy { it.packageName },
+      ).also { cachedAppIndex = it }
+    }
+  }
+
   private var stationBindings: MutableMap<String, String> = loadBindings()
   private var pinnedKeys: MutableList<String> = loadPinned()
   private var launchCounts: MutableMap<String, Int> = loadLaunchCounts()
@@ -276,6 +297,7 @@ class AppRouterAndStorage(
     return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
   }
 
+  @Synchronized
   fun syncWithInstalledApps(apps: List<LaunchableApp>) {
     val validKeys = apps.map { it.key }.toSet()
     val validPkgs = apps.map { it.packageName }.toSet()
@@ -291,6 +313,7 @@ class AppRouterAndStorage(
     }
     if (pinnedKeys.removeAll { it !in validKeys && it !in validPkgs }) {
       changed = true
+      rankingRevision++
     }
     if (arrivalPackages.removeAll { it !in validPkgs }) {
       saveArrivals()
@@ -308,6 +331,7 @@ class AppRouterAndStorage(
     saveBindings()
   }
 
+  @Synchronized
   fun togglePinApp(app: LaunchableApp) {
     if (pinnedKeys.contains(app.key)) {
       pinnedKeys.remove(app.key)
@@ -317,20 +341,26 @@ class AppRouterAndStorage(
       }
       pinnedKeys.add(0, app.key)
     }
+    rankingRevision++
     savePinned()
   }
 
   fun isPinned(appKey: String): Boolean = pinnedKeys.contains(appKey)
 
+  @Synchronized
   fun recordAppLaunch(app: LaunchableApp) {
     launchCounts[app.key] = (launchCounts[app.key] ?: 0) + 1
+    rankingRevision++
     saveLaunchCounts()
   }
 
+  @Synchronized
   fun computeFrequentApps(allApps: List<LaunchableApp>, limit: Int = 4): List<LaunchableApp> {
-    if (allApps.isEmpty()) return emptyList()
-    val byKey = allApps.associateBy { it.key }
-    val byPkg = allApps.associateBy { it.packageName }
+    if (allApps.isEmpty() || limit <= 0) return emptyList()
+    val index = appIndexFor(allApps)
+    index.frequentByLimit[limit]?.takeIf { it.first == rankingRevision }?.let { return it.second }
+    val byKey = index.byKey
+    val byPkg = index.byPackage
     val result = ArrayList<LaunchableApp>(limit)
     val used = HashSet<String>()
 
@@ -371,12 +401,16 @@ class AppRouterAndStorage(
         if (result.size >= limit) return result
       }
     }
-    return result
+    return result.toList().also {
+      index.frequentByLimit[limit] = rankingRevision to it
+    }
   }
 
+  @Synchronized
   fun resolveAppForStation(station: StationProp, allApps: List<LaunchableApp>): LaunchableApp? {
-    val byKey = allApps.associateBy { it.key }
-    val byPkg = allApps.associateBy { it.packageName }
+    val index = appIndexFor(allApps)
+    val byKey = index.byKey
+    val byPkg = index.byPackage
 
     val explicit = stationBindings[station.id]
     if (explicit != null) {

@@ -89,6 +89,38 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun `frequent app cache refreshes after launches pins and catalog replacement`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("test_frequent_app_cache_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+    val router = AppRouterAndStorage(context, prefs)
+    val first = LaunchableApp(
+      "com.sample.orchid", "com.sample.orchid", "Main", "Orchid",
+      AppCategoryBucket.OTHER, false, null, null, null,
+    )
+    val second = LaunchableApp(
+      "com.sample.quartz", "com.sample.quartz", "Main", "Quartz",
+      AppCategoryBucket.OTHER, false, null, null, null,
+    )
+    val third = LaunchableApp(
+      "com.sample.cobalt", "com.sample.cobalt", "Main", "Cobalt",
+      AppCategoryBucket.OTHER, false, null, null, null,
+    )
+    val apps = listOf(first, second, third)
+
+    assertEquals(first.key, router.computeFrequentApps(apps, limit = 3).first().key)
+    router.recordAppLaunch(second)
+    assertEquals(second.key, router.computeFrequentApps(apps, limit = 3).first().key)
+
+    router.togglePinApp(third)
+    assertEquals(third.key, router.computeFrequentApps(apps, limit = 3).first().key)
+
+    val replacement = third.copy(label = "Cobalt Updated")
+    val refreshedCatalog = listOf(first, second, replacement)
+    assertTrue(router.computeFrequentApps(refreshedCatalog, limit = 3).first() === replacement)
+  }
+
+  @Test
   fun `pure 3D viewport has no on-screen buttons and swipe-up room dock launches camera, drawer, and binding`() {
     val world = AtelierWorldConfig.parse()
     val apps = listOf(

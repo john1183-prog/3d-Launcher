@@ -898,4 +898,18 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("easy_mode_dashboard").assertDoesNotExist()
   }
+  @Test
+  fun `lamp preset cycles and persists as an Atrium visual preference`() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("test_lamp_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+
+    val router = AppRouterAndStorage(context, prefs)
+    assertEquals(LampPreset.BALANCED, router.getLampPreset())
+    assertEquals(LampPreset.DAYLIGHT, router.cycleLampPreset())
+    assertEquals(LampPreset.DAYLIGHT, AppRouterAndStorage(context, prefs).getLampPreset())
+    assertEquals(LampPreset.NIGHT_DIM, router.cycleLampPreset())
+    assertEquals(LampPreset.BALANCED, router.cycleLampPreset())
+  }
+
 }

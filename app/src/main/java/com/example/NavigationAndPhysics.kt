@@ -350,14 +350,20 @@ object NavigationAndPhysics {
     margin: Float = FLOOR_EDGE_MARGIN,
   ): Boolean {
     if (floorZones.isEmpty()) return x in -11.0f..11.2f && z in -11.0f..14.0f
-    val samples = arrayOf(
-      x to z,
-      (x - margin) to z,
-      (x + margin) to z,
-      x to (z - margin),
-      x to (z + margin),
-    )
-    return samples.all { (sx, sz) -> floorZones.any { fz -> fz.contains(sx, sz) } }
+    // Keep the center and four edge probes allocation-free. This path is evaluated
+    // repeatedly during movement, so avoid temporary arrays, Pairs, and iterator chains.
+    fun coveredByFloor(sampleX: Float, sampleZ: Float): Boolean {
+      for (floorZone in floorZones) {
+        if (floorZone.contains(sampleX, sampleZ)) return true
+      }
+      return false
+    }
+
+    return coveredByFloor(x, z) &&
+      coveredByFloor(x - margin, z) &&
+      coveredByFloor(x + margin, z) &&
+      coveredByFloor(x, z - margin) &&
+      coveredByFloor(x, z + margin)
   }
 
   fun isInsideStationViewingBuffer(

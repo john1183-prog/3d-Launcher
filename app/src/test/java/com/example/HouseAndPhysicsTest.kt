@@ -719,6 +719,47 @@ class HouseAndPhysicsTest {
   }
 
   @Test
+  fun `movement output buffer matches compatibility API and safely reuses storage`() {
+    val out = FloatArray(2)
+
+    fun assertSameResult(
+      x: Float,
+      z: Float,
+      dx: Float,
+      dz: Float,
+      passThroughStations: Boolean = false,
+    ) {
+      val expected = NavigationAndPhysics.moveWithViewingBuffers(
+        currentX = x,
+        currentZ = z,
+        deltaX = dx,
+        deltaZ = dz,
+        floorZones = world.floorZones,
+        stationBuffers = world.stationBuffers,
+        passThroughStations = passThroughStations,
+      )
+      NavigationAndPhysics.moveWithViewingBuffersInto(
+        currentX = x,
+        currentZ = z,
+        deltaX = dx,
+        deltaZ = dz,
+        floorZones = world.floorZones,
+        stationBuffers = world.stationBuffers,
+        passThroughStations = passThroughStations,
+        out = out,
+      )
+      assertEquals(expected.first, out[0], 0.000001f)
+      assertEquals(expected.second, out[1], 0.000001f)
+    }
+
+    // Open floor, chamfered stairwell corner, and station pass-through all reuse the same buffer.
+    assertSameResult(world.spawnX, world.spawnZ, 0.08f, -0.04f)
+    assertSameResult(4.28f, 6.18f, -0.35f, 0.28f)
+    assertSameResult(-0.63f, -0.70f, 0f, -0.35f, passThroughStations = true)
+    assertSameResult(6.45f, 8.15f, 0.35f, 0.35f)
+  }
+
+  @Test
   fun `walkable floor allocation-free probes preserve five-point boundary semantics`() {
     fun reference(x: Float, z: Float, floorZones: List<FloorZone>, margin: Float): Boolean {
       if (floorZones.isEmpty()) return x in -11.0f..11.2f && z in -11.0f..14.0f

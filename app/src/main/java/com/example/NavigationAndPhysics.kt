@@ -439,6 +439,15 @@ object NavigationAndPhysics {
     }
   }
 
+  private val CHAMFER_OFFSETS_RAD = doubleArrayOf(
+    Math.toRadians(30.0),
+    Math.toRadians(-30.0),
+    Math.toRadians(52.0),
+    Math.toRadians(-52.0),
+    Math.toRadians(76.0),
+    Math.toRadians(-76.0),
+  )
+
   fun moveWithViewingBuffers(
     currentX: Float,
     currentZ: Float,
@@ -450,64 +459,99 @@ object NavigationAndPhysics {
     edgeMargin: Float = FLOOR_EDGE_MARGIN,
     passThroughStations: Boolean = false,
   ): Pair<Float, Float> {
-    val activeBuffers = if (passThroughStations) emptyList() else stationBuffers
-    fun canStandAt(x: Float, z: Float): Boolean {
-      if (!isInsideWalkableFloor(x, z, floorZones, edgeMargin)) return false
-      if (isInsideStationViewingBuffer(x, z, activeBuffers, bufferRadius)) return false
-      return true
-    }
+    val out = FloatArray(2)
+    moveWithViewingBuffersInto(
+      currentX, currentZ, deltaX, deltaZ, floorZones, stationBuffers,
+      bufferRadius, edgeMargin, passThroughStations, out,
+    )
+    return out[0] to out[1]
+  }
 
+  /** Writes the resolved movement position into caller-owned storage for allocation-free frame paths. */
+  fun moveWithViewingBuffersInto(
+    currentX: Float,
+    currentZ: Float,
+    deltaX: Float,
+    deltaZ: Float,
+    floorZones: List<FloorZone>,
+    stationBuffers: List<Aabb2D>,
+    bufferRadius: Float = STATION_VIEWING_BUFFER,
+    edgeMargin: Float = FLOOR_EDGE_MARGIN,
+    passThroughStations: Boolean = false,
+    out: FloatArray,
+  ) {
+    if (out.size < 2) throw IllegalArgumentException("Movement output must have at least two components")
+    val activeBuffers = if (passThroughStations) emptyList() else stationBuffers
     val targetX = (currentX + deltaX).coerceIn(-11.0f, 11.2f)
     val targetZ = (currentZ + deltaZ).coerceIn(-11.0f, 14.0f)
 
-    if (canStandAt(targetX, targetZ)) return targetX to targetZ
+    if (canStandAt(targetX, targetZ, floorZones, activeBuffers, bufferRadius, edgeMargin)) {
+      out[0] = targetX
+      out[1] = targetZ
+      return
+    }
 
-    // Slide smoothly along X or Z independently so desks/walls guide the user rather than snagging
-    val canSlideX = abs(deltaX) > 1e-5f && canStandAt(targetX, currentZ)
-    val canSlideZ = abs(deltaZ) > 1e-5f && canStandAt(currentX, targetZ)
+    // Slide smoothly along X or Z independently so desks/walls guide the user rather than snagging.
+    val canSlideX = abs(deltaX) > 1e-5f &&
+      canStandAt(targetX, currentZ, floorZones, activeBuffers, bufferRadius, edgeMargin)
+    val canSlideZ = abs(deltaZ) > 1e-5f &&
+      canStandAt(currentX, targetZ, floorZones, activeBuffers, bufferRadius, edgeMargin)
     if (canSlideX && (!canSlideZ || abs(deltaX) >= abs(deltaZ))) {
-      return targetX to currentZ
+      out[0] = targetX
+      out[1] = currentZ
+      return
     }
     if (canSlideZ) {
-      return currentX to targetZ
+      out[0] = currentX
+      out[1] = targetZ
+      return
     }
 
-    // Chamfered corner-sliding: when snagging on a doorway jamb / stairwell wall turn
-    // (or pushing obliquely into a corner), project along ±30°/±52°/±76° beveled tangents.
-    // Pure orthogonal approaches strictly into a desk's viewing buffer stop squarely instead.
+    // Chamfered corner-sliding preserves the established doorway/stairwell tangent order.
+    // Pure orthogonal approaches into a station viewing buffer still stop squarely.
     val stepLen = hypot(deltaX, deltaZ)
     val hitFloorBoundary = !isInsideWalkableFloor(targetX, targetZ, floorZones, edgeMargin)
     val isObliquePush = abs(deltaX) > 1e-5f && abs(deltaZ) > 1e-5f
     if (stepLen > 1e-5f && (hitFloorBoundary || isObliquePush)) {
       val baseAngle = atan2(deltaZ.toDouble(), deltaX.toDouble())
-      val chamferOffsetsRad = doubleArrayOf(
-        Math.toRadians(30.0),
-        Math.toRadians(-30.0),
-        Math.toRadians(52.0),
-        Math.toRadians(-52.0),
-        Math.toRadians(76.0),
-        Math.toRadians(-76.0),
-      )
-      for (offset in chamferOffsetsRad) {
+      for (offset in CHAMFER_OFFSETS_RAD) {
         val ang = baseAngle + offset
         val cx = (currentX + (cos(ang) * stepLen * 0.85).toFloat()).coerceIn(-11.0f, 11.2f)
         val cz = (currentZ + (sin(ang) * stepLen * 0.85).toFloat()).coerceIn(-11.0f, 14.0f)
-        if (canStandAt(cx, cz)) {
-          return cx to cz
+        if (canStandAt(cx, cz, floorZones, activeBuffers, bufferRadius, edgeMargin)) {
+          out[0] = cx
+          out[1] = cz
+          return
         }
       }
     }
 
-    // If somehow already inside a buffer, gently step toward nearest free edge if target moves outward
-    val curBlocked = !canStandAt(currentX, currentZ)
+    // If already inside a buffer, allow movement outward when penetration decreases.
+    val curBlocked = !canStandAt(currentX, currentZ, floorZones, activeBuffers, bufferRadius, edgeMargin)
     if (curBlocked) {
       val curPen = bufferPenetrationScore(currentX, currentZ, activeBuffers, bufferRadius)
       val nextPen = bufferPenetrationScore(targetX, targetZ, activeBuffers, bufferRadius)
       if (isInsideWalkableFloor(targetX, targetZ, floorZones, edgeMargin) && nextPen < curPen) {
-        return targetX to targetZ
+        out[0] = targetX
+        out[1] = targetZ
+        return
       }
     }
-    return currentX to currentZ
+    out[0] = currentX
+    out[1] = currentZ
+  }
+
+  private fun canStandAt(
+    x: Float,
+    z: Float,
+    floorZones: List<FloorZone>,
+    activeBuffers: List<Aabb2D>,
+    bufferRadius: Float,
+    edgeMargin: Float,
+  ): Boolean {
+    if (!isInsideWalkableFloor(x, z, floorZones, edgeMargin)) return false
+    if (isInsideStationViewingBuffer(x, z, activeBuffers, bufferRadius)) return false
+    return true
   }
 
   private fun bufferPenetrationScore(

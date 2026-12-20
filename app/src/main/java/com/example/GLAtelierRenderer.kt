@@ -126,6 +126,7 @@ class GLAtelierRenderer(
   private val invViewProjMatrix = FloatArray(16)
   // Reused exclusively on the GL thread by matrix and center-gaze updates.
   private val forwardScratch = FloatArray(3)
+  private val movementScratch = FloatArray(2)
 
   private var viewportWidth = 1
   private var viewportHeight = 1
@@ -560,7 +561,7 @@ class GLAtelierRenderer(
       val dz = (fwdZ * moveForwardInput + rightZ * moveStrafeInput) * speed * dt
       val prevX = camX
       val prevZ = camZ
-      val (nx, nz) = NavigationAndPhysics.moveWithViewingBuffers(
+      NavigationAndPhysics.moveWithViewingBuffersInto(
         currentX = camX,
         currentZ = camZ,
         deltaX = dx,
@@ -568,9 +569,10 @@ class GLAtelierRenderer(
         floorZones = currentWorld.floorZones,
         stationBuffers = currentWorld.stationBuffers,
         passThroughStations = true,
+        out = movementScratch,
       )
-      camX = nx
-      camZ = nz
+      camX = movementScratch[0]
+      camZ = movementScratch[1]
 
       if (nowNs >= stairTriggerCooldownUntilNs) {
         val stairPlan = NavigationAndPhysics.detectAutoStairTraverse(
@@ -631,7 +633,7 @@ class GLAtelierRenderer(
           val step = (walkSpeed * dt).coerceAtMost(dist)
           val moveX = (dx / dist) * step
           val moveZ = (dz / dist) * step
-          val (nx, nz) = NavigationAndPhysics.moveWithViewingBuffers(
+          NavigationAndPhysics.moveWithViewingBuffersInto(
             currentX = camX,
             currentZ = camZ,
             deltaX = moveX,
@@ -639,7 +641,10 @@ class GLAtelierRenderer(
             floorZones = currentWorld.floorZones,
             stationBuffers = currentWorld.stationBuffers,
             passThroughStations = true,
+            out = movementScratch,
           )
+          val nx = movementScratch[0]
+          val nz = movementScratch[1]
           val moved = hypot(nx - camX, nz - camZ)
           if (moved < step * 0.15f &&
             NavigationAndPhysics.isInsideWalkableFloor(camX + moveX, camZ + moveZ, currentWorld.floorZones)

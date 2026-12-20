@@ -435,7 +435,7 @@ fun AtriumOverlay(
         val hasAlert = state.activeAlertStationIds.contains(station.id)
         val telemetryAccent = when {
           hasAlert -> BrushedCopper
-          station.action == PropAction.LAUNCH_BIOMETRIC_SAFE -> AmberGlow
+          station.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION -> AmberGlow
           else -> PhosphorCyan
         }
         val subtitleLabel = buildString {
@@ -456,7 +456,7 @@ fun AtriumOverlay(
               if (!resolved.isNullOrBlank()) {
                 append(resolved)
               } else if (station.action == PropAction.LAUNCH_STATION_APP ||
-                station.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+                station.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION
               ) {
                 append("Tap to assign")
               } else {
@@ -537,7 +537,7 @@ fun AtriumOverlay(
                     modifier = Modifier.size(13.dp),
                   )
                   Spacer(modifier = Modifier.width(4.dp))
-                } else if (station.action == PropAction.LAUNCH_BIOMETRIC_SAFE) {
+                } else if (station.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION) {
                   Icon(
                     imageVector = Icons.Filled.Lock,
                     contentDescription = null,

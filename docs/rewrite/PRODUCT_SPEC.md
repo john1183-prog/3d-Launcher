@@ -109,7 +109,11 @@ The following are explicit preservation requirements from the existing product a
 - Mandatory microphone access or hidden audio capture.
 - Automatic rearrangement of the user's custom layout.
 
-## 8. Accessibility and graceful degradation
+## 8. Security, privacy and accessibility
+
+Follow [SECURITY-ACCESSIBILITY-RESEARCH.md](SECURITY-ACCESSIBILITY-RESEARCH.md) as a release requirement. In particular, app inventory and usage signals are sensitive local data; permissions are feature-specific and opt-in; notification access must remain minimal; backup/import must be versioned and validated; and launcher-side biometric prompts must never be represented as app-level security. Every essential spatial action needs an accessible 2D/semantic alternative.
+
+## 9. Accessibility and graceful degradation
 
 - 2D app drawer/search works independently of renderer availability.
 - Provide reduced motion, reduced effects and high-contrast options.
@@ -119,6 +123,6 @@ The following are explicit preservation requirements from the existing product a
 - If GLES context/device capability fails, launch the 2D fallback rather than crash or strand the user.
 - Provide a simple navigation mode and a way to reset camera pose if the user gets lost.
 
-## 9. Ambient interaction contract
+## 10. Ambient interaction contract
 
 See [AMBIENT-INTERACTION.md](AMBIENT-INTERACTION.md) for the detailed JARVIS-inspired interaction model, platform-signal boundaries, music behavior, contextual suggestions, local commands, privacy requirements and acceptance criteria. The reference is responsiveness and low friction, not film-style visual imitation.

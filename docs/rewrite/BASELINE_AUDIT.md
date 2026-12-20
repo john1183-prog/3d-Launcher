@@ -73,7 +73,7 @@ When the current renderer reports no animation, normal mode still wakes and rend
 ### P1: remove misleading security and system-control coupling
 **DND side effect fixed in rewrite:** commit `42ab8448ac6f7a91e99d990cf19fb1f250455461` removes the call that changed Android's interruption filter from `cycleLampPreset()`. A regression test covers lamp preset cycling and persistence. Keep DND separate from all visual presets.
 
-**Biometric gate remains unresolved:** The Biometric Safe path is not a reliable security boundary: the biometric helper falls back to direct app launch when biometrics are unavailable, and non-cancellation authentication errors also trigger direct launch. Do not market this as app locking or vault protection. Either remove the security implication or implement a clearly consented, robust local gate with secure failure behavior and tests. Atrium cannot secure third-party apps against launching them elsewhere.
+**Biometric fail-open behavior fixed; security scope remains limited:** commits `19ddbcd5f0556afc3a4242a37f3f59adef45dd60`, `190f3aa84e0e2fe98c0427daf42e096aca9779a5` and `1272338564867eb627ef1c5dfc016e3a97d81b47` remove direct-launch fallback, rename the feature to biometric confirmation, and add policy tests. This only gates the Atrium shortcut; it does not lock the target app against launch through other routes. Never market it as app lock or vault protection.
 
 ### P2: preserve honest audio semantics
 The current playback callback and `isMusicActive` provide playback activity, not a waveform or spectrum. The existing visual response is a music-active pulse. Preserve that accurately. True playback capture requires a separate permission/consent and source-policy investigation and should not be a default feature.

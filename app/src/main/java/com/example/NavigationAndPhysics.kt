@@ -482,10 +482,20 @@ object NavigationAndPhysics {
     floorZones: List<FloorZone>,
     currentFloorY: Float,
   ): Float {
-    val matches = floorZones.filter { it.contains(x, z) }
-    if (matches.isEmpty()) return currentFloorY
-    return matches.minByOrNull { abs(it.elevationAt(x, z) - currentFloorY) }
-      ?.elevationAt(x, z) ?: currentFloorY
+    // Floor resolution can run repeatedly while planning movement. Scan in place instead
+    // of allocating a filtered list and invoking minByOrNull with a selector lambda.
+    var bestElevation = currentFloorY
+    var bestDelta = Float.POSITIVE_INFINITY
+    for (floorZone in floorZones) {
+      if (!floorZone.contains(x, z)) continue
+      val elevation = floorZone.elevationAt(x, z)
+      val delta = abs(elevation - currentFloorY)
+      if (delta < bestDelta) {
+        bestDelta = delta
+        bestElevation = elevation
+      }
+    }
+    return bestElevation
   }
 
   fun smoothCameraElevation(

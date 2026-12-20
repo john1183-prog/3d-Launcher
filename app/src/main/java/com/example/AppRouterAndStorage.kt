@@ -1,6 +1,7 @@
 package com.example
 
 import android.app.Activity
+import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -12,6 +13,7 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
 import android.graphics.drawable.Drawable
+import android.util.LruCache
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.BatteryManager
@@ -100,6 +102,22 @@ class AppRouterAndStorage(
     val byPackage: Map<String, LaunchableApp>,
     val frequentByLimit: MutableMap<Int, Pair<Long, List<LaunchableApp>>> = mutableMapOf(),
   )
+
+  private data class AppIconSource(
+    val component: ComponentName,
+    val userHandle: UserHandle,
+    val isWorkProfile: Boolean,
+  )
+
+  private val iconLock = Any()
+  @Volatile private var iconSources: Map<String, AppIconSource> = emptyMap()
+  private val iconCache by lazy {
+    val memoryClassMb = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.memoryClass ?: 128
+    val maxBytes = (memoryClassMb * 1024 * 1024 / 64).coerceIn(1024 * 1024, 4 * 1024 * 1024)
+    object : LruCache<String, Bitmap>(maxBytes) {
+      override fun sizeOf(key: String, value: Bitmap): Int = value.byteCount
+    }
+  }
 
   @Volatile private var cachedAppIndex: AppCatalogIndex? = null
   private var rankingRevision = 0L
@@ -227,6 +245,7 @@ class AppRouterAndStorage(
     val pm = context.packageManager
     val seen = HashSet<String>()
     val result = ArrayList<LaunchableApp>()
+    val nextIconSources = HashMap<String, AppIconSource>()
 
     // 1. Multi-profile querying via LauncherApps (supports Personal & Work profile instances)
     val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
@@ -246,7 +265,7 @@ class AppRouterAndStorage(
           if (!seen.add(key)) continue
           val label = info.label.toString().trim().ifEmpty { pkg }
           val cat = mapCategory(info.applicationInfo)
-          val bmp = runCatching { drawableToBitmap(info.getBadgedIcon(0)) }.getOrNull()
+          nextIconSources[key] = AppIconSource(comp, profile, isWork)
           result.add(
             LaunchableApp(
               key = key,
@@ -256,8 +275,8 @@ class AppRouterAndStorage(
               category = cat,
               isWorkProfile = isWork,
               userHandle = profile,
-              icon = bmp?.asImageBitmap(),
-              rawIconBitmap = bmp,
+              icon = null,
+              rawIconBitmap = null,
             )
           )
         }
@@ -278,7 +297,8 @@ class AppRouterAndStorage(
       if (!seen.add(key)) continue
       val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
       val cat = mapCategory(act.applicationInfo)
-      val bmp = runCatching { drawableToBitmap(info.loadIcon(pm)) }.getOrNull()
+      val component = ComponentName(pkg, act.name)
+      nextIconSources[key] = AppIconSource(component, myHandle, false)
       result.add(
         LaunchableApp(
           key = key,
@@ -288,14 +308,44 @@ class AppRouterAndStorage(
           category = cat,
           isWorkProfile = false,
           userHandle = myHandle,
-          icon = bmp?.asImageBitmap(),
-          rawIconBitmap = bmp,
+          icon = null,
+          rawIconBitmap = null,
         )
       )
     }
 
+    synchronized(iconLock) {
+      iconSources = nextIconSources
+      iconCache.evictAll()
+    }
     return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
   }
+
+  /**
+   * Resolves an app icon only when a visible UI item or scene prop needs it.
+   * Call from a background dispatcher; the decoded bitmap is held in a small byte-bounded LRU.
+   */
+  fun loadAppIconBitmap(app: LaunchableApp): Bitmap? = synchronized(iconLock) {
+    iconCache.get(app.key)?.let { return@synchronized it }
+    val source = iconSources[app.key] ?: return@synchronized null
+    val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
+    val drawable = runCatching {
+      launcherApps
+        ?.getActivityList(source.component.packageName, source.userHandle)
+        ?.firstOrNull { it.componentName == source.component }
+        ?.getBadgedIcon(0)
+    }.getOrNull() ?: if (!source.isWorkProfile) {
+      runCatching { context.packageManager.getActivityIcon(source.component) }.getOrNull()
+    } else {
+      null
+    }
+    val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
+      ?: return@synchronized null
+    iconCache.put(app.key, bitmap)
+    bitmap
+  }
+
+  fun loadAppIcon(app: LaunchableApp): ImageBitmap? = loadAppIconBitmap(app)?.asImageBitmap()
 
   @Synchronized
   fun syncWithInstalledApps(apps: List<LaunchableApp>) {

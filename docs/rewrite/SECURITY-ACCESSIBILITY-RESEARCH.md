@@ -54,17 +54,13 @@ This review uses official product pages, public source repositories and Android 
 
 This is a focused source review of the rewrite branch, not a complete code audit.
 
-### 3.1 Biometric Safe is not a security boundary — critical product/security defect
+### 3.1 Biometric Safe was not a security boundary — fail-open behavior fixed; scope limitation remains
 
-Current `AppRouterAndStorage.launchWithBiometricGate()`:
-- launches the target app directly if biometrics are not enrolled or unavailable;
-- launches the target app after most non-cancellation authentication errors;
-- only withholds launch for explicit user cancellation;
-- protects only this one launcher route, not the target app itself.
+The source review found that the old `launchWithBiometricGate()` launched the target app directly if biometrics were unavailable or most authentication errors occurred. It also used "Vault Safe" and "unlock" wording despite protecting only one launcher route.
 
-The UI wording ("Vault Safe", "unlock") can therefore imply protection that does not exist. A user can launch the same app from search, another launcher, notifications, a deep link or Recents. This must not be described as app lock, vault protection or secure app access.
+**Fix committed:** `19ddbcd5f0556afc3a4242a37f3f59adef45dd60` changes the action to biometric confirmation, removes direct-launch fallback, and fails closed when the platform cannot authenticate or the prompt reports an error. `190f3aa84e0e2fe98c0427daf42e096aca9779a5` extracts the availability decision into a pure policy; `1272338564867eb627ef1c5dfc016e3a97d81b47` adds regression tests. Visible station labels now state that confirmation applies only to that shortcut and is not an app lock.
 
-**Decision:** remove the security claim. Before release, either remove this station or rename it to a clearly non-security convenience such as "Confirm before launch". If it remains, authentication failure must not silently bypass the confirmation, but documentation must still say it does not protect the app globally. For actual private app storage, rely on supported Android Private Space / profile mechanisms where available, not a launcher overlay.
+**Remaining limitation:** even a successful biometric prompt only gates this Atrium shortcut. The same app can still be opened through search, another launcher, notifications, deep links, Recents or other system routes. Never market this as app lock, vault protection or secure app access. For actual private app storage, rely on supported Android Private Space / profile mechanisms where available, not a launcher overlay.
 
 ### 3.2 Visual lamp control changed Do Not Disturb — fixed
 

@@ -74,6 +74,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
@@ -836,6 +837,7 @@ fun AtriumOverlay(
       StationAppPickerDialog(
         station = station,
         apps = state.installedApps,
+        loadAppIcon = loadAppIcon,
         onSelectApp = { app -> onPickAppForStation(station, app) },
         onDismiss = onDismissStationPicker,
       )
@@ -1346,6 +1348,7 @@ private fun StationBindingDialog(
 private fun StationAppPickerDialog(
   station: StationProp,
   apps: List<LaunchableApp>,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
   onSelectApp: (LaunchableApp) -> Unit,
   onDismiss: () -> Unit,
 ) {
@@ -1411,14 +1414,18 @@ private fun StationAppPickerDialog(
                 modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp),
                 verticalAlignment = Alignment.CenterVertically,
               ) {
-                if (app.icon != null) {
-                  Image(
-                    bitmap = app.icon,
-                    contentDescription = app.displayName,
-                    modifier = Modifier.size(34.dp),
+                AppIconImage(
+                  app = app,
+                  loadAppIcon = loadAppIcon,
+                  modifier = Modifier.size(34.dp),
+                ) {
+                  Text(
+                    text = app.label.take(1).uppercase(),
+                    style = MaterialTheme.typography.titleMedium,
+                    color = AmberGlow,
                   )
-                  Spacer(modifier = Modifier.width(12.dp))
                 }
+                Spacer(modifier = Modifier.width(12.dp))
                 Text(
                   text = app.displayName,
                   style = MaterialTheme.typography.bodyLarge,

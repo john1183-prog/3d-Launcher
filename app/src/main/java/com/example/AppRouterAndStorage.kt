@@ -1,7 +1,6 @@
 package com.example
 
 import android.app.Activity
-import android.app.NotificationManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -103,18 +102,9 @@ class AppRouterAndStorage(
   fun cycleLampPreset(): LampPreset {
     val next = (getLampPreset().ordinal + 1) % LampPreset.entries.size
     prefs.edit().putInt(KEY_LAMP_PRESET, next).apply()
-    val preset = LampPreset.entries[next]
-
-    val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
-    if (nm != null && nm.isNotificationPolicyAccessGranted) {
-      val filter = if (preset == LampPreset.NIGHT_DIM) {
-        NotificationManager.INTERRUPTION_FILTER_PRIORITY
-      } else {
-        NotificationManager.INTERRUPTION_FILTER_ALL
-      }
-      runCatching { nm.setInterruptionFilter(filter) }
-    }
-    return preset
+    // A visual lamp preset must never mutate Android's global Do Not Disturb policy.
+    // Notification policy is a separate system-level control requiring explicit user intent.
+    return LampPreset.entries[next]
   }
 
   fun getTravelMode(): TravelMode {

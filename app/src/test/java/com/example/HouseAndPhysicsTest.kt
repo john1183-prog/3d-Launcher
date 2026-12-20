@@ -790,6 +790,28 @@ class HouseAndPhysicsTest {
   }
 
   @Test
+  fun `scalar gaze picking preserves NaN ray miss behavior`() {
+    val origin = Vec3(world.spawnX, world.spawnY, world.spawnZ)
+    val invalidDirections = listOf(
+      Vec3(Float.NaN, 0f, -1f),
+      Vec3(0f, Float.NaN, -1f),
+      Vec3(0f, 0f, Float.NaN),
+    )
+    for (direction in invalidDirections) {
+      val legacy = NavigationAndPhysics.pickNearestStation(
+        Ray(origin, direction), world.stations,
+      )?.prop
+      val scalar = NavigationAndPhysics.findNearestStation(
+        origin.x, origin.y, origin.z,
+        direction.x, direction.y, direction.z,
+        world.stations,
+      )
+      assertEquals(legacy?.id, scalar?.id)
+      assertEquals(null, scalar)
+    }
+  }
+
+  @Test
   fun `scalar gaze picking matches Ray picking across origins and directions`() {
     val origins = listOf(
       Vec3(world.spawnX, world.spawnY, world.spawnZ),

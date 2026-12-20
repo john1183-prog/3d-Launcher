@@ -425,67 +425,15 @@ class GLAtelierRenderer(
   ) {
     val alerts = activeAlertStationIds
     var lastBoundTextureId = -1
-    fun renderBatch(batch: MeshBatch) {
-      val r = Color.red(batch.color) / 255f
-      val g = Color.green(batch.color) / 255f
-      val b = Color.blue(batch.color) / 255f
-      GLES30.glUniform4f(uBaseColorLoc, r, g, b, 1f)
-      GLES30.glUniform1f(uEmissiveLoc, batch.baseEmissive)
-      GLES30.glUniform1i(uIsConduitLoc, if (batch.isConduit) 1 else 0)
-      GLES30.glUniform1i(uIsSkyGlassLoc, if (batch.isSkyGlass) 1 else 0)
-      GLES30.glUniform1i(uIsSocialAccentLoc, if (batch.isSocialAccent) 1 else 0)
-      GLES30.glUniform1i(uIsShadowQuadLoc, if (batch.isShadowQuad) 1 else 0)
-      GLES30.glUniform1i(uIsAcousticAccentLoc, if (batch.isAcousticAccent) 1 else 0)
-      GLES30.glUniform1i(uIsAudioReactiveZoneLoc, if (isAudioReactiveZone(batch.zoneId)) 1 else 0)
-
-      val isTargeted = batch.propId != null && batch.propId == currentTargetPropId
-      val isAlerted = batch.propId != null && alerts.contains(batch.propId)
-      val isActiveAi = batch.isAiCrystal && batch.propId != null && batch.propId == activeAiPropId
-      val highlight = when {
-        batch.isShadowQuad -> 0f
-        isTargeted -> gazePulse
-        isAlerted -> alertPulse
-        isActiveAi -> aiPulse
-        else -> 0f
-      }
-      if (isAlerted && !isTargeted) {
-        GLES30.glUniform3f(uHighlightColorLoc, 0.85f, 0.54f, 0.31f)
-      } else {
-        GLES30.glUniform3f(uHighlightColorLoc, 0.31f, 0.82f, 0.77f)
-      }
-      GLES30.glUniform1f(uHighlightLoc, highlight)
-
-      val texId = when {
-        batch.isShadowQuad -> 0
-        batch.isDynamicSocket -> textureAtlas.getSocketTextureId(batch.propId)
-        batch.isAiCrystal && batch.textureKind == TextureKind.AI_CRYSTAL_CORE ->
-          textureAtlas.getAiCrystalTextureId(batch.propId).let { id ->
-            if (id != 0) id else textureAtlas.getTextureId(TextureKind.AI_CRYSTAL_CORE)
-          }
-        batch.textureKind != TextureKind.SOLID -> textureAtlas.getTextureId(batch.textureKind)
-        else -> 0
-      }
-      if (texId != 0) {
-        if (texId != lastBoundTextureId) {
-          GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
-          GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
-          lastBoundTextureId = texId
-        }
-        GLES30.glUniform1i(uHasTexLoc, 1)
-      } else {
-        GLES30.glUniform1i(uHasTexLoc, 0)
-      }
-
-      GLES30.glBindVertexArray(batch.vaoId)
-      GLES30.glDrawElements(GLES30.GL_TRIANGLES, batch.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
-    }
-
     var hasShadowQuads = false
-    for (batch in list) {
+    for (index in list.indices) {
+      val batch = list[index]
       if (batch.isShadowQuad) {
         if (qualityPreset != QualityPreset.ECO) hasShadowQuads = true
       } else {
-        renderBatch(batch)
+        lastBoundTextureId = renderBatch(
+          batch, alerts, gazePulse, aiPulse, alertPulse, lastBoundTextureId,
+        )
       }
     }
 
@@ -493,14 +441,81 @@ class GLAtelierRenderer(
       GLES30.glEnable(GLES30.GL_BLEND)
       GLES30.glBlendFunc(GLES30.GL_SRC_ALPHA, GLES30.GL_ONE_MINUS_SRC_ALPHA)
       GLES30.glDepthMask(false)
-      for (batch in list) {
+      for (index in list.indices) {
+        val batch = list[index]
         if (batch.isShadowQuad) {
-          renderBatch(batch)
+          lastBoundTextureId = renderBatch(
+            batch, alerts, gazePulse, aiPulse, alertPulse, lastBoundTextureId,
+          )
         }
       }
       GLES30.glDepthMask(true)
       GLES30.glDisable(GLES30.GL_BLEND)
     }
+  }
+
+  private fun renderBatch(
+    batch: MeshBatch,
+    alerts: Set<String>,
+    gazePulse: Float,
+    aiPulse: Float,
+    alertPulse: Float,
+    lastBoundTextureId: Int,
+  ): Int {
+    val r = Color.red(batch.color) / 255f
+    val g = Color.green(batch.color) / 255f
+    val b = Color.blue(batch.color) / 255f
+    GLES30.glUniform4f(uBaseColorLoc, r, g, b, 1f)
+    GLES30.glUniform1f(uEmissiveLoc, batch.baseEmissive)
+    GLES30.glUniform1i(uIsConduitLoc, if (batch.isConduit) 1 else 0)
+    GLES30.glUniform1i(uIsSkyGlassLoc, if (batch.isSkyGlass) 1 else 0)
+    GLES30.glUniform1i(uIsSocialAccentLoc, if (batch.isSocialAccent) 1 else 0)
+    GLES30.glUniform1i(uIsShadowQuadLoc, if (batch.isShadowQuad) 1 else 0)
+    GLES30.glUniform1i(uIsAcousticAccentLoc, if (batch.isAcousticAccent) 1 else 0)
+    GLES30.glUniform1i(uIsAudioReactiveZoneLoc, if (isAudioReactiveZone(batch.zoneId)) 1 else 0)
+
+    val isTargeted = batch.propId != null && batch.propId == currentTargetPropId
+    val isAlerted = batch.propId != null && alerts.contains(batch.propId)
+    val isActiveAi = batch.isAiCrystal && batch.propId != null && batch.propId == activeAiPropId
+    val highlight = when {
+      batch.isShadowQuad -> 0f
+      isTargeted -> gazePulse
+      isAlerted -> alertPulse
+      isActiveAi -> aiPulse
+      else -> 0f
+    }
+    if (isAlerted && !isTargeted) {
+      GLES30.glUniform3f(uHighlightColorLoc, 0.85f, 0.54f, 0.31f)
+    } else {
+      GLES30.glUniform3f(uHighlightColorLoc, 0.31f, 0.82f, 0.77f)
+    }
+    GLES30.glUniform1f(uHighlightLoc, highlight)
+
+    val texId = when {
+      batch.isShadowQuad -> 0
+      batch.isDynamicSocket -> textureAtlas.getSocketTextureId(batch.propId)
+      batch.isAiCrystal && batch.textureKind == TextureKind.AI_CRYSTAL_CORE ->
+        textureAtlas.getAiCrystalTextureId(batch.propId).let { id ->
+          if (id != 0) id else textureAtlas.getTextureId(TextureKind.AI_CRYSTAL_CORE)
+        }
+      batch.textureKind != TextureKind.SOLID -> textureAtlas.getTextureId(batch.textureKind)
+      else -> 0
+    }
+    var boundTextureId = lastBoundTextureId
+    if (texId != 0) {
+      if (texId != lastBoundTextureId) {
+        GLES30.glActiveTexture(GLES30.GL_TEXTURE0)
+        GLES30.glBindTexture(GLES30.GL_TEXTURE_2D, texId)
+        boundTextureId = texId
+      }
+      GLES30.glUniform1i(uHasTexLoc, 1)
+    } else {
+      GLES30.glUniform1i(uHasTexLoc, 0)
+    }
+
+    GLES30.glBindVertexArray(batch.vaoId)
+    GLES30.glDrawElements(GLES30.GL_TRIANGLES, batch.indexCount, GLES30.GL_UNSIGNED_SHORT, 0)
+    return boundTextureId
   }
 
   private fun clearAutoStairState(cooldownNs: Long = 0L, nowNs: Long = System.nanoTime()) {

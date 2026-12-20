@@ -8,12 +8,14 @@
 - Preserve old implementation as reference until new behavior is verified.
 - Work in small reviewable milestones. Do not ask an agent to generate a large set of unrelated files in one shot.
 
-## Milestone 0: baseline inventory and instrumentation
+## Milestone 0: baseline inventory, security and instrumentation
 - Build current main and record CI result, APK size, manifest, dependencies, app startup and key flows.
 - Create a feature parity matrix from PRODUCT_SPEC.md.
 - Inspect current renderer and app integration for ownership/threading/lifecycle coupling.
 - Record baseline performance on target hardware if available.
-- Output: baseline report, known defects, confirmed feature inventory and tests.
+- Audit manifest/component exports, permission declarations, package visibility, backup rules, notification listener, biometric-gate semantics and system-setting side effects.
+- Add security/privacy and accessibility acceptance tests; create a permission/data inventory.
+- Output: baseline report, known defects, confirmed feature inventory, security/accessibility checklist and tests.
 
 ## Milestone 1: renderer bake-off and device-adaptive foundation
 - Follow ADR-002: one architecture across low-end, mid-range and high-performance devices; no device-specific product forks.
@@ -51,9 +53,10 @@
 - Verify each preserved feature against the parity register.
 - Add optional playful details only after performance headroom is demonstrated.
 
-## Milestone 6: optimization and release candidate
+## Milestone 6: security, accessibility, optimization and release candidate
 - Run target-device benchmarks and 10-15 minute thermal session.
-- Verify app launch/return, package changes, data migration, accessibility and reduced-motion.
+- Verify app launch/return, package changes, data migration, security gates, TalkBack/Switch Access, large text, high contrast and reduced-motion.
+- Verify permission revocation, backup/import recovery, malformed intents/assets and OEM system gestures.
 - Produce signed/debug test APK through CI and release notes.
 - User tests final candidate on phone; do not declare ready based on CI build alone.
 

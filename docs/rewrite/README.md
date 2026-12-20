@@ -9,6 +9,7 @@ This directory is the product and engineering source of truth for the lightweigh
 - [Performance requirements](PERFORMANCE.md): budgets, benchmark protocol and release gates.
 - [Creative UX and customization](EXPERIENCE.md): visual direction, wall cards, fun interactions and interaction rules.
 - [Ambient interaction](AMBIENT-INTERACTION.md): JARVIS-inspired responsiveness, media awareness, contextual suggestions, commands, privacy and resource limits.
+- [Security and accessibility research](SECURITY-ACCESSIBILITY-RESEARCH.md): competitor research, Android security, privacy, accessibility, OEM compatibility and release gates.
 - [Baseline audit](BASELINE_AUDIT.md): verified source findings, risks and unmeasured items.
 - [Renderer spike plan](RENDERER_SPIKE_PLAN.md): isolated prototype design and measurement protocol.
 - [Rewrite roadmap](ROADMAP.md): staged implementation, verification and handoff protocol.

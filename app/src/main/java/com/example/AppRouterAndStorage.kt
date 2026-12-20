@@ -111,6 +111,7 @@ class AppRouterAndStorage(
 
   private val iconLock = Any()
   @Volatile private var iconSources: Map<String, AppIconSource> = emptyMap()
+  @Volatile private var iconSourceRevision = 0L
   private val iconCache by lazy {
     val memoryClassMb = (context.getSystemService(Context.ACTIVITY_SERVICE) as? ActivityManager)?.memoryClass ?: 128
     val maxBytes = (memoryClassMb * 1024 * 1024 / 64).coerceIn(1024 * 1024, 4 * 1024 * 1024)
@@ -317,6 +318,7 @@ class AppRouterAndStorage(
 
     synchronized(iconLock) {
       iconSources = nextIconSources
+      iconSourceRevision++
       iconCache.evictAll()
     }
     return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
@@ -326,9 +328,16 @@ class AppRouterAndStorage(
    * Resolves an app icon only when a visible UI item or scene prop needs it.
    * Call from a background dispatcher; the decoded bitmap is held in a small byte-bounded LRU.
    */
-  fun loadAppIconBitmap(app: LaunchableApp): Bitmap? = synchronized(iconLock) {
-    iconCache.get(app.key)?.let { return@synchronized it }
-    val source = iconSources[app.key] ?: return@synchronized null
+  fun loadAppIconBitmap(app: LaunchableApp): Bitmap? {
+    // Snapshot the source under the catalog lock, but Binder calls and bitmap
+    // rasterization happen outside it. A slow icon must not serialize other requests.
+    val snapshot = synchronized(iconLock) {
+      iconCache.get(app.key)?.let { return it }
+      val source = iconSources[app.key] ?: return@synchronized null
+      source to iconSourceRevision
+    } ?: return null
+    val (source, revision) = snapshot
+
     val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
     val drawable = runCatching {
       launcherApps
@@ -341,9 +350,17 @@ class AppRouterAndStorage(
       null
     }
     val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
-      ?: return@synchronized null
-    iconCache.put(app.key, bitmap)
-    bitmap
+      ?: return null
+
+    // A catalog refresh can replace profile/package sources while this decode is
+    // running. Never publish an icon resolved against an obsolete catalog snapshot.
+    synchronized(iconLock) {
+      if (iconSourceRevision != revision || iconSources[app.key] != source) {
+        return@synchronized null
+      }
+      iconCache.put(app.key, bitmap)
+      bitmap
+    }
   }
 
   fun loadAppIcon(app: LaunchableApp): ImageBitmap? = loadAppIconBitmap(app)?.asImageBitmap()

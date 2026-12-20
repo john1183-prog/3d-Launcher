@@ -66,11 +66,11 @@ The UI wording ("Vault Safe", "unlock") can therefore imply protection that does
 
 **Decision:** remove the security claim. Before release, either remove this station or rename it to a clearly non-security convenience such as "Confirm before launch". If it remains, authentication failure must not silently bypass the confirmation, but documentation must still say it does not protect the app globally. For actual private app storage, rely on supported Android Private Space / profile mechanisms where available, not a launcher overlay.
 
-### 3.2 Visual lamp control changes Do Not Disturb — critical consent defect
+### 3.2 Visual lamp control changed Do Not Disturb — fixed
 
-Current `AppRouterAndStorage.cycleLampPreset()` changes Android's global interruption filter when notification-policy access is already granted: the Night Dim preset switches to Priority and other presets switch to All. A visual lighting control must not silently change notification policy.
+The source review found that `AppRouterAndStorage.cycleLampPreset()` changed Android's global interruption filter when notification-policy access was already granted. A visual lighting control must not silently change notification policy.
 
-**Decision:** separate environmental lighting from DND entirely. A lamp preset may change Atrium's own scene lighting and (if explicitly intended) Atrium window brightness only. DND must be a separate, clearly named user action with a visible current-state indicator and explicit confirmation.
+**Fix committed:** `42ab8448ac6f7a91e99d990cf19fb1f250455461` removes the NotificationManager side effect. Lamp cycling now persists only the Atrium lamp preset; a regression test covers the preset cycle and persistence. DND remains outside the lamp feature and must be a separate, clearly named user action with a visible current-state indicator and explicit confirmation if ever added.
 
 ### 3.3 Manifest and component exposure
 

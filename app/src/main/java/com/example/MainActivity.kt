@@ -266,7 +266,7 @@ class MainActivity : ComponentActivity() {
             PropAction.LAUNCH_ARRIVAL ->
               router.getArrivalApp(uiState.value.installedApps)?.displayName ?: "No recent install"
             PropAction.LAUNCH_HALO_SLOT,
-            PropAction.LAUNCH_BIOMETRIC_SAFE,
+            PropAction.LAUNCH_BIOMETRIC_CONFIRMATION,
             PropAction.LAUNCH_STATION_APP ->
               router.resolveAppForStation(s, uiState.value.installedApps)?.displayName
           }
@@ -288,7 +288,7 @@ class MainActivity : ComponentActivity() {
         runOnUiThread {
           if (station.action == PropAction.LAUNCH_HALO_SLOT ||
             station.action == PropAction.LAUNCH_STATION_APP ||
-            station.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+            station.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION
           ) {
             uiState.update {
               it.copy(
@@ -1006,10 +1006,10 @@ class MainActivity : ComponentActivity() {
           uiState.update { it.copy(isDrawerOpen = true, statusBanner = "Arrival Tray empty — choose an app") }
         }
       }
-      PropAction.LAUNCH_BIOMETRIC_SAFE -> {
+      PropAction.LAUNCH_BIOMETRIC_CONFIRMATION -> {
         val matched = router.resolveAppForStation(station, uiState.value.installedApps)
         if (matched != null) {
-          router.launchWithBiometricGate(
+          router.launchAfterBiometricConfirmation(
             activity = this,
             stationTitle = station.title,
             app = matched,
@@ -1247,7 +1247,7 @@ class MainActivity : ComponentActivity() {
     val perZoneKeys = HashMap<String, HashSet<String>>()
     for (st in stations) {
       if (st.action != PropAction.LAUNCH_STATION_APP &&
-        st.action != PropAction.LAUNCH_BIOMETRIC_SAFE &&
+        st.action != PropAction.LAUNCH_BIOMETRIC_CONFIRMATION &&
         st.action != PropAction.LAUNCH_HALO_SLOT
       ) continue
       val app = router.resolveAppForStation(st, apps) ?: continue
@@ -1264,7 +1264,7 @@ class MainActivity : ComponentActivity() {
     val result = LinkedHashMap<String, StationProp>()
     for (st in stations) {
       if (st.action != PropAction.LAUNCH_STATION_APP &&
-        st.action != PropAction.LAUNCH_BIOMETRIC_SAFE &&
+        st.action != PropAction.LAUNCH_BIOMETRIC_CONFIRMATION &&
         st.action != PropAction.LAUNCH_HALO_SLOT
       ) continue
       val app = router.resolveAppForStation(st, apps) ?: continue

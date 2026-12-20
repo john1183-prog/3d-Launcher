@@ -363,12 +363,15 @@ class AppRouterAndStorage(
     val byPkg = index.byPackage
     val result = ArrayList<LaunchableApp>(limit)
     val used = HashSet<String>()
+    fun finish(): List<LaunchableApp> = result.toList().also {
+      index.frequentByLimit[limit] = rankingRevision to it
+    }
 
     for (pin in pinnedKeys) {
       val app = byKey[pin] ?: byPkg[pin]
       if (app != null && used.add(app.key)) {
         result.add(app)
-        if (result.size >= limit) return result
+        if (result.size >= limit) return finish()
       }
     }
 
@@ -378,7 +381,7 @@ class AppRouterAndStorage(
     for (app in byCount) {
       if (used.add(app.key)) {
         result.add(app)
-        if (result.size >= limit) return result
+        if (result.size >= limit) return finish()
       }
     }
 
@@ -391,19 +394,17 @@ class AppRouterAndStorage(
       }
       if (match != null && used.add(match.key)) {
         result.add(match)
-        if (result.size >= limit) return result
+        if (result.size >= limit) return finish()
       }
     }
 
     for (app in allApps) {
       if (used.add(app.key)) {
         result.add(app)
-        if (result.size >= limit) return result
+        if (result.size >= limit) return finish()
       }
     }
-    return result.toList().also {
-      index.frequentByLimit[limit] = rankingRevision to it
-    }
+    return finish()
   }
 
   @Synchronized

@@ -40,6 +40,7 @@ import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.theme.AtriumTheme
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
@@ -89,6 +90,8 @@ class MainActivity : ComponentActivity() {
   private var pendingBindProvider: AppWidgetProviderInfo? = null
   private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
   private var pendingPhotoPosterPropId: String? = null
+  private var sceneIconLoadJob: Job? = null
+  private var sceneIconLoadGeneration = 0L
 
   private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
   private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -1333,7 +1336,12 @@ class MainActivity : ComponentActivity() {
     bindings: Map<String, String> = uiState.value.stationBindings,
     sockets: List<StationProp> = uiState.value.activeStations.filter { it.isDynamicSocket },
     zoneCounts: Map<String, Int> = uiState.value.zoneAppCounts,
+    loadMissingIcons: Boolean = true,
   ) {
+    val sceneIconTargets = LinkedHashMap<String, LaunchableApp>()
+    fun trackSceneIcon(app: LaunchableApp?) {
+      if (app != null) sceneIconTargets.putIfAbsent(app.key, app)
+    }
     val slotColors = intArrayOf(
       0xFFE2A84B.toInt(),
       0xFF4BB6B8.toInt(),
@@ -1346,6 +1354,7 @@ class MainActivity : ComponentActivity() {
       val boundKey = bindings["bridge_halo_$idx"]
       val boundApp = boundKey?.let { byKey[it] ?: byPkg[it] }
       val app = boundApp ?: frequent.getOrNull(idx)
+      trackSceneIcon(app)
       HaloVisualSlot(
         appName = app?.label,
         iconBitmap = app?.rawIconBitmap,
@@ -1355,6 +1364,7 @@ class MainActivity : ComponentActivity() {
     if (spatialRendererAvailable) renderer.updateHaloSlots(haloSlots)
 
     val arrival = router.getArrivalApp(installed)
+    trackSceneIcon(arrival)
     if (spatialRendererAvailable) renderer.updateArrivalTray(
       ArrivalVisualPayload(
         appName = arrival?.label,
@@ -1364,6 +1374,7 @@ class MainActivity : ComponentActivity() {
 
     val socketVisuals = sockets.mapNotNull { sock ->
       val app = router.resolveAppForStation(sock, installed) ?: return@mapNotNull null
+      trackSceneIcon(app)
       val accent = when (sock.zoneId) {
         "aicore" -> 0xFF4BB6B8.toInt()
         "foundry" -> 0xFFE2A84B.toInt()
@@ -1386,6 +1397,7 @@ class MainActivity : ComponentActivity() {
       .filter { it.isAiCrystal }
       .map { crystal ->
         val resolvedApp = router.resolveAppForStation(crystal, installed)
+        trackSceneIcon(resolvedApp)
         AiCrystalVisualSlot(
           propId = crystal.id,
           displayTitle = resolvedApp?.label ?: crystal.title,
@@ -1395,6 +1407,35 @@ class MainActivity : ComponentActivity() {
         )
       }
     if (spatialRendererAvailable) renderer.updateAiCrystals(aiCrystalVisuals)
+
+    // Scene props need only a small subset of installed-app icons. Decode those lazily
+    // off the UI thread, then submit a second payload with real icons when ready.
+    if (loadMissingIcons && sceneIconTargets.values.any { it.rawIconBitmap == null }) {
+      val requestGeneration = ++sceneIconLoadGeneration
+      sceneIconLoadJob?.cancel()
+      val targets = sceneIconTargets.values.filter { it.rawIconBitmap == null }
+      sceneIconLoadJob = lifecycleScope.launch {
+        val loaded = withContext(Dispatchers.IO) {
+          targets.mapNotNull { app ->
+            router.loadAppIconBitmap(app)?.let { app.key to it }
+          }.toMap()
+        }
+        if (requestGeneration != sceneIconLoadGeneration || loaded.isEmpty()) return@launch
+        val installedWithIcons = installed.map { app ->
+          loaded[app.key]?.let { app.copy(rawIconBitmap = it) } ?: app
+        }
+        val byKeyWithIcons = installedWithIcons.associateBy { it.key }
+        val frequentWithIcons = frequent.map { byKeyWithIcons[it.key] ?: it }
+        pushHaloAndSocketsToRenderer(
+          frequent = frequentWithIcons,
+          installed = installedWithIcons,
+          bindings = bindings,
+          sockets = sockets,
+          zoneCounts = zoneCounts,
+          loadMissingIcons = false,
+        )
+      }
+    }
 
     val zonesById = world.zones.associateBy { it.id }
     val doorBadges = listOf(

@@ -430,7 +430,7 @@ class AppRouterAndStorage(
     val primaryMatchedKeys = HashSet<String>()
     for (st in world.stations) {
       if (st.action == PropAction.LAUNCH_STATION_APP ||
-        st.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+        st.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION
       ) {
         resolveAppForStation(st, allApps)?.let { primaryMatchedKeys.add(it.key) }
       }
@@ -531,56 +531,56 @@ class AppRouterAndStorage(
     }.getOrDefault(false)
   }
 
-  fun launchWithBiometricGate(
+  fun launchAfterBiometricConfirmation(
     activity: Activity,
     stationTitle: String,
     app: LaunchableApp,
     onNotice: (String) -> Unit,
     onLaunched: (Boolean) -> Unit,
   ) {
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-      val bm = activity.getSystemService(BiometricManager::class.java)
-      val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-        bm?.canAuthenticate(BiometricManager.Authenticators.BIOMETRIC_WEAK or BiometricManager.Authenticators.BIOMETRIC_STRONG)
-      } else {
-        @Suppress("DEPRECATION")
-        bm?.canAuthenticate()
-      }
-      if (status == BiometricManager.BIOMETRIC_SUCCESS) {
-        val signal = CancellationSignal()
-        val prompt = BiometricPrompt.Builder(activity)
-          .setTitle("Vault Safe: $stationTitle")
-          .setSubtitle("Verify identity to unlock ${app.displayName}")
-          .setNegativeButton("Cancel", activity.mainExecutor) { _, _ ->
-            onNotice("Vault locked")
-          }
-          .build()
-
-        prompt.authenticate(
-          signal,
-          activity.mainExecutor,
-          object : BiometricPrompt.AuthenticationCallback() {
-            override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
-              onLaunched(launchApp(app))
-            }
-
-            override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
-              if (errorCode != BiometricPrompt.BIOMETRIC_ERROR_USER_CANCELED &&
-                errorCode != BiometricPrompt.BIOMETRIC_ERROR_CANCELED
-              ) {
-                onNotice("Biometric check unavailable — unlocked directly")
-                onLaunched(launchApp(app))
-              }
-            }
-          },
-        )
-        return
-      }
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+      onNotice("Biometric confirmation is unavailable on this Android version; app not launched")
+      return
     }
 
-    // Confirmed fallback: direct launch with lock-status notice when biometrics are unenrolled
-    onNotice("Biometrics not enrolled — unlocked directly")
-    onLaunched(launchApp(app))
+    val biometricManager = activity.getSystemService(BiometricManager::class.java)
+    val status = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+      biometricManager?.canAuthenticate(
+        BiometricManager.Authenticators.BIOMETRIC_WEAK or
+          BiometricManager.Authenticators.BIOMETRIC_STRONG
+      )
+    } else {
+      @Suppress("DEPRECATION")
+      biometricManager?.canAuthenticate()
+    }
+
+    if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+      onNotice("Biometric confirmation unavailable; app not launched")
+      return
+    }
+
+    val signal = CancellationSignal()
+    val prompt = BiometricPrompt.Builder(activity)
+      .setTitle("Confirm before launch")
+      .setSubtitle("This confirms this launcher shortcut only; it does not lock the app.")
+      .setNegativeButton("Cancel", activity.mainExecutor) { _, _ ->
+        onNotice("Launch cancelled")
+      }
+      .build()
+
+    prompt.authenticate(
+      signal,
+      activity.mainExecutor,
+      object : BiometricPrompt.AuthenticationCallback() {
+        override fun onAuthenticationSucceeded(result: BiometricPrompt.AuthenticationResult?) {
+          onLaunched(launchApp(app))
+        }
+
+        override fun onAuthenticationError(errorCode: Int, errString: CharSequence?) {
+          onNotice("Biometric confirmation failed; app not launched")
+        }
+      },
+    )
   }
 
   fun launchCamera(allApps: List<LaunchableApp>): Boolean {

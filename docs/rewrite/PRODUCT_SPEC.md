@@ -18,6 +18,7 @@ The world is a spatial interface, not a game that users must play to reach their
 - Spatial app discovery for people who prefer memorable places over a long flat grid.
 - A strong 2D drawer/search fallback that is always one gesture or tap away.
 - Personal ownership: users can decorate, rearrange, resize, pin, hide and reset elements without editing configuration files.
+- Ambient responsiveness: the environment acknowledges useful phone activity (especially media playback) and surfaces relevant controls or suggestions without interrupting the current task.
 
 ## 3. UX principles
 
@@ -31,6 +32,8 @@ The world is a spatial interface, not a game that users must play to reach their
 8. **Respect system conventions.** Status/navigation bars, app launch transitions, widgets, accessibility and Android lifecycle must remain dependable.
 9. **Quiet by default.** Motion, audio-reactive visuals, particles and ambient effects are subtle, optional and automatically reduced under load.
 10. **Honest telemetry.** Do not display fake audio spectrum, weather, battery or network detail that the platform does not actually provide.
+11. **Ambient, not intrusive.** Suggestions are dismissible and never auto-launch apps; context never silently rearranges a user's world.
+12. **Local-first intelligence.** Core commands and contextual suggestions work offline; sensitive usage access is optional and requested only when needed.
 
 ## 4. Core journeys
 
@@ -45,6 +48,7 @@ The world is a spatial interface, not a game that users must play to reach their
 - Tap a pinned dock item, Camera/Phone shortcut, wall card or app station.
 - Swipe up or tap Search to open a fast 2D app drawer.
 - Return from an app to the same home location and camera pose without a visible reload.
+- Access media controls, suggestions and local commands without being forced to change rooms.
 
 ### Spatial exploration
 - Use joystick/drag or tap-to-travel to reach a visible room anchor.
@@ -114,3 +118,7 @@ The following are explicit preservation requirements from the existing product a
 - Support font scaling for 2D surfaces and avoid text baked only into tiny textures.
 - If GLES context/device capability fails, launch the 2D fallback rather than crash or strand the user.
 - Provide a simple navigation mode and a way to reset camera pose if the user gets lost.
+
+## 9. Ambient interaction contract
+
+See [AMBIENT-INTERACTION.md](AMBIENT-INTERACTION.md) for the detailed JARVIS-inspired interaction model, platform-signal boundaries, music behavior, contextual suggestions, local commands, privacy requirements and acceptance criteria. The reference is responsiveness and low friction, not film-style visual imitation.

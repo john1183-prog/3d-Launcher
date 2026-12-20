@@ -621,6 +621,7 @@ class MainActivity : ComponentActivity() {
             },
             onSearchChange = { q -> uiState.update { it.copy(searchQuery = q) } },
             onLaunchApp = { app -> launchAppAndRefresh(app) },
+            loadAppIcon = { app -> withContext(Dispatchers.IO) { router.loadAppIcon(app) } },
             onStartBindAppToStation = { app -> uiState.update { it.copy(appPendingStationBind = app) } },
             onConfirmBindAppToStation = { station, app ->
               router.bindAppToStation(station.id, app)

@@ -719,6 +719,44 @@ class HouseAndPhysicsTest {
   }
 
   @Test
+  fun `walkable floor allocation-free probes preserve five-point boundary semantics`() {
+    fun reference(x: Float, z: Float, floorZones: List<FloorZone>, margin: Float): Boolean {
+      if (floorZones.isEmpty()) return x in -11.0f..11.2f && z in -11.0f..14.0f
+      val samples = arrayOf(
+        x to z,
+        (x - margin) to z,
+        (x + margin) to z,
+        x to (z - margin),
+        x to (z + margin),
+      )
+      return samples.all { (sx, sz) -> floorZones.any { it.contains(sx, sz) } }
+    }
+
+    val margins = listOf(0f, 0.24f, 0.75f, 1.5f, -0.35f)
+    for (xStep in -24..24) {
+      val x = xStep * 0.5f
+      for (zStep in -24..28) {
+        val z = zStep * 0.5f
+        for (margin in margins) {
+          assertEquals(
+            "Floor probe mismatch at ($x, $z) with margin $margin",
+            reference(x, z, world.floorZones, margin),
+            NavigationAndPhysics.isInsideWalkableFloor(x, z, world.floorZones, margin),
+          )
+        }
+      }
+    }
+
+    // Preserve the legacy rectangular fallback when no explicit floor zones exist.
+    for ((x, z) in listOf(-11.1f to 0f, -11f to 0f, 11.2f to 14f, 11.21f to 0f, 0f to 14.01f)) {
+      assertEquals(
+        reference(x, z, emptyList(), 0.24f),
+        NavigationAndPhysics.isInsideWalkableFloor(x, z, emptyList()),
+      )
+    }
+  }
+
+  @Test
   fun `forward vector remains unit length across camera yaw and pitch`() {
     val forward = NavigationAndPhysics.forwardVector(0f, 0f)
     assertEquals(0f, forward.x, 0.0001f)

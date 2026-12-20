@@ -112,7 +112,18 @@ All persisted formats have schema versions and deterministic migrations. Corrupt
 - Stop continuous rendering and unregister unnecessary callbacks when not visible; resume without rebuilding the entire world.
 
 
-## 11. Device capability and adaptive quality
+## 11. Security and privacy boundaries
+
+- Keep Android components non-exported unless a documented platform entry point requires export; explicitly declare every component's exported state.
+- Validate all externally supplied intents, URIs, widget results, imported layouts and asset references. Keep internal files app-private and use narrow temporary URI grants for sharing.
+- App inventory, profile association, launch counts, notes, notifications and layouts are user data: local by default, excluded from logs and not uploaded.
+- Use least-privilege package visibility; do not add QUERY_ALL_PACKAGES unless a platform/policy review proves it is necessary.
+- Backups use an explicit allowlist and versioned import validation. Exclude caches, derived catalogs and transient notification/usage state by default.
+- Optional access (notification listener, usage access, microphone, location, calendar, DND policy, accessibility service) is requested only when a user enables the feature that needs it, with a clear explanation and revocation path.
+- A biometric prompt attached to a launcher shortcut is not app-level protection. Do not claim it is a vault or app lock.
+- Widget providers and their RemoteViews/actions are treated as external content; isolate failures and bound resource use.
+
+## 12. Device capability and adaptive quality
 
 Atrium uses one product architecture across device classes. Introduce a small `DeviceCapabilityProfile` and `QualityPolicy` boundary rather than model-specific branches.
 

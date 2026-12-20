@@ -8,6 +8,7 @@ This directory is the product and engineering source of truth for the lightweigh
 - [System architecture](ARCHITECTURE.md): module boundaries, data flow, rendering, customization and Android integration.
 - [Performance requirements](PERFORMANCE.md): budgets, benchmark protocol and release gates.
 - [Creative UX and customization](EXPERIENCE.md): visual direction, wall cards, fun interactions and interaction rules.
+- [Ambient interaction](AMBIENT-INTERACTION.md): JARVIS-inspired responsiveness, media awareness, contextual suggestions, commands, privacy and resource limits.
 - [Baseline audit](BASELINE_AUDIT.md): verified source findings, risks and unmeasured items.
 - [Renderer spike plan](RENDERER_SPIKE_PLAN.md): isolated prototype design and measurement protocol.
 - [Rewrite roadmap](ROADMAP.md): staged implementation, verification and handoff protocol.

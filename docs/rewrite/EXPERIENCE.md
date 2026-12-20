@@ -6,6 +6,8 @@ Keep Atrium's architectural identity, but reduce the heavy "everything is a gian
 
 The world should feel designed, not crowded. Give each room one memorable silhouette, one dominant material and one accent color. Avoid using a unique neon color for every object.
 
+The desired interaction quality is JARVIS-like in the broad sense: responsive, composed, context-aware and low-friction. Do not imitate a movie HUD literally or make the interface constantly speak. Atrium should feel attentive because it reacts appropriately, not because it is always moving.
+
 ## 2. Spatial composition
 
 - **Atrium / central hub:** spawn point, quick desk, Camera, Phone, clock/date, search and clear room portals.
@@ -94,3 +96,25 @@ Rules: no random movement near controls, no blocking app launch targets, no surp
 - Back always dismisses the topmost overlay before leaving the world.
 - Long press is never the only way to perform an essential action.
 - Provide haptics only when enabled and supported.
+
+## 8. Ambient presence and media response
+
+The environment should feel like a capable instrument, not a game scene running behind the launcher.
+
+- When music becomes active, a media station can wake, reveal playback controls and gently animate nearby emissive details.
+- Track metadata and artwork may appear in a compact card when available. A track change must not trigger a room transition or rearrange objects.
+- Actual waveform visualization is not implied by playback metadata. Keep it out of the default experience; any future capture experiment is opt-in, permission-aware and separately benchmarked.
+- Panels should arrive from consistent directions, settle quickly and remain interruptible. Focus and selection feedback should be immediate.
+- Contextual suggestions should appear in relevant locations or the universal overlay, be clearly suggestions, and never auto-launch apps.
+- The world may subtly respond to time, charging, reminders or other enabled signals, but warnings and interruptions must be reserved for genuinely important events.
+- No constant narration, surprise sound, random motion near controls or effects that compete with the content.
+
+For platform, privacy, lifecycle and performance rules, see [AMBIENT-INTERACTION.md](AMBIENT-INTERACTION.md).
+
+## 9. Motion and visual hierarchy
+
+- Idle scenes are static unless a meaningful state or user action requires a change.
+- Motion communicates cause and destination; it must not be decorative noise.
+- Primary app targets and system controls always win visual contrast over ambient effects.
+- Keep one dominant focal point per view and a restrained number of simultaneously active highlights.
+- Respect reduced-motion, Eco mode, visibility and thermal/memory pressure.

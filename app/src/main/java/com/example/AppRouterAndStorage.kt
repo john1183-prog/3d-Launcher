@@ -83,6 +83,11 @@ data class SavedCameraPose(
   val pitchDeg: Float,
 )
 
+internal fun biometricConfirmationCanProceed(
+  apiLevel: Int,
+  biometricAvailable: Boolean,
+): Boolean = apiLevel >= Build.VERSION_CODES.Q && biometricAvailable
+
 class AppRouterAndStorage(
   private val context: Context,
   private val prefs: SharedPreferences =
@@ -554,7 +559,7 @@ class AppRouterAndStorage(
       biometricManager?.canAuthenticate()
     }
 
-    if (status != BiometricManager.BIOMETRIC_SUCCESS) {
+    if (!biometricConfirmationCanProceed(Build.VERSION.SDK_INT, status == BiometricManager.BIOMETRIC_SUCCESS)) {
       onNotice("Biometric confirmation unavailable; app not launched")
       return
     }

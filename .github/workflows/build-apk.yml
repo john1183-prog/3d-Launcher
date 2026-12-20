@@ -80,11 +80,11 @@ jobs:
 
       - name: Run launcher and renderer-benchmark unit tests
         timeout-minutes: 20
-        run: ./gradlew :app:testDebugUnitTest :renderer-bench:testGlesSurfaceviewDebugUnitTest --no-daemon --max-workers=2 --console=plain
+        run: ./gradlew :app:testDebugUnitTest :renderer-bench:testGlesSurfaceviewDebugUnitTest --max-workers=2 --console=plain
 
       - name: Build launcher and renderer-host prototypes
         timeout-minutes: 20
-        run: ./gradlew :app:assembleDebug :renderer-bench:assembleGlesSurfaceviewDebug :renderer-bench:assembleGlesTextureviewDebug :renderer-bench:assembleFilamentSurfaceviewDebug :renderer-bench:assembleFilamentTextureviewDebug --no-daemon --max-workers=2 --console=plain
+        run: ./gradlew :app:assembleDebug :renderer-bench:assembleGlesSurfaceviewDebug :renderer-bench:assembleGlesTextureviewDebug :renderer-bench:assembleFilamentSurfaceviewDebug :renderer-bench:assembleFilamentTextureviewDebug --max-workers=2 --console=plain
 
       - name: Upload unit test reports
         if: always()

@@ -65,6 +65,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -103,6 +104,7 @@ fun EasyHomeOverlay(
   onToggleViewMode: () -> Unit,
   onSearchChange: (String) -> Unit,
   onLaunchApp: (LaunchableApp) -> Unit,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap? = { null },
   onLongPressApp: (LaunchableApp) -> Unit,
   onVisitStation: (StationProp) -> Unit,
   onSelectRoom: (ZoneConfig) -> Unit,
@@ -488,6 +490,7 @@ fun EasyHomeOverlay(
                   EasyAppIconCard(
                     app = app,
                     station = station,
+                    loadAppIcon = loadAppIcon,
                     onClick = { onLaunchApp(app) },
                     onLongClick = { onLongPressApp(app) },
                   )
@@ -756,6 +759,7 @@ private fun EasyRoomShelfCard(
             EasyAppIconCard(
               app = app,
               station = station,
+              loadAppIcon = loadAppIcon,
               onClick = { onLaunchApp(app) },
               onLongClick = { onLongPressApp(app) },
               onJumpDesk = station?.let { st -> { onVisitStation(st) } },
@@ -772,6 +776,7 @@ private fun EasyRoomShelfCard(
 private fun EasyAppIconCard(
   app: LaunchableApp,
   station: StationProp?,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
   onClick: () -> Unit,
   onLongClick: () -> Unit,
   onJumpDesk: (() -> Unit)? = null,
@@ -796,22 +801,16 @@ private fun EasyAppIconCard(
         border = BorderStroke(1.dp, if (isLocked) AmberGlow.copy(alpha = 0.65f) else HairlineBevel),
         modifier = Modifier.size(52.dp),
       ) {
-        if (app.icon != null) {
-          Image(
-            bitmap = app.icon,
-            contentDescription = app.displayName,
-            modifier = Modifier
-              .fillMaxSize()
-              .padding(6.dp),
+        AppIconImage(
+          app = app,
+          loadAppIcon = loadAppIcon,
+          modifier = Modifier.fillMaxSize().padding(6.dp),
+        ) {
+          Text(
+            text = app.label.take(2).uppercase(),
+            style = MaterialTheme.typography.titleMedium,
+            color = BrushedCopper,
           )
-        } else {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = app.label.take(2).uppercase(),
-              style = MaterialTheme.typography.titleMedium,
-              color = BrushedCopper,
-            )
-          }
         }
       }
       if (isLocked) {

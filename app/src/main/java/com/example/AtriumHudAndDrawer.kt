@@ -68,6 +68,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -85,6 +86,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import com.example.ui.theme.AmberGlow
 import com.example.ui.theme.AnodizedSlate
 import com.example.ui.theme.ArchitecturalCharcoal
@@ -107,6 +110,25 @@ import com.example.ui.theme.TitaniumInk
 import com.example.ui.theme.TitaniumMuted
 import com.example.ui.theme.luminousTopRim
 import kotlin.math.hypot
+
+@Composable
+internal fun AppIconImage(
+  app: LaunchableApp,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
+  modifier: Modifier = Modifier,
+  fallback: @Composable () -> Unit,
+) {
+  val icon by produceState<ImageBitmap?>(initialValue = app.icon, key1 = app.key, key2 = app.icon) {
+    if (value == null) {
+      value = withContext(Dispatchers.IO) { loadAppIcon(app) }
+    }
+  }
+  if (icon != null) {
+    Image(bitmap = icon!!, contentDescription = app.displayName, modifier = modifier)
+  } else {
+    Box(modifier = modifier, contentAlignment = Alignment.Center) { fallback() }
+  }
+}
 
 data class AtriumUiState(
   val currentZone: ZoneConfig? = null,
@@ -191,6 +213,7 @@ fun AtriumOverlay(
   onRemoveWidget: (CustomWidgetItem) -> Unit = {},
   onSearchChange: (String) -> Unit,
   onLaunchApp: (LaunchableApp) -> Unit,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap? = { null },
   onStartBindAppToStation: (LaunchableApp) -> Unit,
   onConfirmBindAppToStation: (StationProp, LaunchableApp) -> Unit,
   onDismissBindSheet: () -> Unit,
@@ -355,6 +378,7 @@ fun AtriumOverlay(
         onToggleViewMode = onToggleViewMode,
         onSearchChange = onSearchChange,
         onLaunchApp = onLaunchApp,
+        loadAppIcon = loadAppIcon,
         onLongPressApp = onStartBindAppToStation,
         onVisitStation = { station ->
           if (state.viewMode == HomeViewMode.EASY_HOME) {
@@ -1000,6 +1024,7 @@ private fun AppDrawerSheet(
               onClick = { onLaunchApp(app) },
               onLongClick = { onLongPressApp(app) },
               onTogglePin = { onTogglePinApp(app) },
+              loadAppIcon = loadAppIcon,
               modifier = Modifier.width(76.dp),
             )
           }
@@ -1101,6 +1126,7 @@ private fun AppDrawerSheet(
               onClick = { onLaunchApp(app) },
               onLongClick = { onLongPressApp(app) },
               onTogglePin = { onTogglePinApp(app) },
+              loadAppIcon = loadAppIcon,
             )
           }
         }
@@ -1117,6 +1143,7 @@ private fun AppTileItem(
   onClick: () -> Unit,
   onLongClick: () -> Unit,
   onTogglePin: () -> Unit,
+  loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
   modifier: Modifier = Modifier,
 ) {
   Column(
@@ -1136,22 +1163,16 @@ private fun AppTileItem(
         color = SteelElevated,
         modifier = Modifier.size(52.dp),
       ) {
-        if (app.icon != null) {
-          Image(
-            bitmap = app.icon,
-            contentDescription = app.displayName,
-            modifier = Modifier
-              .fillMaxSize()
-              .padding(6.dp),
+        AppIconImage(
+          app = app,
+          loadAppIcon = loadAppIcon,
+          modifier = Modifier.fillMaxSize().padding(6.dp),
+        ) {
+          Text(
+            text = app.label.take(2).uppercase(),
+            style = MaterialTheme.typography.titleMedium,
+            color = AmberGlow,
           )
-        } else {
-          Box(contentAlignment = Alignment.Center) {
-            Text(
-              text = app.label.take(2).uppercase(),
-              style = MaterialTheme.typography.titleMedium,
-              color = AmberGlow,
-            )
-          }
         }
       }
       if (app.isWorkProfile) {

@@ -412,7 +412,7 @@ fun EasyHomeOverlay(
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                   items(alertApps, key = { "alert_${it.key}" }) { app ->
                     val station = state.appToStationMap[app.key]
-                    val locked = station?.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+                    val locked = station?.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION
                     Surface(
                       shape = RoundedCornerShape(14.dp),
                       color = MachinedChassis.copy(alpha = 0.66f),
@@ -776,7 +776,7 @@ private fun EasyAppIconCard(
   onLongClick: () -> Unit,
   onJumpDesk: (() -> Unit)? = null,
 ) {
-  val isLocked = station?.action == PropAction.LAUNCH_BIOMETRIC_SAFE
+  val isLocked = station?.action == PropAction.LAUNCH_BIOMETRIC_CONFIRMATION
   Column(
     horizontalAlignment = Alignment.CenterHorizontally,
     modifier = Modifier

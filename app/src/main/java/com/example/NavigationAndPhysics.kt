@@ -35,6 +35,17 @@ object NavigationAndPhysics {
     return Vec3(fx, fy, fz)
   }
 
+  /** Writes the camera direction into caller-owned storage for allocation-free frame paths. */
+  fun forwardVectorInto(yawDeg: Float, pitchDeg: Float, out: FloatArray) {
+    require(out.size >= 3) { "Forward vector output must have at least three components" }
+    val yawRad = Math.toRadians(yawDeg.toDouble())
+    val pitchRad = Math.toRadians(pitchDeg.toDouble())
+    val cosPitch = cos(pitchRad)
+    out[0] = (sin(yawRad) * cosPitch).toFloat()
+    out[1] = sin(pitchRad).toFloat()
+    out[2] = (-cos(yawRad) * cosPitch).toFloat()
+  }
+
   fun screenPointToRay(
     touchX: Float,
     touchY: Float,
@@ -64,31 +75,79 @@ object NavigationAndPhysics {
   }
 
   fun rayIntersectsAabb(ray: Ray, box: Aabb3): Float? {
+    val distance = rayAabbDistance(
+      ray.origin.x, ray.origin.y, ray.origin.z,
+      ray.direction.x, ray.direction.y, ray.direction.z,
+      box,
+    )
+    return if (distance.isNaN()) null else distance
+  }
+
+  // NaN is an internal miss sentinel, avoiding nullable Float boxing in tight hit-test loops.
+  private fun rayAabbDistance(
+    ox: Float, oy: Float, oz: Float,
+    dx: Float, dy: Float, dz: Float,
+    box: Aabb3,
+  ): Float {
     var tMin = 0.0f
     var tMax = 38.0f
 
-    fun axisCheck(origin: Float, dir: Float, minB: Float, maxB: Float): Boolean {
-      if (abs(dir) < 1e-6f) {
-        return origin in minB..maxB
-      }
-      val invD = 1.0f / dir
-      var t0 = (minB - origin) * invD
-      var t1 = (maxB - origin) * invD
-      if (t0 > t1) {
-        val tmp = t0
-        t0 = t1
-        t1 = tmp
-      }
+    if (abs(dx) < 1e-6f) {
+      if (ox !in box.minX..box.maxX) return Float.NaN
+    } else {
+      val invD = 1.0f / dx
+      var t0 = (box.minX - ox) * invD
+      var t1 = (box.maxX - ox) * invD
+      if (t0 > t1) { val tmp = t0; t0 = t1; t1 = tmp }
       tMin = maxOf(tMin, t0)
       tMax = minOf(tMax, t1)
-      return tMax >= tMin
+      if (tMax < tMin) return Float.NaN
     }
 
-    if (!axisCheck(ray.origin.x, ray.direction.x, box.minX, box.maxX)) return null
-    if (!axisCheck(ray.origin.y, ray.direction.y, box.minY, box.maxY)) return null
-    if (!axisCheck(ray.origin.z, ray.direction.z, box.minZ, box.maxZ)) return null
+    if (abs(dy) < 1e-6f) {
+      if (oy !in box.minY..box.maxY) return Float.NaN
+    } else {
+      val invD = 1.0f / dy
+      var t0 = (box.minY - oy) * invD
+      var t1 = (box.maxY - oy) * invD
+      if (t0 > t1) { val tmp = t0; t0 = t1; t1 = tmp }
+      tMin = maxOf(tMin, t0)
+      tMax = minOf(tMax, t1)
+      if (tMax < tMin) return Float.NaN
+    }
+
+    if (abs(dz) < 1e-6f) {
+      if (oz !in box.minZ..box.maxZ) return Float.NaN
+    } else {
+      val invD = 1.0f / dz
+      var t0 = (box.minZ - oz) * invD
+      var t1 = (box.maxZ - oz) * invD
+      if (t0 > t1) { val tmp = t0; t0 = t1; t1 = tmp }
+      tMin = maxOf(tMin, t0)
+      tMax = minOf(tMax, t1)
+      if (tMax < tMin) return Float.NaN
+    }
 
     return if (tMin > 0f) tMin else tMax
+  }
+
+  /** Returns only the nearest prop, avoiding Ray, Vec3, and PropHit allocations in per-frame gaze. */
+  fun findNearestStation(
+    ox: Float, oy: Float, oz: Float,
+    dx: Float, dy: Float, dz: Float,
+    stations: List<StationProp>,
+    maxDistance: Float = 8.5f,
+  ): StationProp? {
+    var best: StationProp? = null
+    var bestDistance = Float.POSITIVE_INFINITY
+    for (station in stations) {
+      val distance = rayAabbDistance(ox, oy, oz, dx, dy, dz, station.hitBox)
+      if (!distance.isNaN() && distance <= maxDistance && distance < bestDistance) {
+        best = station
+        bestDistance = distance
+      }
+    }
+    return best
   }
 
   fun pickNearestStation(

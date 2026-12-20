@@ -776,6 +776,53 @@ class HouseAndPhysicsTest {
   }
 
   @Test
+  fun `reused forward vector components match Vec3 camera direction across angle grid`() {
+    val scratch = FloatArray(3)
+    for (yaw in -180..180 step 15) {
+      for (pitch in -80..80 step 10) {
+        NavigationAndPhysics.forwardVectorInto(yaw.toFloat(), pitch.toFloat(), scratch)
+        val expected = NavigationAndPhysics.forwardVector(yaw.toFloat(), pitch.toFloat())
+        assertEquals(expected.x, scratch[0], 0.000001f)
+        assertEquals(expected.y, scratch[1], 0.000001f)
+        assertEquals(expected.z, scratch[2], 0.000001f)
+      }
+    }
+  }
+
+  @Test
+  fun `scalar gaze picking matches Ray picking across origins and directions`() {
+    val origins = listOf(
+      Vec3(world.spawnX, world.spawnY, world.spawnZ),
+      Vec3(0f, 1.62f, 0f),
+      Vec3(-5f, 2.5f, -5f),
+      Vec3(5f, -1.0f, 8f),
+    )
+    val directions = listOf(
+      Vec3(0f, 0f, -1f),
+      Vec3(1f, 0f, 0f),
+      Vec3(0f, -0.25f, -1f),
+      Vec3(-0.7f, 0.2f, 0.6f),
+      Vec3(0.3f, 0.8f, -0.5f),
+      Vec3(0f, 1f, 0f),
+    )
+    for (origin in origins) {
+      for (raw in directions) {
+        val length = kotlin.math.sqrt(raw.x * raw.x + raw.y * raw.y + raw.z * raw.z)
+        val direction = Vec3(raw.x / length, raw.y / length, raw.z / length)
+        val expected = NavigationAndPhysics.pickNearestStation(
+          Ray(origin, direction), world.stations, maxDistance = 8.5f,
+        )?.prop
+        val actual = NavigationAndPhysics.findNearestStation(
+          origin.x, origin.y, origin.z,
+          direction.x, direction.y, direction.z,
+          world.stations, maxDistance = 8.5f,
+        )
+        assertEquals(expected?.id, actual?.id)
+      }
+    }
+  }
+
+  @Test
   fun `zone lookup selects the zone at the matching floor elevation`() {
     val bridge = world.zones.first { it.id == "bridge" }
     val x = (bridge.minX + bridge.maxX) * 0.5f

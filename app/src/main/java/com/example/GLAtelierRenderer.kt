@@ -124,6 +124,8 @@ class GLAtelierRenderer(
   private val viewMatrix = FloatArray(16)
   private val viewProjMatrix = FloatArray(16)
   private val invViewProjMatrix = FloatArray(16)
+  // Reused exclusively on the GL thread by matrix and center-gaze updates.
+  private val forwardScratch = FloatArray(3)
 
   private var viewportWidth = 1
   private var viewportHeight = 1
@@ -698,16 +700,16 @@ class GLAtelierRenderer(
   }
 
   private fun updateMatrices() {
-    val fwd = NavigationAndPhysics.forwardVector(yawDeg, pitchDeg)
+    NavigationAndPhysics.forwardVectorInto(yawDeg, pitchDeg, forwardScratch)
     Matrix.setLookAtM(
       viewMatrix,
       0,
       camX,
       camY,
       camZ,
-      camX + fwd.x,
-      camY + fwd.y,
-      camZ + fwd.z,
+      camX + forwardScratch[0],
+      camY + forwardScratch[1],
+      camZ + forwardScratch[2],
       0f,
       1f,
       0f,
@@ -717,18 +719,21 @@ class GLAtelierRenderer(
   }
 
   private fun updateCenterGaze() {
-    val fwd = NavigationAndPhysics.forwardVector(yawDeg, pitchDeg)
-    val ray = Ray(Vec3(camX, camY, camZ), fwd)
-    val hit = NavigationAndPhysics.pickNearestStation(ray, mergedStations)
+    NavigationAndPhysics.forwardVectorInto(yawDeg, pitchDeg, forwardScratch)
+    val target = NavigationAndPhysics.findNearestStation(
+      camX, camY, camZ,
+      forwardScratch[0], forwardScratch[1], forwardScratch[2],
+      mergedStations,
+    )
     val zone = NavigationAndPhysics.findZoneAt(camX, camZ, currentWorld.zones, camY, eyeHeight)
     currentZone = zone
-    val newPropId = hit?.prop?.id
+    val newPropId = target?.id
     currentTargetPropId = newPropId
 
     if (newPropId != lastReportedPropId || zone?.id != lastReportedZoneId) {
       lastReportedPropId = newPropId
       lastReportedZoneId = zone?.id
-      onGazeTargetChanged(hit?.prop, zone)
+      onGazeTargetChanged(target, zone)
     }
   }
 

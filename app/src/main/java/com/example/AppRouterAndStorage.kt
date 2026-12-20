@@ -354,7 +354,7 @@ class AppRouterAndStorage(
 
     // A catalog refresh can replace profile/package sources while this decode is
     // running. Never publish an icon resolved against an obsolete catalog snapshot.
-    synchronized(iconLock) {
+    return synchronized(iconLock) {
       if (iconSourceRevision != revision || iconSources[app.key] != source) {
         return@synchronized null
       }

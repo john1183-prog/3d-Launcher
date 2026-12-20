@@ -245,6 +245,7 @@ class AppRouterAndStorage(
     val pm = context.packageManager
     val seen = HashSet<String>()
     val result = ArrayList<LaunchableApp>()
+    val personalPackages = HashSet<String>()
     val nextIconSources = HashMap<String, AppIconSource>()
 
     // 1. Multi-profile querying via LauncherApps (supports Personal & Work profile instances)
@@ -261,6 +262,7 @@ class AppRouterAndStorage(
           val comp = info.componentName
           val pkg = comp.packageName
           if (pkg == selfPkg) continue
+          if (!isWork) personalPackages.add(pkg)
           val key = makeAppKey(pkg, isWork, comp.className)
           if (!seen.add(key)) continue
           val label = info.label.toString().trim().ifEmpty { pkg }
@@ -290,9 +292,8 @@ class AppRouterAndStorage(
       val act = info.activityInfo ?: continue
       val pkg = act.packageName ?: continue
       if (pkg == selfPkg) continue
-      // Only add if package wasn't already loaded for Personal profile
-      val alreadyPersonal = result.any { it.packageName == pkg && !it.isWorkProfile }
-      if (alreadyPersonal) continue
+      // Avoid rescanning the growing catalog for every PackageManager fallback entry.
+      if (pkg in personalPackages) continue
       val key = makeAppKey(pkg, false, act.name)
       if (!seen.add(key)) continue
       val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }

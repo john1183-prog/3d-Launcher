@@ -258,6 +258,7 @@ class MainActivity : ComponentActivity() {
     val initialEyeHeight = router.getEyeHeight()
     val initialAutoLevelPitch = router.isAutoLevelPitchEnabled()
     val initialViewMode = router.getHomeViewMode()
+    requestedViewMode = initialViewMode
     val savedPose = router.getLastCameraPose()
     val initialPoseX = savedPose?.x ?: world.spawnX
     val initialPoseZ = savedPose?.z ?: world.spawnZ

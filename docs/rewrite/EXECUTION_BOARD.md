@@ -44,11 +44,11 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | Source audit underway; CI #142 passed, but dedicated deterministic coalescing/cancellation tests remain outstanding |
-| CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | QUEUED | Visible icons load off main; bounded memory; stale generations cannot publish; work-profile identity/badging preserved |
-| START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Metadata parse and shell attachment have trace sections; real TTID/TTFD still requires Macrobenchmark/device capture |
+| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | Atomic refresh gate now coalesces bursts and preserves requests arriving during a scan; deterministic concurrent tests added, CI pending |
+| CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | IN PROGRESS | Router now fails fast on main-thread icon decoding; active scene call site uses Dispatchers.IO; background/main-thread regression test added, CI pending |
+| START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Macrobenchmark coverage is being added; first usable 2D shell will report fully drawn after its first completed view draw; physical TTID/TTFD remains outstanding |
 | START-02 | Move optional world parsing/geometry preparation off critical path where safe | DONE | Metadata, room geometry and static mesh/direct-buffer preparation run off main/GL threads; GL upload is frame-budgeted on the GL owner thread; 2D shell remains active until complete scene publication; CI #175 passed |
-| START-03 | Add startup milestone instrumentation | DONE* | Android Trace sections distinguish metadata parse, setContentView, scene completion, CPU static-mesh preparation and GL upload; no TTID/TTFD claim or device values |
+| START-03 | Add startup milestone instrumentation | DONE* | Android Trace sections distinguish metadata parse, setContentView, scene completion, CPU static-mesh preparation and GL upload; fully-drawn callback follows first 2D shell draw; no device values claimed |
 
 \* Instrumentation is source-verified; Macrobenchmark and physical-device capture remain blocked until device access.
 
@@ -75,7 +75,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | QUEUED | Pause/resume/recreate/failure paths recover and release exactly once |
 | RENDER-05 | Benchmark equivalent GLES/Filament host variants | BLOCKED-DEVICE | Same workload, device/build metadata, repeated frame-time and memory samples |
 | RENDER-06 | Make static world mesh replacement latest-wins and context-safe | DONE | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, latest requested world retained across EGL recreation, worker release on Activity destruction; CI #175 passed |
-| RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | QUEUED | Latest-wins CPU preparation, bounded upload and texture publication without changing socket slot ordering or profile/app bindings |
+| RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | DONE | `46566787b1e16de8352805e183277b3bca993bd1`; dedicated bounded latest-wins worker, direct-buffer CPU batches, 4-batch/2 ms GL upload chunks, existing transactional texture replacement retained; CI #176 passed |
 
 ## Phase C: architecture and interaction
 
@@ -107,11 +107,18 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. RENDER-07: move dynamic socket CPU mesh preparation off the GL thread without disturbing texture/app-binding transactions.
-2. Complete CAT-04/CAT-05 with deterministic cancellation, coalescing and icon-loader dispatcher coverage.
-3. Add Macrobenchmark startup coverage when the project can support it.
-4. Measure cold/warm startup, first interactive shell, first spatial frame, frame pacing, PSS and thermal behavior on target hardware; do not infer these from CI.
+1. Complete CAT-04/CAT-05 regression coverage and verify the new Macrobenchmark build/test variants in CI.
+2. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD plus Perfetto traces.
+3. Measure first spatial frame, frame pacing, PSS and thermal behavior on the Tecno reference device; do not infer these from CI.
 
 ## Device-validation boundary
 
 Repository inspection and GitHub Actions can verify source consistency, JVM tests and APK builds. They cannot establish actual cold-start latency, display-present latency, GPU frame time, native/GPU memory, battery use or thermal behavior on the Tecno device. These remain **BLOCKED-DEVICE** until measured on hardware.
+
+
+### Dynamic socket and catalog follow-up
+
+- Dynamic socket topology now follows the same CPU/GPU ownership boundary as static world geometry. CPU mesh accumulation and direct-buffer packing run on a dedicated single-worker, one-entry latest-wins queue. GL object creation remains on the GL thread, uploads are chunked to four batches / a 2 ms soft budget per frame, and the existing staged texture transaction is retained. EGL recreation re-prepares the latest requested socket payload; Activity destruction stops the worker.
+- CI #176 passed after this change: unit tests and all five APK builds succeeded, with six artifacts uploaded. The new CPU-only socket test verifies direct buffers, positive index counts and dynamic-socket metadata without a GLES context.
+- Catalog refresh request state is being extracted into an atomic coalescing gate. Tests cover burst coalescing, a new event arriving during a scan and concurrent package/profile event bursts.
+- Icon bitmap decoding now explicitly rejects main-thread calls. The active scene icon path already switches to `Dispatchers.IO`; a Robolectric regression test checks main-thread rejection and safe background resolution.

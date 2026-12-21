@@ -23,6 +23,7 @@ import android.os.CancellationSignal
 import android.os.Environment
 import android.os.PowerManager
 import android.os.Process
+import android.os.Looper
 import android.os.StatFs
 import android.os.UserHandle
 import android.os.UserManager
@@ -36,6 +37,23 @@ import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+/**
+ * Collapses package/profile refresh bursts into one follow-up pass without losing
+ * an event that arrives while a catalog scan is running.
+ */
+internal class CatalogRefreshGate {
+  private val requested = AtomicBoolean(false)
+
+  fun request() {
+    requested.set(true)
+  }
+
+  fun consume(): Boolean = requested.getAndSet(false)
+
+  fun hasPending(): Boolean = requested.get()
+}
 
 enum class AppCategoryBucket {
   GAME,
@@ -359,6 +377,9 @@ class AppRouterAndStorage(
    * Call from a background dispatcher; the decoded bitmap is held in a small byte-bounded LRU.
    */
   fun loadAppIconBitmap(app: LaunchableApp): Bitmap? {
+    check(Looper.myLooper() != Looper.getMainLooper()) {
+      "App icon decoding must run off the main thread"
+    }
     // Visible surfaces can request the same icon concurrently. Coalesce only
     // identical app requests, leaving unrelated icon decodes independent.
     val keyLock = synchronized(iconLock) {

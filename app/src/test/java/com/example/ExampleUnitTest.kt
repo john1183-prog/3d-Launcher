@@ -1,12 +1,39 @@
 package com.example
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExampleUnitTest {
+  @Test
+  fun catalogRefreshGateCoalescesBurstsAndPreservesMidFlightRequests() {
+    val gate = CatalogRefreshGate()
+    repeat(40) { gate.request() }
+
+    assertTrue(gate.consume())
+    assertFalse(gate.consume())
+
+    gate.request()
+    assertTrue(gate.hasPending())
+    assertTrue(gate.consume())
+    assertFalse(gate.hasPending())
+  }
+
+  @Test
+  fun catalogRefreshGateCoalescesConcurrentPackageEvents() {
+    val gate = CatalogRefreshGate()
+    val workers = List(4) { Thread { repeat(250) { gate.request() } } }
+    workers.forEach(Thread::start)
+    workers.forEach { it.join(5_000) }
+
+    assertTrue(workers.none { it.isAlive })
+    assertTrue(gate.consume())
+    assertFalse(gate.consume())
+  }
+
   @Test
   fun `4-way cardinal lock snaps diagonal drags strictly to one axis`() {
     assertEquals(0f to 0f, NavigationAndPhysics.lockToCardinal4Way(0.05f, 0.05f))

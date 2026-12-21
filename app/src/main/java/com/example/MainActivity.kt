@@ -23,6 +23,7 @@ import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
 import android.view.ViewGroup
+import android.view.ViewTreeObserver
 import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -95,7 +96,8 @@ class MainActivity : ComponentActivity() {
   private var pendingPhotoPosterPropId: String? = null
   private var sceneIconLoadJob: Job? = null
   private var appsRefreshJob: Job? = null
-  private var appsRefreshRequested = false
+  private val appsRefreshGate = CatalogRefreshGate()
+  private var hasReportedInitialShellDraw = false
   private var sceneIconLoadGeneration = 0L
 
   private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
@@ -907,6 +909,10 @@ class MainActivity : ComponentActivity() {
       Trace.endSection()
     }
 
+    // The 2D home is intentionally usable before optional 3D scene preparation
+    // completes. Report fully-drawn only after that first shell has drawn once.
+    reportFullyDrawnAfterInitialShellDraw(rootContainer)
+
     // Only navigation metadata is needed to compose the 2D launcher. Build the
     // room architecture, stations and collision indexes off the UI thread.
     lifecycleScope.launch {
@@ -944,6 +950,31 @@ class MainActivity : ComponentActivity() {
       )
       glTextureView.requestWake()
     }
+  }
+
+  private fun reportFullyDrawnAfterInitialShellDraw(root: View) {
+    if (hasReportedInitialShellDraw) return
+    root.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+      override fun onPreDraw(): Boolean {
+        if (root.viewTreeObserver.isAlive) {
+          root.viewTreeObserver.removeOnPreDrawListener(this)
+        }
+        if (!hasReportedInitialShellDraw) {
+          hasReportedInitialShellDraw = true
+          root.post {
+            if (!isFinishing && !isDestroyed) {
+              Trace.beginSection("Atrium#reportFullyDrawn")
+              try {
+                reportFullyDrawn()
+              } finally {
+                Trace.endSection()
+              }
+            }
+          }
+        }
+        return true
+      }
+    })
   }
 
   override fun onNewIntent(intent: Intent) {
@@ -1276,13 +1307,13 @@ class MainActivity : ComponentActivity() {
   private fun refreshAppsAndCompoundAsync() {
     // LauncherApps and package broadcasts can report the same install/change several
     // times. Keep one catalog scan in flight and collapse bursts into one follow-up.
-    appsRefreshRequested = true
+    appsRefreshGate.request()
     if (appsRefreshJob?.isActive == true) return
 
     appsRefreshJob = lifecycleScope.launch {
       try {
         do {
-          appsRefreshRequested = false
+          appsRefreshGate.consume()
           delay(180L)
           val worldSnapshot = world
           val (apps, frequent, sockets) = withContext(Dispatchers.IO) {
@@ -1296,7 +1327,7 @@ class MainActivity : ComponentActivity() {
           // A customization update may replace the world while the package scan runs.
           // Discard that mixed-generation result and rebuild against the current world.
           if (world !== worldSnapshot) {
-            appsRefreshRequested = true
+            appsRefreshGate.request()
             continue
           }
 
@@ -1316,7 +1347,7 @@ class MainActivity : ComponentActivity() {
           }
           pushHaloAndSocketsToRenderer(frequent, apps, bindings, sockets, zoneCounts)
           refreshAlertStationGlows()
-        } while (appsRefreshRequested)
+        } while (appsRefreshGate.hasPending())
       } finally {
         appsRefreshJob = null
       }

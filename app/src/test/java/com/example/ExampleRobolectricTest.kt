@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,9 +24,11 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.AtriumTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
+import java.util.concurrent.atomic.AtomicReference
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
@@ -36,6 +39,37 @@ class ExampleRobolectricTest {
 
   @get:Rule
   val composeTestRule = createComposeRule()
+
+  @Test
+  fun iconDecodingRejectsMainThreadAndAllowsBackgroundDispatcher() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("test_icon_dispatcher_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+    val router = AppRouterAndStorage(context, prefs)
+    val app = LaunchableApp(
+      "com.sample.icon-dispatch", "com.sample.icon-dispatch", "Main", "Icon",
+      AppCategoryBucket.OTHER, false, null, null, null,
+    )
+
+    val mainThreadFailure = runCatching { router.loadAppIconBitmap(app) }.exceptionOrNull()
+    assertTrue(mainThreadFailure is IllegalStateException)
+
+    val result = AtomicReference<Bitmap?>()
+    val failure = AtomicReference<Throwable?>()
+    val worker = Thread {
+      try {
+        result.set(router.loadAppIconBitmap(app))
+      } catch (error: Throwable) {
+        failure.set(error)
+      }
+    }
+    worker.start()
+    worker.join(5_000)
+
+    assertTrue(!worker.isAlive)
+    assertNull(failure.get())
+    assertNull(result.get())
+  }
 
   @Test
   fun `app name matches Atrium`() {

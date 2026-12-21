@@ -500,8 +500,7 @@ class DynamicTextureAtlas {
         textAlign = Paint.Align.CENTER
       }
       c.drawText("Tap to mount & customize widgets", 256f, 182f, sub)
-      uploadTexture(kind, bmp, repeat = false)
-      bmp.recycle()
+      uploadOwnedTexture(kind, bmp, repeat = false)
       return
     }
 

@@ -837,33 +837,34 @@ private fun EasyAppIconCard(
             modifier = Modifier.size(11.dp),
           )
         }
-      } else if (onJumpDesk != null && station != null) {
+      }
+    }
+    if (!isLocked && onJumpDesk != null && station != null) {
+      Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+          .size(44.dp)
+          .align(Alignment.CenterHorizontally)
+          .clickable(onClick = onJumpDesk)
+          .testTag("easy_jump_${station.id}"),
+      ) {
         Box(
-          contentAlignment = Alignment.Center,
           modifier = Modifier
-            .align(Alignment.TopEnd)
-            .size(44.dp)
-            .clickable(onClick = onJumpDesk)
-            .testTag("easy_jump_${station.id}"),
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(ArchitecturalCharcoal.copy(alpha = 0.92f)),
+          contentAlignment = Alignment.Center,
         ) {
-          Box(
-            modifier = Modifier
-              .size(22.dp)
-              .clip(CircleShape)
-              .background(ArchitecturalCharcoal.copy(alpha = 0.92f)),
-            contentAlignment = Alignment.Center,
-          ) {
-            Icon(
-              imageVector = Icons.Filled.Place,
-              contentDescription = "Jump to ${station.title} in 3D",
-              tint = PhosphorCyan,
-              modifier = Modifier.size(14.dp),
-            )
-          }
+          Icon(
+            imageVector = Icons.Filled.Place,
+            contentDescription = "Jump to ${station.title} in 3D",
+            tint = PhosphorCyan,
+            modifier = Modifier.size(14.dp),
+          )
         }
       }
     }
-    Spacer(modifier = Modifier.height(5.dp))
+    Spacer(modifier = Modifier.height(2.dp))
     Text(
       text = app.displayName,
       style = MaterialTheme.typography.labelSmall,

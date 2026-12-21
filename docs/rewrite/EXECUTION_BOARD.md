@@ -84,14 +84,14 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
-| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | App pin, Easy Home desk-jump and saved-vista delete now expose 44 dp hit targets while retaining compact visual glyphs; CI pending. Remaining interactive surfaces, TalkBack traversal and full 2D/3D parity still require audit |
+| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | App pin and Easy Home desk-jump use separate 44 dp controls below the app icon to avoid stealing launch taps; saved-vista delete uses a 44 dp header control. Remaining interactive surfaces, TalkBack traversal and full 2D/3D parity still require audit |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| SEC-03 | Audit exported components, intent validation, PendingIntents and URI/file boundaries | IN PROGRESS | Poster IDs and photo filenames now use an allowlist/strict generated-name pattern; content-URI-only import, 100 MP decode ceiling, canonical-path check and malformed-name tests added in `955f2cdfd6fc1044759f980cdc781989b65dd7f0` / `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`; CI #188 pending |
+| SEC-03 | Audit exported components, intent validation, PendingIntents and URI/file boundaries | IN PROGRESS | Poster IDs and photo filenames use an allowlist/strict generated-name pattern; content-URI-only import, 100 MP decode ceiling, canonical-path check and malformed-name tests added in `955f2cdfd6fc1044759f980cdc781989b65dd7f0` / `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`; CI #188 passed. Dynamic package receiver is now non-exported |
 | SEC-04 | Replace placeholder backup policy with explicit allowlist and restore validation | QUEUED | No accidental backup of transient/sensitive state; migration/recovery tests |
 | REL-01 | Test package/profile changes, permission revocation and process recreation | QUEUED | No stale state/crash; graceful degradation |
 | REL-02 | Verify widget lifecycle, provider updates and memory limits | IN PROGRESS | Initial lifecycle inspection confirms host listening is tied to Activity start/stop; provider-unavailable state is retained rather than deleting persisted widget configuration. Full restore, provider-change and teardown audit remains open |
@@ -108,9 +108,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Finish the remaining exported-component, intent and permission audit; CI #188 and #189 have passed.
+1. Verify this touch-target and broadcast-boundary batch in CI; #188 and #189 passed, #190 had passed unit tests before this follow-up.
 2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
-3. Complete UX/touch target, widget, backup and feature-parity audits while preserving user data.
+3. Complete UX/TalkBack, widget, backup and feature-parity audits while preserving user data.
 4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.
 
 ## Device-validation boundary

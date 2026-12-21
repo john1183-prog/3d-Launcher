@@ -1198,30 +1198,32 @@ private fun AppTileItem(
           )
         }
       }
+
+    }
+    Box(
+      modifier = Modifier
+        .size(44.dp)
+        .align(Alignment.CenterHorizontally)
+        .clickable { onTogglePin() }
+        .testTag("app_pin_${app.key}"),
+      contentAlignment = Alignment.Center,
+    ) {
       Box(
         modifier = Modifier
-          .align(Alignment.TopEnd)
-          .size(44.dp)
-          .clickable { onTogglePin() },
+          .size(22.dp)
+          .clip(CircleShape)
+          .background(if (pinned) CopperPrimary else ConcreteObsidian.copy(alpha = 0.88f)),
         contentAlignment = Alignment.Center,
       ) {
-        Box(
-          modifier = Modifier
-            .size(22.dp)
-            .clip(CircleShape)
-            .background(if (pinned) CopperPrimary else ConcreteObsidian.copy(alpha = 0.88f)),
-          contentAlignment = Alignment.Center,
-        ) {
-          Icon(
-            imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-            contentDescription = if (pinned) "Unpin app" else "Pin to Hot-Desk Halo",
-            tint = TitaniumInk,
-            modifier = Modifier.size(13.dp),
-          )
-        }
+        Icon(
+          imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+          contentDescription = if (pinned) "Unpin app" else "Pin to Hot-Desk Halo",
+          tint = TitaniumInk,
+          modifier = Modifier.size(13.dp),
+        )
       }
     }
-    Spacer(modifier = Modifier.height(6.dp))
+    Spacer(modifier = Modifier.height(2.dp))
     Text(
       text = app.displayName,
       style = MaterialTheme.typography.labelSmall,

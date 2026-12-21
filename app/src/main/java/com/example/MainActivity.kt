@@ -1749,7 +1749,7 @@ class MainActivity : ComponentActivity() {
         this,
         packageReceiver,
         pkgFilter,
-        ContextCompat.RECEIVER_EXPORTED,
+        ContextCompat.RECEIVER_NOT_EXPORTED,
       )
 
       val sysFilter = IntentFilter().apply {

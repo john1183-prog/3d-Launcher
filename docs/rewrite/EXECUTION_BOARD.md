@@ -85,16 +85,16 @@ This board records evidence, not optimism. A task is complete only when its acce
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
 | UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | QUEUED | Discoverable gestures, no system-nav conflicts, accessible equivalent actions |
-| UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 pending |
+| UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| SEC-03 | Audit exported components, intent validation, PendingIntents and URI/file boundaries | QUEUED | Explicit trust boundaries and malformed-input tests |
+| SEC-03 | Audit exported components, intent validation, PendingIntents and URI/file boundaries | IN PROGRESS | Poster IDs and photo filenames now use an allowlist/strict generated-name pattern; content-URI-only import, 100 MP decode ceiling, canonical-path check and malformed-name tests added in `955f2cdfd6fc1044759f980cdc781989b65dd7f0` / `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`; CI #188 pending |
 | SEC-04 | Replace placeholder backup policy with explicit allowlist and restore validation | QUEUED | No accidental backup of transient/sensitive state; migration/recovery tests |
 | REL-01 | Test package/profile changes, permission revocation and process recreation | QUEUED | No stale state/crash; graceful degradation |
-| REL-02 | Verify widget lifecycle, provider updates and memory limits | QUEUED | Listening only when appropriate; bounded snapshots; safe teardown |
+| REL-02 | Verify widget lifecycle, provider updates and memory limits | IN PROGRESS | Initial lifecycle inspection confirms host listening is tied to Activity start/stop; provider-unavailable state is retained rather than deleting persisted widget configuration. Full restore, provider-change and teardown audit remains open |
 | PARITY-01 | Build feature parity acceptance register | QUEUED | Every preserved feature has observable acceptance evidence |
 
 ## Phase E: measured optimization and release candidate
@@ -108,10 +108,10 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Close critical app-routing and poster-file trust-boundary defects; run regression tests and CI.
+1. Finish poster-storage regression CI (#188) and complete the remaining intent/file trust-boundary review.
 2. Complete renderer hot-path and EGL lifecycle audits with deterministic host tests.
-3. Finish UX, security, widget and backup audits, then feature-parity acceptance; keep first spatial frame, frame pacing and thermal validation device-gated.
-4. Produce a signed/reproducible testing APK only after the release gate passes; run cold/warm Macrobenchmark and thermal validation on the target device before calling performance release-ready.
+3. Finish UX, widget, backup and feature-parity audits; preserve user data and do not disable backup without an explicit policy decision.
+4. Produce a signed/reproducible testing APK after software release gates pass; run cold/warm Macrobenchmark and thermal validation on the target device before calling performance release-ready.
 
 ## Device-validation boundary
 

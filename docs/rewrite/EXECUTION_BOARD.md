@@ -84,7 +84,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
-| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | Most drawer rows and system IconButtons have interactive sizing and labels; found the 20 dp pin toggle on app tiles is below target and needs a non-overlapping accessible control redesign |
+| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | Most drawer rows and system IconButtons have interactive sizing and labels; found 20 dp app pin and Easy Home desk-jump controls plus a 28 dp saved-vista delete control; all are below target and need non-overlapping accessible control redesigns |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity

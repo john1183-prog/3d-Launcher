@@ -321,12 +321,34 @@ class AppRouterAndStorage(
     }
 
     synchronized(iconLock) {
+      // A normal resume/refresh is not an icon-content change. Retain decoded
+      // icons for still-installed component/profile keys and prune only removals.
+      val removedKeys = iconSources.keys.filter { it !in nextIconSources }
+      for (key in removedKeys) {
+        iconCache.remove(key)
+        iconLoadLocks.remove(key)
+      }
       iconSources = nextIconSources
+      // In-flight decodes from the previous catalog generation must not publish.
       iconSourceRevision++
-      iconCache.evictAll()
-      iconLoadLocks.clear()
     }
     return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
+  }
+
+  /**
+   * Invalidates every profile instance of a package after an install, update or removal.
+   * The revision also prevents an in-flight decode from repopulating an invalidated icon.
+   */
+  fun invalidateAppIcons(packageName: String) {
+    if (packageName.isBlank()) return
+    synchronized(iconLock) {
+      val keys = iconSources.filterValues { it.component.packageName == packageName }.keys
+      for (key in keys) {
+        iconCache.remove(key)
+        iconLoadLocks.remove(key)
+      }
+      iconSourceRevision++
+    }
   }
 
   /**

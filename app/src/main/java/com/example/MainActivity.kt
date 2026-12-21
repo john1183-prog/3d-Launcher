@@ -91,6 +91,8 @@ class MainActivity : ComponentActivity() {
   private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
   private var pendingPhotoPosterPropId: String? = null
   private var sceneIconLoadJob: Job? = null
+  private var appsRefreshJob: Job? = null
+  private var appsRefreshRequested = false
   private var sceneIconLoadGeneration = 0L
 
   private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
@@ -1173,30 +1175,52 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun refreshAppsAndCompoundAsync() {
-    lifecycleScope.launch {
-      val (apps, frequent, sockets) = withContext(Dispatchers.IO) {
-        val queried = router.queryInstalledApps()
-        router.syncWithInstalledApps(queried)
-        val freq = router.computeFrequentApps(queried, limit = 6)
-        val dynSockets = router.buildDynamicSockets(world, queried)
-        Triple(queried, freq, dynSockets)
+    // LauncherApps and package broadcasts can report the same install/change several
+    // times. Keep one catalog scan in flight and collapse bursts into one follow-up.
+    appsRefreshRequested = true
+    if (appsRefreshJob?.isActive == true) return
+
+    appsRefreshJob = lifecycleScope.launch {
+      try {
+        do {
+          appsRefreshRequested = false
+          delay(180L)
+          val worldSnapshot = world
+          val (apps, frequent, sockets) = withContext(Dispatchers.IO) {
+            val queried = router.queryInstalledApps()
+            router.syncWithInstalledApps(queried)
+            val freq = router.computeFrequentApps(queried, limit = 6)
+            val dynSockets = router.buildDynamicSockets(worldSnapshot, queried)
+            Triple(queried, freq, dynSockets)
+          }
+
+          // A customization update may replace the world while the package scan runs.
+          // Discard that mixed-generation result and rebuild against the current world.
+          if (world !== worldSnapshot) {
+            appsRefreshRequested = true
+            continue
+          }
+
+          val bindings = router.getBindings()
+          val activeStations = worldSnapshot.stations + sockets
+          val appToStation = computeAppToStationMap(activeStations, apps)
+          val zoneCounts = computeZoneAppCounts(activeStations, apps)
+          uiState.update {
+            it.copy(
+              installedApps = apps,
+              frequentApps = frequent,
+              stationBindings = bindings,
+              activeStations = activeStations,
+              appToStationMap = appToStation,
+              zoneAppCounts = zoneCounts,
+            )
+          }
+          pushHaloAndSocketsToRenderer(frequent, apps, bindings, sockets, zoneCounts)
+          refreshAlertStationGlows()
+        } while (appsRefreshRequested)
+      } finally {
+        appsRefreshJob = null
       }
-      val bindings = router.getBindings()
-      val activeStations = world.stations + sockets
-      val appToStation = computeAppToStationMap(activeStations, apps)
-      val zoneCounts = computeZoneAppCounts(activeStations, apps)
-      uiState.update {
-        it.copy(
-          installedApps = apps,
-          frequentApps = frequent,
-          stationBindings = bindings,
-          activeStations = activeStations,
-          appToStationMap = appToStation,
-          zoneAppCounts = zoneCounts,
-        )
-      }
-      pushHaloAndSocketsToRenderer(frequent, apps, bindings, sockets, zoneCounts)
-      refreshAlertStationGlows()
     }
   }
 

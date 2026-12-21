@@ -32,6 +32,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762`; CI #142 also passed after catalog changes |
 | CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; code-path trigger confirmed by later successful runs |
 | CI-03 | Verify startup and renderer pipeline batch | DONE | CI #175 passed on `cc5f57e152d1e03955310729239bdca016e008d8`; unit tests, launcher build, all four renderer-host builds and all six artifacts uploaded |
+| CI-04 | Compile Macrobenchmark target and instrumentation APK | IN PROGRESS | Added release-like benchmark variant, profileable target and cold/warm startup tests; CI verification pending |
 | CAT-01 | Metadata-first catalog, indexed lookups and frequent-app caching | DONE* | `d28361c`, `835a931`, `1cf9894` and subsequent CI |
 | CAT-02 | Lazy bounded icon cache and launcher descriptor reuse | DONE* | `fc4205b`, `6d26d17`, `0acdee1`, `95cb4ea`, `e715167`, `43a8e30`; CI #132 passed |
 | CAT-03 | Coalesce duplicate package/profile refresh events | DONE | `a3f8e76299269aae1c308776459b18f2308d1762`; CI #138 passed |
@@ -44,9 +45,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | Atomic refresh gate now coalesces bursts and preserves requests arriving during a scan; deterministic concurrent tests added, CI pending |
-| CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | IN PROGRESS | Router now fails fast on main-thread icon decoding; active scene call site uses Dispatchers.IO; background/main-thread regression test added, CI pending |
-| START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Macrobenchmark coverage is being added; first usable 2D shell will report fully drawn after its first completed view draw; physical TTID/TTFD remains outstanding |
+| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | DONE | `7cd181edf00a580e4f8af384cc011fb8eacf8e49`; atomic gate preserves mid-scan requests and coalesces concurrent events; CI #177 passed |
+| CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | DONE | `7cd181edf00a580e4f8af384cc011fb8eacf8e49`; main-thread decode guard, IO call-site audit and Robolectric regression test; CI #177 passed |
+| START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Cold/warm Macrobenchmark suite added with TTID/TTFD and PSS metrics; physical-device measurements remain outstanding |
 | START-02 | Move optional world parsing/geometry preparation off critical path where safe | DONE | Metadata, room geometry and static mesh/direct-buffer preparation run off main/GL threads; GL upload is frame-budgeted on the GL owner thread; 2D shell remains active until complete scene publication; CI #175 passed |
 | START-03 | Add startup milestone instrumentation | DONE* | Android Trace sections distinguish metadata parse, setContentView, scene completion, CPU static-mesh preparation and GL upload; fully-drawn callback follows first 2D shell draw; no device values claimed |
 
@@ -107,9 +108,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Complete CAT-04/CAT-05 regression coverage and verify the new Macrobenchmark build/test variants in CI.
-2. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD plus Perfetto traces.
-3. Measure first spatial frame, frame pacing, PSS and thermal behavior on the Tecno reference device; do not infer these from CI.
+1. Verify the Macrobenchmark build/test variants in CI.
+2. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD, PSS and Perfetto traces.
+3. Continue queued renderer, UX, security and lifecycle audits; keep first spatial frame, frame pacing and thermal validation device-gated.
 
 ## Device-validation boundary
 
@@ -122,3 +123,10 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #176 passed after this change: unit tests and all five APK builds succeeded, with six artifacts uploaded. The new CPU-only socket test verifies direct buffers, positive index counts and dynamic-socket metadata without a GLES context.
 - Catalog refresh request state is being extracted into an atomic coalescing gate. Tests cover burst coalescing, a new event arriving during a scan and concurrent package/profile event bursts.
 - Icon bitmap decoding now explicitly rejects main-thread calls. The active scene icon path already switches to `Dispatchers.IO`; a Robolectric regression test checks main-thread rejection and safe background resolution.
+
+
+### Catalog completion evidence
+
+- CI #177 passed after the catalog changes: all JVM/Robolectric and renderer unit tests passed; launcher and four renderer-host APKs built and uploaded.
+- CAT-04 now has an atomic coalescing gate with deterministic burst, mid-flight and concurrent-event tests.
+- CAT-05 enforces off-main-thread icon decoding. The visible scene path already uses `Dispatchers.IO`; the regression test verifies main-thread rejection and background-safe resolution.

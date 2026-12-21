@@ -96,3 +96,16 @@ The profile is a hint, not a guarantee. Unknown devices start in Balanced with c
 Adaptive controls may reduce render scale, texture detail/cache budget, decorative geometry, particles and optional animation cadence. They must never remove apps, cards, widgets, rooms, user placements, essential controls, accessibility or navigation paths. 2D search and app launching remain independent of the 3D renderer.
 
 Do not ship separate low/mid/high app forks or bundle multiple production renderers without a measured reason. See [ADR-002](ADR-DEVICE-ADAPTATION.md).
+
+
+## 8. Startup Macrobenchmark harness
+
+The `:macrobenchmark` module contains cold- and warm-start tests using AndroidX Macrobenchmark, `StartupTimingMetric` and `MemoryUsageMetric`. The app's benchmark variant is non-debuggable and profileable, and the first usable 2D shell reports fully drawn after its first completed view draw. This makes TTFD describe the interactive fallback shell, not the later optional 3D scene.
+
+Build validation compiles the benchmark target and instrumentation APK. Run measurements on a physical API 28+ device, preferably API 34+, with:
+
+```bash
+./gradlew :macrobenchmark:connectedCheck
+```
+
+Do not treat hosted-emulator measurements as target-device performance. Keep the five-iteration cold/warm results, device metadata and Perfetto traces together. The existing emulator smoke script remains a CI regression signal, not a substitute for the physical-device benchmark.

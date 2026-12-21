@@ -25,4 +25,5 @@ dependencyResolutionManagement {
 rootProject.name = "Atrium"
 
 include(":app")
+include(":macrobenchmark")
 include(":renderer-bench")

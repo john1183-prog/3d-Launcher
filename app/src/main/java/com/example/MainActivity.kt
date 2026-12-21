@@ -418,7 +418,7 @@ class MainActivity : ComponentActivity() {
               statusBanner = if (targetMode == HomeViewMode.SPATIAL_3D) "Full 3D Atelier" else it.statusBanner,
             )
           }
-          setPowerSaveOrThermal(
+          glTextureView.setPowerSaveOrThermal(
             isPowerSave = uiState.value.powerSaveActive,
             isThermalThrottled = uiState.value.thermalWarningLabel != null,
             isReducedBackdrop = targetMode == HomeViewMode.EASY_HOME,

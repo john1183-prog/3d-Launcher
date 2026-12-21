@@ -593,7 +593,7 @@ object ProceduralMeshBuilder {
     }
   }
 
-  private fun uploadPreparedBatch(batch: PreparedMeshBatch): MeshBatch {
+  fun uploadPreparedBatch(batch: PreparedMeshBatch): MeshBatch {
     val vertexBuffer = batch.vertexBuffer.apply { position(0) }
     val indexBuffer = batch.indexBuffer.apply { position(0) }
     val vertexByteCount = vertexBuffer.limit() * Float.SIZE_BYTES

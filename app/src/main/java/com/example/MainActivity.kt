@@ -185,6 +185,7 @@ class MainActivity : ComponentActivity() {
   private val packageReceiver = object : BroadcastReceiver() {
     override fun onReceive(context: Context?, intent: Intent?) {
       val pkg = intent?.data?.schemeSpecificPart
+      if (!pkg.isNullOrBlank()) router.invalidateAppIcons(pkg)
       when (intent?.action) {
         Intent.ACTION_PACKAGE_ADDED -> if (!pkg.isNullOrBlank()) router.recordPackageAdded(pkg)
         Intent.ACTION_PACKAGE_REMOVED -> {
@@ -199,20 +200,28 @@ class MainActivity : ComponentActivity() {
 
   private val launcherAppsCallback = object : LauncherApps.Callback() {
     override fun onPackageRemoved(packageName: String?, user: UserHandle?) {
-      if (!packageName.isNullOrBlank()) router.recordPackageRemoved(packageName)
+      if (!packageName.isNullOrBlank()) {
+        router.recordPackageRemoved(packageName)
+        router.invalidateAppIcons(packageName)
+      }
       refreshAppsAndCompoundAsync()
     }
 
     override fun onPackageAdded(packageName: String?, user: UserHandle?) {
-      if (!packageName.isNullOrBlank()) router.recordPackageAdded(packageName)
+      if (!packageName.isNullOrBlank()) {
+        router.recordPackageAdded(packageName)
+        router.invalidateAppIcons(packageName)
+      }
       refreshAppsAndCompoundAsync()
     }
 
     override fun onPackageChanged(packageName: String?, user: UserHandle?) {
+      if (!packageName.isNullOrBlank()) router.invalidateAppIcons(packageName)
       refreshAppsAndCompoundAsync()
     }
 
     override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
+      packageNames?.forEach(router::invalidateAppIcons)
       refreshAppsAndCompoundAsync()
     }
 

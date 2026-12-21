@@ -106,7 +106,6 @@ class AppRouterAndStorage(
 
   private data class AppIconSource(
     val component: ComponentName,
-    val userHandle: UserHandle,
     val isWorkProfile: Boolean,
     // Reuse the descriptor returned by the catalog scan instead of issuing a
     // second LauncherApps query for every icon that becomes visible.
@@ -273,7 +272,7 @@ class AppRouterAndStorage(
           if (!seen.add(key)) continue
           val label = info.label.toString().trim().ifEmpty { pkg }
           val cat = mapCategory(info.applicationInfo)
-          nextIconSources[key] = AppIconSource(comp, profile, isWork, info)
+          nextIconSources[key] = AppIconSource(comp, isWork, info)
           result.add(
             LaunchableApp(
               key = key,
@@ -305,7 +304,7 @@ class AppRouterAndStorage(
       val label = info.loadLabel(pm).toString().trim().ifEmpty { pkg }
       val cat = mapCategory(act.applicationInfo)
       val component = ComponentName(pkg, act.name)
-      nextIconSources[key] = AppIconSource(component, myHandle, false)
+      nextIconSources[key] = AppIconSource(component, false)
       result.add(
         LaunchableApp(
           key = key,

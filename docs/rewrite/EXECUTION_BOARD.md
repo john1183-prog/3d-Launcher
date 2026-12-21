@@ -83,9 +83,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
-| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Added Phone quick action and permission-free ACTION_DIAL route; CI #183 caught a missing callback pass-through in AtriumOverlay; pass-through corrected, full first-touch and accessibility verification remains open |
+| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
 | UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | QUEUED | Discoverable gestures, no system-nav conflicts, accessible equivalent actions |
-| UX-03 | Verify app routing, profile distinction and arrival behavior | QUEUED | Deterministic routing; user bindings never silently overwritten |
+| UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 pending |
 
 ## Phase D: security, reliability and parity
 
@@ -108,9 +108,10 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD, PSS and Perfetto traces.
+1. Close critical app-routing and poster-file trust-boundary defects; run regression tests and CI.
 2. Complete renderer hot-path and EGL lifecycle audits with deterministic host tests.
 3. Finish UX, security, widget and backup audits, then feature-parity acceptance; keep first spatial frame, frame pacing and thermal validation device-gated.
+4. Produce a signed/reproducible testing APK only after the release gate passes; run cold/warm Macrobenchmark and thermal validation on the target device before calling performance release-ready.
 
 ## Device-validation boundary
 

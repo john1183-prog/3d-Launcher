@@ -104,7 +104,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | PERF-01 | Measure startup, frame timing, PSS, idle wakeups and thermal behavior on target hardware | BLOCKED-DEVICE | Repeatable device/build-specific results and trace evidence |
 | PERF-02 | Profile realistic app counts, room complexity and widget/poster loads | BLOCKED-DEVICE | No regressions at agreed workload; memory/frame budgets documented |
 | REL-03 | Long-session, rotation/process-death, low-memory and context-loss soak tests | QUEUED | No leaks, deadlocks, stale surfaces or unrecoverable state |
-| RELEASE-01 | Release candidate, feature parity and security/accessibility gate | QUEUED | Roadmap gates pass; APK/release notes; user device acceptance |
+| RELEASE-01 | Release candidate, feature parity and security/accessibility gate | IN PROGRESS | CI #188 produced a testable debug APK and all four renderer-host APKs; accessibility, device acceptance and signed-release checks remain open |
 
 ## Next execution order
 
@@ -131,3 +131,10 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #177 passed after the catalog changes: all JVM/Robolectric and renderer unit tests passed; launcher and four renderer-host APKs built and uploaded.
 - CAT-04 now has an atomic coalescing gate with deterministic burst, mid-flight and concurrent-event tests.
 - CAT-05 enforces off-main-thread icon decoding. The visible scene path already uses `Dispatchers.IO`; the regression test verifies main-thread rejection and background-safe resolution.
+
+
+### Signing boundary
+
+- CI #188 passed on `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`: launcher and renderer unit tests passed; Atrium debug APK plus GLES/Filament SurfaceView/TextureView prototypes were uploaded.
+- The debug APK is for testing only. `app/build.gradle.kts` signs release builds with the `upload` key alias and requires `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`. No signing keystore is tracked in the repository.
+- The repository now ignores `*.jks`, `*.keystore` and `key.properties`. Do not generate a replacement upload key or change the application ID as a shortcut; preserve the existing app identity and use the owner's existing signing credentials for an update-compatible release.

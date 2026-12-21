@@ -73,7 +73,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | RENDER-01 | Map CPU scene preparation, mesh generation, GL upload and render-thread ownership | DONE | Static world pipeline split into CPU preparation/direct-buffer packing and GL-context upload; dynamic socket path tracked separately |
 | RENDER-02 | Move static world CPU mesh preparation off GL thread and budget static uploads | DONE | Single-worker bounded latest-wins preparation; direct buffers built off-thread; at most 4 batches / 2 ms soft budget per frame; atomic swap only after full upload; CI #175 passed |
 | RENDER-03 | Audit render-loop allocations, state churn and idle wakeups | IN PROGRESS | Source scan found no direct per-frame collection/array construction in `onDrawFrame`; remaining helper calls and device allocation/frame traces still need verification |
-| RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | IN PROGRESS | Reviewed EGL retry/teardown and deferred `SurfaceTexture` release; commit `d4d253d7e6fee91101d76b7960a2830f3e6b28bb` makes AI-crystal texture replacement transactional and guarantees generated/snapshot bitmap cleanup on upload failure; CI #189 pending |
+| RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | IN PROGRESS | Reviewed EGL retry/teardown and deferred `SurfaceTexture` release; commit `d4d253d7e6fee91101d76b7960a2830f3e6b28bb` makes AI-crystal texture replacement transactional and guarantees generated/snapshot bitmap cleanup on upload failure; CI #189 passed |
 | RENDER-05 | Benchmark equivalent GLES/Filament host variants | BLOCKED-DEVICE | Same workload, device/build metadata, repeated frame-time and memory samples |
 | RENDER-06 | Make static world mesh replacement latest-wins and context-safe | DONE | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, latest requested world retained across EGL recreation, worker release on Activity destruction; CI #175 passed |
 | RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | DONE | `46566787b1e16de8352805e183277b3bca993bd1`; dedicated bounded latest-wins worker, direct-buffer CPU batches, 4-batch/2 ms GL upload chunks, existing transactional texture replacement retained; CI #176 passed |
@@ -84,7 +84,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
-| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | Most drawer rows and system IconButtons have interactive sizing and labels; found 20 dp app pin and Easy Home desk-jump controls plus a 28 dp saved-vista delete control; all are below target and need non-overlapping accessible control redesigns |
+| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | App pin, Easy Home desk-jump and saved-vista delete now expose 44 dp hit targets while retaining compact visual glyphs; CI pending. Remaining interactive surfaces, TalkBack traversal and full 2D/3D parity still require audit |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity
@@ -108,10 +108,10 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Finish poster-storage regression CI (#188) and complete the remaining intent/file trust-boundary review.
-2. Complete renderer hot-path and EGL lifecycle audits with deterministic host tests.
-3. Finish UX, widget, backup and feature-parity audits; preserve user data and do not disable backup without an explicit policy decision.
-4. Produce a signed/reproducible testing APK after software release gates pass; run cold/warm Macrobenchmark and thermal validation on the target device before calling performance release-ready.
+1. Finish the remaining exported-component, intent and permission audit; CI #188 and #189 have passed.
+2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
+3. Complete UX/touch target, widget, backup and feature-parity audits while preserving user data.
+4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.
 
 ## Device-validation boundary
 

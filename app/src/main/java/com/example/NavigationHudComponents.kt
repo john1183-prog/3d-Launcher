@@ -634,8 +634,7 @@ fun RoomTeleportDock(
                 Box(
                   contentAlignment = Alignment.Center,
                   modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
+                    .size(44.dp)
                     .clickable { onDeleteVista(vista) }
                     .testTag("delete_vista_${vista.id}"),
                 ) {
@@ -643,7 +642,7 @@ fun RoomTeleportDock(
                     imageVector = Icons.Filled.Close,
                     contentDescription = "Remove Vista",
                     tint = SteelEtch,
-                    modifier = Modifier.size(14.dp),
+                    modifier = Modifier.size(18.dp),
                   )
                 }
               }

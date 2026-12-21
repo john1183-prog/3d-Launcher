@@ -1201,18 +1201,24 @@ private fun AppTileItem(
       Box(
         modifier = Modifier
           .align(Alignment.TopEnd)
-          .size(20.dp)
-          .clip(CircleShape)
-          .background(if (pinned) CopperPrimary else ConcreteObsidian.copy(alpha = 0.78f))
+          .size(44.dp)
           .clickable { onTogglePin() },
         contentAlignment = Alignment.Center,
       ) {
-        Icon(
-          imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-          contentDescription = if (pinned) "Unpin app" else "Pin to Hot-Desk Halo",
-          tint = TitaniumInk,
-          modifier = Modifier.size(11.dp),
-        )
+        Box(
+          modifier = Modifier
+            .size(22.dp)
+            .clip(CircleShape)
+            .background(if (pinned) CopperPrimary else ConcreteObsidian.copy(alpha = 0.88f)),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
+            contentDescription = if (pinned) "Unpin app" else "Pin to Hot-Desk Halo",
+            tint = TitaniumInk,
+            modifier = Modifier.size(13.dp),
+          )
+        }
       }
     }
     Spacer(modifier = Modifier.height(6.dp))

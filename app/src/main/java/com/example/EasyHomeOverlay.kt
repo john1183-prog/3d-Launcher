@@ -842,18 +842,24 @@ private fun EasyAppIconCard(
           contentAlignment = Alignment.Center,
           modifier = Modifier
             .align(Alignment.TopEnd)
-            .size(20.dp)
-            .clip(CircleShape)
-            .background(ArchitecturalCharcoal.copy(alpha = 0.88f))
+            .size(44.dp)
             .clickable(onClick = onJumpDesk)
             .testTag("easy_jump_${station.id}"),
         ) {
-          Icon(
-            imageVector = Icons.Filled.Place,
-            contentDescription = "Jump to ${station.title} in 3D",
-            tint = PhosphorCyan,
-            modifier = Modifier.size(12.dp),
-          )
+          Box(
+            modifier = Modifier
+              .size(22.dp)
+              .clip(CircleShape)
+              .background(ArchitecturalCharcoal.copy(alpha = 0.92f)),
+            contentAlignment = Alignment.Center,
+          ) {
+            Icon(
+              imageVector = Icons.Filled.Place,
+              contentDescription = "Jump to ${station.title} in 3D",
+              tint = PhosphorCyan,
+              modifier = Modifier.size(14.dp),
+            )
+          }
         }
       }
     }

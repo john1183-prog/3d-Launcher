@@ -2,7 +2,7 @@
 
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Strategic plan:** [ROADMAP.md](ROADMAP.md)  
-**Last reconciled:** 2026-12-21
+**Last reconciled:** 2026-12-22
 
 This board records evidence, not optimism. A task is complete only when its acceptance checks pass and commit/CI evidence is recorded.
 
@@ -106,9 +106,14 @@ This board records evidence, not optimism. A task is complete only when its acce
 | REL-03 | Long-session, rotation/process-death, low-memory and context-loss soak tests | QUEUED | No leaks, deadlocks, stale surfaces or unrecoverable state |
 | RELEASE-01 | Release candidate, feature parity and security/accessibility gate | IN PROGRESS | CI #188 produced a testable debug APK and all four renderer-host APKs; accessibility, device acceptance and signed-release checks remain open |
 
+## Latest CI regression and correction
+
+- CI #191 failed one Robolectric interaction assertion after the app-pin target was moved below the icon. The test long-pressed the geometric center of the full tile; that center now correctly lands on the separate pin control, not the app icon. The renderer benchmark unit tests passed; 76 of 77 launcher tests passed.
+- Corrected the test to long-press a dedicated icon target (`app_icon_<app-key>`), preserving separation between app launch/bind and pin interactions. This is a test-coordinate correction, not a rollback of the accessible pin target. The follow-up CI run must pass before this batch is accepted.
+
 ## Next execution order
 
-1. Verify this touch-target and broadcast-boundary batch in CI; #188 and #189 passed, #190 had passed unit tests before this follow-up.
+1. Verify the icon-target test correction and latest touch-target/broadcast-boundary batch in CI.
 2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
 3. Complete UX/TalkBack, widget, backup and feature-parity audits while preserving user data.
 4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.

@@ -296,6 +296,9 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("drawer_search_input").performTextInput("Notes")
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("app_tile_com.example.notes").assertIsDisplayed()
+    // The tile contains a separate 44 dp pin target below the icon; bind from the icon.
+    composeTestRule.onNodeWithTag("app_icon_com.example.notes")
+      .assertIsDisplayed()
       .performTouchInput { longClick() }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("prop_binding_dialog").assertIsDisplayed()

@@ -207,7 +207,6 @@ class GLAtelierRenderer(
   private val worldBuildGeneration = AtomicLong(0L)
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
-  private val completedWorldGeneration = AtomicLong(0L)
   private var pendingWorldUpload: PendingWorldUpload? = null // GL-thread owned
   @Volatile private var renderWakeCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
@@ -350,9 +349,6 @@ class GLAtelierRenderer(
         } catch (failure: Throwable) {
           ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
           pendingWorldUpload = null
-          synchronized(worldBuildLock) {
-            if (generation == worldBuildGeneration.get()) completedWorldGeneration.set(generation)
-          }
           Log.e("AtriumRenderer", "Static scene GPU upload failed", failure)
         } finally {
           Trace.endSection()
@@ -367,7 +363,6 @@ class GLAtelierRenderer(
               staticBatches = uploadState.uploaded
               currentWorld = uploadState.prepared.world
               mergedStations = uploadState.prepared.world.stations + dynamicSockets
-              completedWorldGeneration.set(generation)
               ProceduralMeshBuilder.deleteBatches(previous)
               updateCenterGaze()
               true
@@ -876,7 +871,6 @@ class GLAtelierRenderer(
     val nowNs = System.nanoTime()
     if ((nowNs - lastWakeEventNs) < 1_800_000_000L) return true
     if (glActions.isNotEmpty()) return true
-    if (completedWorldGeneration.get() != worldBuildGeneration.get()) return true
     if (pendingWorldUpload != null || pendingWorldGeometry.get() != null) return true
     if (abs(moveForwardInput) > 0.01f || abs(moveStrafeInput) > 0.01f) return true
     if (waypointQueue.isNotEmpty() || focusGlideTarget != null || autoAlignActive || isAutoStairActive) return true
@@ -1127,9 +1121,6 @@ class GLAtelierRenderer(
           }
         }.onFailure {
           Log.e("AtriumRenderer", "Static scene CPU preparation failed", it)
-          synchronized(worldBuildLock) {
-            if (generation == worldBuildGeneration.get()) completedWorldGeneration.set(generation)
-          }
         }.getOrNull() ?: return@execute
         val published = synchronized(worldBuildLock) {
           if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {

@@ -190,6 +190,7 @@ fun AtriumOverlay(
   onCycleRoomStation: (Int) -> Unit = {},
   onVisitStation: (StationProp) -> Unit = {},
   onQuickCamera: () -> Unit,
+  onQuickPhone: () -> Unit = {},
   onResetSpawn: () -> Unit,
   onOpenRoomDock: () -> Unit = {},
   onCloseRoomDock: () -> Unit = {},
@@ -394,6 +395,7 @@ fun AtriumOverlay(
           onTravelToZone(zone, true)
         },
         onQuickCamera = onQuickCamera,
+        onQuickPhone = onQuickPhone,
         onOpenSettings = onOpenSettings,
         onOpenRoomCustomizer = { onOpenRoomCustomizer(state.currentZone?.id) },
         onOpenWidgets = { onOpenWidgets(null) },

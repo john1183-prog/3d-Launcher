@@ -83,7 +83,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
-| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Added Phone quick action to Easy Home and a permission-free ACTION_DIAL route; Robolectric verifies tel intent safety. Full first-touch and accessibility verification remains open |
+| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Added Phone quick action and permission-free ACTION_DIAL route; CI #183 caught a missing callback pass-through in AtriumOverlay; pass-through corrected, full first-touch and accessibility verification remains open |
 | UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | QUEUED | Discoverable gestures, no system-nav conflicts, accessible equivalent actions |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | QUEUED | Deterministic routing; user bindings never silently overwritten |
 

@@ -17,3 +17,8 @@ local.properties
 .env
 debug.keystore
 .android-preview/
+
+# Never commit signing credentials or release keystores.
+*.jks
+*.keystore
+key.properties

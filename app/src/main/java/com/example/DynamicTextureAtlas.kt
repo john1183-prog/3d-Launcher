@@ -88,8 +88,7 @@ class DynamicTextureAtlas {
         isGarage = badge.textureKind == TextureKind.DOOR_GARAGE,
         isAi = badge.textureKind == TextureKind.DOOR_AI,
       )
-      uploadTexture(badge.textureKind, bmp, repeat = false)
-      bmp.recycle()
+      uploadOwnedTexture(badge.textureKind, bmp, repeat = false)
     }
   }
 
@@ -139,8 +138,7 @@ class DynamicTextureAtlas {
     }
     c.drawText(dateText, 256f, 206f, datePaint)
 
-    uploadTexture(TextureKind.CLOCK_SCREEN, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(TextureKind.CLOCK_SCREEN, bmp, repeat = false)
   }
 
   fun updateReactorTexture(
@@ -198,8 +196,7 @@ class DynamicTextureAtlas {
     }
     c.drawText("TAP CONSOLE FOR DEVICE CARE", 26f, 288f, foot)
 
-    uploadTexture(TextureKind.REACTOR_SCREEN, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(TextureKind.REACTOR_SCREEN, bmp, repeat = false)
   }
 
   fun updateArrivalTrayTexture(arrivalAppName: String?, iconBitmap: Bitmap?) {
@@ -242,8 +239,7 @@ class DynamicTextureAtlas {
     }
     c.drawText((arrivalAppName ?: "Ready for new installs").take(18), 128f, 214f, lbl)
 
-    uploadTexture(TextureKind.ARRIVAL_TRAY, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(TextureKind.ARRIVAL_TRAY, bmp, repeat = false)
   }
 
   fun updateHaloSlotTexture(slotIndex: Int, appName: String?, iconBitmap: Bitmap?, accentColor: Int) {
@@ -255,8 +251,7 @@ class DynamicTextureAtlas {
       else -> TextureKind.HALO_4
     }
     val bmp = renderAppCartridgeBitmap(appName ?: "Pin App", iconBitmap, accentColor)
-    uploadTexture(kind, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(kind, bmp, repeat = false)
   }
 
   fun updateDynamicSocketTextures(slots: List<SocketVisualSlot>) {
@@ -306,20 +301,45 @@ class DynamicTextureAtlas {
   }
 
   fun updateAiCrystalTextures(slots: List<AiCrystalVisualSlot>) {
-    for (slot in slots) {
-      val bmp = renderAiCrystalPlaqueBitmap(slot)
-      val existing = aiCrystalTextureIds[slot.propId]
-      val texId = if (existing != null && existing != 0) {
-        existing
-      } else {
-        val ids = IntArray(1)
-        GLES30.glGenTextures(1, ids, 0)
-        check(ids[0] != 0) { "Unable to allocate GLES texture for AI crystal ${slot.propId}" }
-        aiCrystalTextureIds[slot.propId] = ids[0]
-        ids[0]
+    // Keep the previous crystal set visible until every replacement texture is ready.
+    val replacementIds = HashMap<String, Int>(slots.size)
+    val allocatedIds = ArrayList<Int>(slots.size)
+    try {
+      for (slot in slots) {
+        check(!replacementIds.containsKey(slot.propId)) {
+          "Duplicate AI crystal texture id: ${slot.propId}"
+        }
+        val bmp = renderAiCrystalPlaqueBitmap(slot)
+        try {
+          val ids = IntArray(1)
+          GLES30.glGenTextures(1, ids, 0)
+          check(ids[0] != 0) {
+            "Unable to allocate GLES texture for AI crystal ${slot.propId}"
+          }
+          allocatedIds += ids[0]
+          uploadBitmapToId(ids[0], bmp, repeat = false)
+          replacementIds[slot.propId] = ids[0]
+        } finally {
+          if (!bmp.isRecycled) bmp.recycle()
+        }
       }
-      uploadBitmapToId(texId, bmp, repeat = false)
-      bmp.recycle()
+    } catch (failure: Throwable) {
+      if (allocatedIds.isNotEmpty()) {
+        val ids = allocatedIds.toIntArray()
+        GLES30.glDeleteTextures(ids.size, ids, 0)
+        allocatedIds.forEach(textureSizes::remove)
+      }
+      throw failure
+    }
+
+    val previousIds = aiCrystalTextureIds.values.filter { it != 0 }
+    aiCrystalTextureIds.clear()
+    aiCrystalTextureIds.putAll(replacementIds)
+    val retiredIds = previousIds.filter { it !in replacementIds.values }
+    if (retiredIds.isNotEmpty()) {
+      val ids = retiredIds.toIntArray()
+      GLES30.glDeleteTextures(ids.size, ids, 0)
+      retiredIds.forEach(textureSizes::remove)
     }
   }
 
@@ -538,8 +558,7 @@ class DynamicTextureAtlas {
     }
     c.drawText("TAP FRAME TO CUSTOMIZE", 28f, 294f, footer)
 
-    uploadTexture(kind, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(kind, bmp, repeat = false)
   }
 
   fun updateWallPosterTexture(
@@ -629,8 +648,7 @@ class DynamicTextureAtlas {
       }
     }
 
-    uploadTexture(kind, bmp, repeat = false)
-    bmp.recycle()
+    uploadOwnedTexture(kind, bmp, repeat = false)
   }
 
   private fun drawArtPreset(c: Canvas, preset: PosterArtPreset, title: String) {
@@ -723,6 +741,10 @@ class DynamicTextureAtlas {
 
   /** Uploads a generated one-shot bitmap and releases its CPU-side pixels immediately. */
   private fun uploadStaticTexture(kind: TextureKind, bitmap: Bitmap, repeat: Boolean) {
+    uploadOwnedTexture(kind, bitmap, repeat)
+  }
+
+  private fun uploadOwnedTexture(kind: TextureKind, bitmap: Bitmap, repeat: Boolean) {
     try {
       uploadTexture(kind, bitmap, repeat)
     } finally {

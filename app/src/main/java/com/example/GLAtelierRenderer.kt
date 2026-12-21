@@ -529,17 +529,26 @@ class GLAtelierRenderer(
       pendingWallWidgets != null -> {
         val w = pendingWallWidgets!!
         pendingWallWidgets = null
-        textureAtlas.updateWallWidgetTexture(TextureKind.BRIDGE_WIDGET, w.bridgeWidget, w.bridgeSnapshot)
-        textureAtlas.updateWallWidgetTexture(TextureKind.SANCTUARY_WIDGET, w.sanctuaryWidget, w.sanctuarySnapshot)
-        w.bridgeSnapshot?.recycle()
-        w.sanctuarySnapshot?.recycle()
+        try {
+          textureAtlas.updateWallWidgetTexture(TextureKind.BRIDGE_WIDGET, w.bridgeWidget, w.bridgeSnapshot)
+          textureAtlas.updateWallWidgetTexture(TextureKind.SANCTUARY_WIDGET, w.sanctuaryWidget, w.sanctuarySnapshot)
+        } finally {
+          listOfNotNull(w.bridgeSnapshot, w.sanctuarySnapshot)
+            .distinct()
+            .forEach { if (!it.isRecycled) it.recycle() }
+        }
       }
       pendingWallPosters != null -> {
         val posters = pendingWallPosters!!
         pendingWallPosters = null
-        for (item in posters) {
-          textureAtlas.updateWallPosterTexture(item.textureKind, item.config, item.photoBitmap)
-          item.photoBitmap?.recycle()
+        try {
+          for (item in posters) {
+            textureAtlas.updateWallPosterTexture(item.textureKind, item.config, item.photoBitmap)
+          }
+        } finally {
+          posters.mapNotNull { it.photoBitmap }
+            .distinct()
+            .forEach { if (!it.isRecycled) it.recycle() }
         }
       }
       else -> {

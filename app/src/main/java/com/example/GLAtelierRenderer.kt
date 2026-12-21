@@ -6,6 +6,10 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
+import java.util.concurrent.atomic.AtomicReference
 import javax.microedition.khronos.egl.EGLConfig
 import javax.microedition.khronos.opengles.GL10
 import kotlin.math.abs
@@ -172,6 +176,21 @@ class GLAtelierRenderer(
 
   private val glActions = ConcurrentLinkedQueue<() -> Unit>()
 
+  private data class PreparedWorldGeometry(
+    val generation: Long,
+    val world: AtelierWorld,
+    val batches: List<PreparedMeshBatch>,
+  )
+
+  // CPU mesh generation and direct-buffer packing run on one bounded worker.
+  // Only the latest completed generation is retained for the GL thread.
+  private val worldBuildExecutor = Executors.newSingleThreadExecutor { task ->
+    Thread(task, "Atrium-Mesh-Prep").apply { isDaemon = true }
+  }
+  private val worldBuildGeneration = AtomicLong(0L)
+  private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
+  private val rendererReleased = AtomicBoolean(false)
+
   private var lastReportedPropId: String? = "__init__"
   private var lastReportedZoneId: String? = "__init__"
   private var currentTargetPropId: String? = null
@@ -237,17 +256,17 @@ class GLAtelierRenderer(
     uIsAudioReactiveZoneLoc = GLES30.glGetUniformLocation(programId, "uIsAudioReactiveZone")
     uQualityLevelLoc = GLES30.glGetUniformLocation(programId, "uQualityLevel")
 
+    // EGL context recreation invalidates every prior GL name. Rebuild GPU
+    // resources in this context, but never regenerate static CPU geometry here.
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
     textureAtlas.initStaticTextures()
     lastAiCrystalSlots?.let { pendingAiCrystals = it }
     lastDoorBadges?.let { pendingDoorBadges = it }
-    staticBatches = ProceduralMeshBuilder.buildStaticWorldBatches(currentWorld)
-    dynamicSocketBatches = if (dynamicSockets.isNotEmpty()) {
-      ProceduralMeshBuilder.buildDynamicSocketBatches(dynamicSockets)
-    } else {
-      emptyList()
+    if (dynamicSockets.isNotEmpty()) {
+      dynamicSocketBatches = ProceduralMeshBuilder.buildDynamicSocketBatches(dynamicSockets)
     }
+    scheduleStaticWorldBuild(currentWorld)
     startNs = System.nanoTime()
     lastFrameNs = startNs
     lastLookInputNs = startNs
@@ -271,6 +290,30 @@ class GLAtelierRenderer(
     while (true) {
       val task = glActions.poll() ?: break
       task()
+    }
+
+    // Upload only a fully prepared, current-generation scene. GPU allocation and
+    // all GLES calls remain on this context-owning thread; old geometry stays live
+    // until the replacement has uploaded successfully.
+    val preparedWorld = pendingWorldGeometry.getAndSet(null)
+    if (preparedWorld != null &&
+      !rendererReleased.get() &&
+      preparedWorld.generation == worldBuildGeneration.get()
+    ) {
+      runCatching {
+        ProceduralMeshBuilder.uploadPreparedBatches(preparedWorld.batches)
+      }.onSuccess { replacement ->
+        if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
+          val previous = staticBatches
+          staticBatches = replacement
+          currentWorld = preparedWorld.world
+          mergedStations = preparedWorld.world.stations + dynamicSockets
+          ProceduralMeshBuilder.deleteBatches(previous)
+          updateCenterGaze()
+        } else {
+          ProceduralMeshBuilder.deleteBatches(replacement)
+        }
+      }
     }
 
     val targetAudioLevel = if (isAudioPlaying) 1.0f else 0f
@@ -983,16 +1026,31 @@ class GLAtelierRenderer(
   }
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
-    glActions.add {
-      // Build first so a failed replacement leaves the currently visible world intact.
-      val replacement = ProceduralMeshBuilder.buildStaticWorldBatches(updatedWorld)
-      val previous = staticBatches
-      staticBatches = replacement
-      currentWorld = updatedWorld
-      mergedStations = updatedWorld.stations + dynamicSockets
-      ProceduralMeshBuilder.deleteBatches(previous)
-      updateCenterGaze()
+    scheduleStaticWorldBuild(updatedWorld)
+  }
+
+  private fun scheduleStaticWorldBuild(updatedWorld: AtelierWorld) {
+    if (rendererReleased.get()) return
+    val generation = worldBuildGeneration.incrementAndGet()
+    pendingWorldGeometry.set(null)
+    runCatching {
+      worldBuildExecutor.execute {
+        if (rendererReleased.get() || generation != worldBuildGeneration.get()) return@execute
+        val prepared = runCatching {
+          ProceduralMeshBuilder.buildStaticWorldCpuBatches(updatedWorld)
+        }.getOrNull() ?: return@execute
+        if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
+          pendingWorldGeometry.set(PreparedWorldGeometry(generation, updatedWorld, prepared))
+        }
+      }
     }
+  }
+
+  fun release() {
+    if (!rendererReleased.compareAndSet(false, true)) return
+    worldBuildGeneration.incrementAndGet()
+    pendingWorldGeometry.set(null)
+    worldBuildExecutor.shutdownNow()
   }
 
   fun updateTelemetry(snapshot: TelemetrySnapshot) {

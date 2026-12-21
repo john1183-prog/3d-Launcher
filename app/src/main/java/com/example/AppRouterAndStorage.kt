@@ -9,6 +9,7 @@ import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
 import android.content.pm.LauncherApps
+import android.content.pm.LauncherActivityInfo
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.drawable.BitmapDrawable
@@ -107,9 +108,13 @@ class AppRouterAndStorage(
     val component: ComponentName,
     val userHandle: UserHandle,
     val isWorkProfile: Boolean,
+    // Reuse the descriptor returned by the catalog scan instead of issuing a
+    // second LauncherApps query for every icon that becomes visible.
+    val launcherActivityInfo: LauncherActivityInfo? = null,
   )
 
   private val iconLock = Any()
+  private val iconLoadLocks = HashMap<String, Any>()
   @Volatile private var iconSources: Map<String, AppIconSource> = emptyMap()
   @Volatile private var iconSourceRevision = 0L
   private val iconCache by lazy {
@@ -268,7 +273,7 @@ class AppRouterAndStorage(
           if (!seen.add(key)) continue
           val label = info.label.toString().trim().ifEmpty { pkg }
           val cat = mapCategory(info.applicationInfo)
-          nextIconSources[key] = AppIconSource(comp, profile, isWork)
+          nextIconSources[key] = AppIconSource(comp, profile, isWork, info)
           result.add(
             LaunchableApp(
               key = key,
@@ -320,6 +325,7 @@ class AppRouterAndStorage(
       iconSources = nextIconSources
       iconSourceRevision++
       iconCache.evictAll()
+      iconLoadLocks.clear()
     }
     return result.sortedBy { it.displayName.lowercase(Locale.getDefault()) }
   }
@@ -329,37 +335,42 @@ class AppRouterAndStorage(
    * Call from a background dispatcher; the decoded bitmap is held in a small byte-bounded LRU.
    */
   fun loadAppIconBitmap(app: LaunchableApp): Bitmap? {
-    // Snapshot the source under the catalog lock, but Binder calls and bitmap
-    // rasterization happen outside it. A slow icon must not serialize other requests.
-    val snapshot = synchronized(iconLock) {
-      iconCache.get(app.key)?.let { return it }
-      val source = iconSources[app.key] ?: return@synchronized null
-      source to iconSourceRevision
-    } ?: return null
-    val (source, revision) = snapshot
-
-    val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-    val drawable = runCatching {
-      launcherApps
-        ?.getActivityList(source.component.packageName, source.userHandle)
-        ?.firstOrNull { it.componentName == source.component }
-        ?.getBadgedIcon(0)
-    }.getOrNull() ?: if (!source.isWorkProfile) {
-      runCatching { context.packageManager.getActivityIcon(source.component) }.getOrNull()
-    } else {
-      null
+    // Visible surfaces can request the same icon concurrently (for example,
+    // the drawer and station picker). Coalesce those requests per app without
+    // serializing unrelated icons behind one global Binder-call lock.
+    val keyLock = synchronized(iconLock) {
+      iconLoadLocks.getOrPut(app.key) { Any() }
     }
-    val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
-      ?: return null
 
-    // A catalog refresh can replace profile/package sources while this decode is
-    // running. Never publish an icon resolved against an obsolete catalog snapshot.
-    return synchronized(iconLock) {
-      if (iconSourceRevision != revision || iconSources[app.key] != source) {
-        return@synchronized null
+    return synchronized(keyLock) {
+      val snapshot = synchronized(iconLock) {
+        iconCache.get(app.key)?.let { return@synchronized it }
+        val source = iconSources[app.key] ?: return@synchronized null
+        source to iconSourceRevision
+      } ?: return@synchronized null
+
+      val (source, revision) = snapshot
+      // LauncherActivityInfo was captured during the catalog scan. Reusing it
+      // avoids a LauncherApps.getActivityList Binder round-trip per visible icon.
+      val drawable = source.launcherActivityInfo?.let { info ->
+        runCatching { info.getBadgedIcon(0) }.getOrNull()
+      } ?: if (!source.isWorkProfile) {
+        runCatching { context.packageManager.getActivityIcon(source.component) }.getOrNull()
+      } else {
+        null
       }
-      iconCache.put(app.key, bitmap)
-      bitmap
+      val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
+        ?: return@synchronized null
+
+      // A catalog refresh can replace profile/package sources while this decode
+      // is running. Never publish an icon resolved against an obsolete snapshot.
+      synchronized(iconLock) {
+        if (iconSourceRevision != revision || iconSources[app.key] != source) {
+          return@synchronized null
+        }
+        iconCache.put(app.key, bitmap)
+        bitmap
+      }
     }
   }
 

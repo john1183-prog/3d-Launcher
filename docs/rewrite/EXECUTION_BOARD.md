@@ -29,7 +29,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 | ID | Work | Status | Evidence |
 |---|---|---|---|
-| CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762` |
+| CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762`; CI #142 also passed after catalog changes |
 | CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; workflow syntax/trigger still requires the next code-path CI run for end-to-end confirmation |
 | CAT-01 | Metadata-first catalog, indexed lookups and frequent-app caching | DONE* | `d28361c`, `835a931`, `1cf9894` and subsequent CI |
 | CAT-02 | Lazy bounded icon cache and launcher descriptor reuse | DONE* | `fc4205b`, `6d26d17`, `0acdee1`, `95cb4ea`, `e715167`, `43a8e30`; CI #132 passed |
@@ -43,11 +43,19 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | No lost request, stale publish, off-main package scan or job-reference race; deterministic coalescing/invalidation tests |
+| CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | Source audit underway; CI #142 passed, but dedicated deterministic coalescing/cancellation tests remain outstanding |
 | CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | QUEUED | Visible icons load off main; bounded memory; stale generations cannot publish; work-profile identity/badging preserved |
-| START-01 | Trace cold-start critical path to first interactive 2D shell | QUEUED | Identify synchronous work/dependencies; distinguish first-interactive from first-3D |
-| START-02 | Move optional world parsing/geometry preparation off critical path where safe | QUEUED | Search/dock/camera usable before scene readiness; cancellation and error fallback |
+| START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Confirmed full world parsing/geometry derivation runs before `setContentView`; metadata still parses synchronously |
+| START-02 | Move optional world parsing/geometry preparation off critical path where safe | IN PROGRESS | Split metadata from geometry; background scene preparation and delayed spatial-mode readiness implemented, pending CI verification |
 | START-03 | Add startup milestone instrumentation | QUEUED | TTID, first interactive and first 3D distinguished; no fabricated device values |
+
+### Current startup implementation under verification
+
+- `AtelierWorldConfig.parseMetadata()` now parses spawn/navigation metadata without constructing room architecture, station props, socket rails or collision indexes.
+- `AtelierWorldConfig.completeScene()` builds those scene structures separately; the existing synchronous `parse()` API remains as a compatibility wrapper.
+- `MainActivity` now creates the 2D shell with metadata first, then runs scene completion on `Dispatchers.Default`. The preferred 3D mode is restored only after the scene is ready; a user preference change while loading is retained.
+- `AtelierWorldConfigSplitTest` checks metadata deferral and equality between the split and legacy synchronous world results.
+- Current implementation commit: `25da57d7510c65038e8b28a578172cac7c9f4e80`. CI #146 is running. This is source-level critical-path work, not a measured cold-start improvement yet.
 
 ## Phase B: renderer and resource efficiency
 

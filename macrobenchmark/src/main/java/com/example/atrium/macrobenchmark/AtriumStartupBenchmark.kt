@@ -30,7 +30,7 @@ class AtriumStartupBenchmark {
   @Test
   fun warmStartupToUsableHome() = benchmarkRule.measureRepeated(
     packageName = TARGET_PACKAGE,
-    metrics = listOf(StartupTimingMetric(), MemoryUsageMetric()),
+    metrics = listOf(StartupTimingMetric(), MemoryUsageMetric(MemoryUsageMetric.Mode.Max)),
     iterations = 5,
     startupMode = StartupMode.WARM,
     setupBlock = {

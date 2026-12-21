@@ -341,24 +341,16 @@ class AppRouterAndStorage(
     }
 
     return synchronized(keyLock) {
-      val snapshot: Pair<AppIconSource, Long>? = synchronized(iconLock) {
-        val cached = iconCache.get(app.key)
-        if (cached != null) {
-          null to cached
-        } else {
-          val source = iconSources[app.key]
-          if (source == null) null else source to iconSourceRevision
-        }
-      }.let { result ->
-        // Keep the cache fast path separate from the source snapshot. A
-        // cached bitmap is returned below without entering Android APIs.
-        result
-      }
-
       val cached = synchronized(iconLock) { iconCache.get(app.key) }
       if (cached != null) return@synchronized cached
+
+      val snapshot: Pair<AppIconSource, Long>? = synchronized(iconLock) {
+        val source = iconSources[app.key]
+        if (source == null) null else source to iconSourceRevision
+      }
       val (source, revision) = snapshot ?: return@synchronized null
 
+      // Reuse the LauncherActivityInfo captured during catalog discovery.
       val drawable = source.launcherActivityInfo?.let { info ->
         runCatching { info.getBadgedIcon(0) }.getOrNull()
       } ?: if (!source.isWorkProfile) {

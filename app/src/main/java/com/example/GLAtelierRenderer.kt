@@ -326,7 +326,7 @@ class GLAtelierRenderer(
             false
           }
         }
-        if (committed) worldGeometryReadyCallback?.invoke()
+        if (committed && preparedWorld.world.stations.isNotEmpty()) worldGeometryReadyCallback?.invoke()
       }
     }
 

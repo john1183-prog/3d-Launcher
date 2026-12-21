@@ -342,12 +342,12 @@ class AppRouterAndStorage(
       iconLoadLocks.getOrPut(app.key) { Any() }
     }
 
-    return synchronized(keyLock) {
-      val snapshot = synchronized(iconLock) {
-        iconCache.get(app.key)?.let { return@synchronized it }
-        val source = iconSources[app.key] ?: return@synchronized null
+    return synchronized(keyLock) keyLockBlock@{
+      val snapshot = synchronized(iconLock) snapshotBlock@{
+        iconCache.get(app.key)?.let { return@snapshotBlock it }
+        val source = iconSources[app.key] ?: return@snapshotBlock null
         source to iconSourceRevision
-      } ?: return@synchronized null
+      } ?: return@keyLockBlock null
 
       val (source, revision) = snapshot
       // LauncherActivityInfo was captured during the catalog scan. Reusing it
@@ -360,13 +360,13 @@ class AppRouterAndStorage(
         null
       }
       val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
-        ?: return@synchronized null
+        ?: return@keyLockBlock null
 
       // A catalog refresh can replace profile/package sources while this decode
       // is running. Never publish an icon resolved against an obsolete snapshot.
-      synchronized(iconLock) {
+      synchronized(iconLock) publishBlock@{
         if (iconSourceRevision != revision || iconSources[app.key] != source) {
-          return@synchronized null
+          return@publishBlock null
         }
         iconCache.put(app.key, bitmap)
         bitmap

@@ -400,6 +400,7 @@ class MainActivity : ComponentActivity() {
         }
       },
     ).apply {
+      renderer.setRenderWakeCallback { requestWake() }
       setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
       setQualityObservationListener(::applyFrameQualityObservation)
       setPowerSaveOrThermal(

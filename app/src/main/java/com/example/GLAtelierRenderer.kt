@@ -179,12 +179,23 @@ class GLAtelierRenderer(
   private var lastLookInputNs: Long = 0L
   private val restingPitchDeg: Float = -4.0f
 
+  private companion object {
+    const val MAX_STATIC_BATCHES_PER_FRAME = 4
+    const val MAX_STATIC_UPLOAD_BUDGET_NS = 2_000_000L
+  }
+
   private val glActions = ConcurrentLinkedQueue<() -> Unit>()
 
   private data class PreparedWorldGeometry(
     val generation: Long,
     val world: AtelierWorld,
     val batches: List<PreparedMeshBatch>,
+  )
+
+  private class PendingWorldUpload(
+    val prepared: PreparedWorldGeometry,
+    val uploaded: ArrayList<MeshBatch> = ArrayList(prepared.batches.size),
+    var nextBatchIndex: Int = 0,
   )
 
   // CPU mesh generation and direct-buffer packing run on one bounded worker.
@@ -201,6 +212,8 @@ class GLAtelierRenderer(
   private val worldBuildGeneration = AtomicLong(0L)
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
+  private val completedWorldGeneration = AtomicLong(0L)
+  private var pendingWorldUpload: PendingWorldUpload? = null // GL-thread owned
   @Volatile private var renderWakeCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
@@ -274,6 +287,7 @@ class GLAtelierRenderer(
     // resources in this context, but never regenerate static CPU geometry here.
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
+    pendingWorldUpload = null
     textureAtlas.initStaticTextures()
     lastAiCrystalSlots?.let { pendingAiCrystals = it }
     lastDoorBadges?.let { pendingDoorBadges = it }
@@ -306,39 +320,72 @@ class GLAtelierRenderer(
       task()
     }
 
-    // Upload only a fully prepared, current-generation scene. GPU allocation and
-    // all GLES calls remain on this context-owning thread; old geometry stays live
-    // until the replacement has uploaded successfully.
-    val preparedWorld = pendingWorldGeometry.getAndSet(null)
-    if (preparedWorld != null &&
+    // Adopt only the newest CPU-prepared scene. Any partially uploaded older
+    // replacement is discarded on this GL thread, leaving the visible scene intact.
+    val newlyPreparedWorld = pendingWorldGeometry.getAndSet(null)
+    if (newlyPreparedWorld != null &&
       !rendererReleased.get() &&
-      preparedWorld.generation == worldBuildGeneration.get()
+      newlyPreparedWorld.generation == worldBuildGeneration.get()
     ) {
-      runCatching {
-        Trace.beginSection("Atrium#uploadStaticMeshes")
+      pendingWorldUpload?.let { ProceduralMeshBuilder.deleteBatches(it.uploaded) }
+      pendingWorldUpload = PendingWorldUpload(newlyPreparedWorld)
+    }
+
+    val uploadState = pendingWorldUpload
+    if (uploadState != null) {
+      val generation = uploadState.prepared.generation
+      if (rendererReleased.get() || generation != worldBuildGeneration.get()) {
+        ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
+        pendingWorldUpload = null
+      } else {
+        Trace.beginSection("Atrium#uploadStaticMeshChunk")
         try {
-          ProceduralMeshBuilder.uploadPreparedBatches(preparedWorld.batches)
+          val chunkStartNs = System.nanoTime()
+          var uploadedThisFrame = 0
+          while (
+            uploadState.nextBatchIndex < uploadState.prepared.batches.size &&
+            uploadedThisFrame < MAX_STATIC_BATCHES_PER_FRAME &&
+            (uploadedThisFrame == 0 || System.nanoTime() - chunkStartNs < MAX_STATIC_UPLOAD_BUDGET_NS)
+          ) {
+            val preparedBatch = uploadState.prepared.batches[uploadState.nextBatchIndex]
+            uploadState.uploaded.add(ProceduralMeshBuilder.uploadPreparedBatch(preparedBatch))
+            uploadState.nextBatchIndex++
+            uploadedThisFrame++
+          }
+        } catch (failure: Throwable) {
+          ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
+          pendingWorldUpload = null
+          synchronized(worldBuildLock) {
+            if (generation == worldBuildGeneration.get()) completedWorldGeneration.set(generation)
+          }
+          Log.e("AtriumRenderer", "Static scene GPU upload failed", failure)
         } finally {
           Trace.endSection()
         }
-      }.onFailure {
-        Log.e("AtriumRenderer", "Static scene GPU upload failed", it)
-      }.onSuccess { replacement ->
-        val committed = synchronized(worldBuildLock) {
-          if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
-            val previous = staticBatches
-            staticBatches = replacement
-            currentWorld = preparedWorld.world
-            mergedStations = preparedWorld.world.stations + dynamicSockets
-            ProceduralMeshBuilder.deleteBatches(previous)
-            updateCenterGaze()
-            true
-          } else {
-            ProceduralMeshBuilder.deleteBatches(replacement)
-            false
+
+        if (pendingWorldUpload === uploadState &&
+          uploadState.nextBatchIndex >= uploadState.prepared.batches.size
+        ) {
+          val committed = synchronized(worldBuildLock) {
+            if (generation == worldBuildGeneration.get() && !rendererReleased.get()) {
+              val previous = staticBatches
+              staticBatches = uploadState.uploaded
+              currentWorld = uploadState.prepared.world
+              mergedStations = uploadState.prepared.world.stations + dynamicSockets
+              completedWorldGeneration.set(generation)
+              ProceduralMeshBuilder.deleteBatches(previous)
+              updateCenterGaze()
+              true
+            } else {
+              ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
+              false
+            }
+          }
+          pendingWorldUpload = null
+          if (committed && uploadState.prepared.world.stations.isNotEmpty()) {
+            worldGeometryReadyCallback?.invoke()
           }
         }
-        if (committed && preparedWorld.world.stations.isNotEmpty()) worldGeometryReadyCallback?.invoke()
       }
     }
 
@@ -834,6 +881,8 @@ class GLAtelierRenderer(
     val nowNs = System.nanoTime()
     if ((nowNs - lastWakeEventNs) < 1_800_000_000L) return true
     if (glActions.isNotEmpty()) return true
+    if (completedWorldGeneration.get() != worldBuildGeneration.get()) return true
+    if (pendingWorldUpload != null || pendingWorldGeometry.get() != null) return true
     if (abs(moveForwardInput) > 0.01f || abs(moveStrafeInput) > 0.01f) return true
     if (waypointQueue.isNotEmpty() || focusGlideTarget != null || autoAlignActive || isAutoStairActive) return true
     if (pendingTelemetry != null || pendingHaloSlots != null || pendingArrival != null ||
@@ -1083,6 +1132,9 @@ class GLAtelierRenderer(
           }
         }.onFailure {
           Log.e("AtriumRenderer", "Static scene CPU preparation failed", it)
+          synchronized(worldBuildLock) {
+            if (generation == worldBuildGeneration.get()) completedWorldGeneration.set(generation)
+          }
         }.getOrNull() ?: return@execute
         val published = synchronized(worldBuildLock) {
           if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {

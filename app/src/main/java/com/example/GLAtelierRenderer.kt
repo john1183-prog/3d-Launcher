@@ -5,6 +5,7 @@ import android.graphics.Color
 import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
+import android.os.Trace
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
@@ -303,7 +304,12 @@ class GLAtelierRenderer(
       preparedWorld.generation == worldBuildGeneration.get()
     ) {
       runCatching {
-        ProceduralMeshBuilder.uploadPreparedBatches(preparedWorld.batches)
+        Trace.beginSection("Atrium#uploadStaticMeshes")
+        try {
+          ProceduralMeshBuilder.uploadPreparedBatches(preparedWorld.batches)
+        } finally {
+          Trace.endSection()
+        }
       }.onSuccess { replacement ->
         synchronized(worldBuildLock) {
           if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
@@ -1048,7 +1054,12 @@ class GLAtelierRenderer(
       worldBuildExecutor.execute {
         if (rendererReleased.get() || generation != worldBuildGeneration.get()) return@execute
         val prepared = runCatching {
-          ProceduralMeshBuilder.buildStaticWorldCpuBatches(updatedWorld)
+          Trace.beginSection("Atrium#prepareStaticMeshes")
+          try {
+            ProceduralMeshBuilder.buildStaticWorldCpuBatches(updatedWorld)
+          } finally {
+            Trace.endSection()
+          }
         }.getOrNull() ?: return@execute
         val published = synchronized(worldBuildLock) {
           if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {

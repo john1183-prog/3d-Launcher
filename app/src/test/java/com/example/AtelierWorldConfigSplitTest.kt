@@ -4,7 +4,12 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [36])
 class AtelierWorldConfigSplitTest {
 
   @Test
@@ -27,11 +32,11 @@ class AtelierWorldConfigSplitTest {
     val completed = AtelierWorldConfig.completeScene(metadata)
     val synchronous = AtelierWorldConfig.parse()
 
-    assertEquals(metadata.spawnX, completed.spawnX)
-    assertEquals(metadata.spawnY, completed.spawnY)
-    assertEquals(metadata.spawnZ, completed.spawnZ)
-    assertEquals(metadata.spawnYawDeg, completed.spawnYawDeg)
-    assertEquals(metadata.spawnPitchDeg, completed.spawnPitchDeg)
+    assertEquals(metadata.spawnX, completed.spawnX, 0f)
+    assertEquals(metadata.spawnY, completed.spawnY, 0f)
+    assertEquals(metadata.spawnZ, completed.spawnZ, 0f)
+    assertEquals(metadata.spawnYawDeg, completed.spawnYawDeg, 0f)
+    assertEquals(metadata.spawnPitchDeg, completed.spawnPitchDeg, 0f)
     assertEquals(metadata.zones, completed.zones)
     assertEquals(metadata.floorZones, completed.floorZones)
     assertEquals(metadata.portalSteps, completed.portalSteps)

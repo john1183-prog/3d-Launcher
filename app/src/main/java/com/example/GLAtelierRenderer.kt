@@ -6,6 +6,7 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Trace
+import android.util.Log
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadPoolExecutor
@@ -319,6 +320,8 @@ class GLAtelierRenderer(
         } finally {
           Trace.endSection()
         }
+      }.onFailure {
+        Log.e("AtriumRenderer", "Static scene GPU upload failed", it)
       }.onSuccess { replacement ->
         val committed = synchronized(worldBuildLock) {
           if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
@@ -1076,6 +1079,8 @@ class GLAtelierRenderer(
           } finally {
             Trace.endSection()
           }
+        }.onFailure {
+          Log.e("AtriumRenderer", "Static scene CPU preparation failed", it)
         }.getOrNull() ?: return@execute
         val published = synchronized(worldBuildLock) {
           if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {

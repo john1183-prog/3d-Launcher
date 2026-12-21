@@ -342,11 +342,14 @@ class AppRouterAndStorage(
   fun invalidateAppIcons(packageName: String) {
     if (packageName.isBlank()) return
     synchronized(iconLock) {
-      val keys = iconSources.filterValues { it.component.packageName == packageName }.keys
+      val keys = iconSources.filterValues { it.component.packageName == packageName }.keys.toSet()
       for (key in keys) {
         iconCache.remove(key)
         iconLoadLocks.remove(key)
       }
+      // Remove the source too: a visible item must not decode the old descriptor
+      // in the window between invalidation and the replacement catalog scan.
+      if (keys.isNotEmpty()) iconSources = iconSources - keys
       iconSourceRevision++
     }
   }

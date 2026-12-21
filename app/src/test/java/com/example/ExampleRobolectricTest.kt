@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.ContextWrapper
 import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
@@ -25,6 +26,7 @@ import androidx.compose.ui.test.swipeUp
 import androidx.test.core.app.ApplicationProvider
 import com.example.ui.theme.AtriumTheme
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -48,6 +50,27 @@ class ExampleRobolectricTest {
     assertEquals("tel", intent.data?.scheme)
     assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     assertTrue(intent.action != Intent.ACTION_CALL)
+  }
+
+  @Test
+  fun workProfileLaunchNeverFallsBackToPersonalPackageManagerLaunch() {
+    val base = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = base.getSharedPreferences("test_work_profile_launch_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear().commit()
+    var startedIntent: Intent? = null
+    val context = object : ContextWrapper(base) {
+      override fun startActivity(intent: Intent) {
+        startedIntent = intent
+      }
+    }
+    val router = AppRouterAndStorage(context, prefs)
+    val workApp = LaunchableApp(
+      "com.sample.work|work|Main", "com.sample.work", "Main", "Work App",
+      AppCategoryBucket.OTHER, true, null, null, null,
+    )
+
+    assertFalse(router.launchApp(workApp))
+    assertNull(startedIntent)
   }
 
   @Test

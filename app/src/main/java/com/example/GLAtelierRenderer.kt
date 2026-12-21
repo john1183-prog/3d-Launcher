@@ -6,8 +6,10 @@ import android.opengl.GLES30
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.os.Trace
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.Executors
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
@@ -185,9 +187,15 @@ class GLAtelierRenderer(
 
   // CPU mesh generation and direct-buffer packing run on one bounded worker.
   // Only the latest completed generation is retained for the GL thread.
-  private val worldBuildExecutor = Executors.newSingleThreadExecutor { task ->
-    Thread(task, "Atrium-Mesh-Prep").apply { isDaemon = true }
-  }
+  private val worldBuildExecutor = ThreadPoolExecutor(
+    1,
+    1,
+    0L,
+    TimeUnit.MILLISECONDS,
+    ArrayBlockingQueue(1),
+    { task -> Thread(task, "Atrium-Mesh-Prep").apply { isDaemon = true } },
+    ThreadPoolExecutor.DiscardOldestPolicy(),
+  )
   private val worldBuildGeneration = AtomicLong(0L)
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)

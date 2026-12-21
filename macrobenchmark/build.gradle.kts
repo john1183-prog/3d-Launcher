@@ -17,17 +17,13 @@ android {
   buildTypes {
     create("benchmark") {
       isDebuggable = true
+      signingConfig = signingConfigs.getByName("debug")
+      matchingFallbacks += listOf("release")
     }
   }
 }
 
-androidComponents {
-  beforeVariants(selector().all()) {
-    enabled = buildType == "benchmark"
-  }
-}
-
 dependencies {
-  androidTestImplementation(libs.androidx.benchmark.macro)
-  androidTestImplementation(libs.androidx.junit)
+  implementation(libs.androidx.benchmark.macro)
+  implementation(libs.androidx.junit)
 }

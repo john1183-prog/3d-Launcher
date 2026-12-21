@@ -32,7 +32,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762`; CI #142 also passed after catalog changes |
 | CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; code-path trigger confirmed by later successful runs |
 | CI-03 | Verify startup and renderer pipeline batch | DONE | CI #175 passed on `cc5f57e152d1e03955310729239bdca016e008d8`; unit tests, launcher build, all four renderer-host builds and all six artifacts uploaded |
-| CI-04 | Compile Macrobenchmark target and instrumentation APK | IN PROGRESS | CI #178 exposed AGP test-plugin classpath registration conflict before task configuration; root plugin registration corrected, CI rerun pending |
+| CI-04 | Compile Macrobenchmark target and instrumentation APK | IN PROGRESS | CI #179 exposed obsolete variant-filter DSL and wrong test dependency/source-set configuration; test module now uses its native main source set and implementation configuration, CI rerun pending |
 | CAT-01 | Metadata-first catalog, indexed lookups and frequent-app caching | DONE* | `d28361c`, `835a931`, `1cf9894` and subsequent CI |
 | CAT-02 | Lazy bounded icon cache and launcher descriptor reuse | DONE* | `fc4205b`, `6d26d17`, `0acdee1`, `95cb4ea`, `e715167`, `43a8e30`; CI #132 passed |
 | CAT-03 | Coalesce duplicate package/profile refresh events | DONE | `a3f8e76299269aae1c308776459b18f2308d1762`; CI #138 passed |

@@ -214,10 +214,10 @@ data class AtelierWorld(
   val spawnPitchDeg: Float,
   val zones: List<ZoneConfig>,
   val floorZones: List<FloorZone>,
-  val architectureBoxes: List<BoxSpec>,
-  val stations: List<StationProp>,
-  val socketRails: List<SocketRailSpec>,
-  val wallColliders: List<Aabb2D>,
+  val architectureBoxes: List<BoxSpec> = emptyList(),
+  val stations: List<StationProp> = emptyList(),
+  val socketRails: List<SocketRailSpec> = emptyList(),
+  val wallColliders: List<Aabb2D> = emptyList(),
   val stationBuffers: List<Aabb2D> = emptyList(),
   val portalSteps: Map<Pair<String, String>, List<Pair<Float, Float>>>,
 )
@@ -382,7 +382,15 @@ object AtelierWorldConfig {
 }
 """
 
-  fun parse(jsonText: String = DEFAULT_WORLD_JSON): AtelierWorld {
+  fun parse(jsonText: String = DEFAULT_WORLD_JSON): AtelierWorld =
+    completeScene(parseMetadata(jsonText))
+
+  /**
+   * Parses only navigation metadata needed by the interactive 2D shell.
+   * Architecture, station geometry and collider derivation are deliberately
+   * deferred to [completeScene] so startup can schedule them off the main thread.
+   */
+  fun parseMetadata(jsonText: String = DEFAULT_WORLD_JSON): AtelierWorld {
     val root = JSONObject(jsonText)
     val spawn = root.getJSONObject("spawn")
     val spawnX = spawn.getDouble("x").toFloat()
@@ -455,26 +463,6 @@ object AtelierWorldConfig {
       portalSteps[p.getString("from") to p.getString("to")] = pts
     }
 
-    val archBoxes = buildArchitectureBoxes()
-    val stations = buildPrimaryStations()
-    val socketRails = buildSocketRails()
-
-    val colliders = mutableListOf<Aabb2D>()
-    for (b in archBoxes) {
-      if (b.collider) {
-        colliders.add(Aabb2D(b.minX, b.minZ, b.maxX, b.maxZ))
-      }
-    }
-    val stationBuffers = mutableListOf<Aabb2D>()
-    // AI Core Holo-Table physical furniture footprint
-    stationBuffers.add(Aabb2D(-1.0f, 8.4f, 1.0f, 10.4f))
-    for (s in stations) {
-      s.colliderBox?.let {
-        colliders.add(it)
-        stationBuffers.add(it)
-      }
-    }
-
     return AtelierWorld(
       spawnX = spawnX,
       spawnY = spawnY,
@@ -483,12 +471,43 @@ object AtelierWorldConfig {
       spawnPitchDeg = spawnPitch,
       zones = zones,
       floorZones = floorZones,
+      architectureBoxes = emptyList(),
+      stations = emptyList(),
+      socketRails = emptyList(),
+      wallColliders = emptyList(),
+      stationBuffers = emptyList(),
+      portalSteps = portalSteps,
+    )
+  }
+
+  /**
+   * Builds scene geometry and collision indexes from already-parsed metadata.
+   * This function is pure Kotlin and may run on a background dispatcher.
+   */
+  fun completeScene(metadata: AtelierWorld): AtelierWorld {
+    val archBoxes = buildArchitectureBoxes()
+    val stations = buildPrimaryStations()
+    val socketRails = buildSocketRails()
+
+    val colliders = ArrayList<Aabb2D>(archBoxes.size + stations.size)
+    for (box in archBoxes) {
+      if (box.collider) colliders.add(Aabb2D(box.minX, box.minZ, box.maxX, box.maxZ))
+    }
+    val stationBuffers = ArrayList<Aabb2D>(stations.size + 1)
+    // AI Core Holo-Table physical furniture footprint
+    stationBuffers.add(Aabb2D(-1.0f, 8.4f, 1.0f, 10.4f))
+    for (station in stations) {
+      station.colliderBox?.let {
+        colliders.add(it)
+        stationBuffers.add(it)
+      }
+    }
+    return metadata.copy(
       architectureBoxes = archBoxes,
       stations = stations,
       socketRails = socketRails,
       wallColliders = colliders,
       stationBuffers = stationBuffers,
-      portalSteps = portalSteps,
     )
   }
 

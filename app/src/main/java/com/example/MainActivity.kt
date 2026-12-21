@@ -53,6 +53,8 @@ import java.util.Locale
 class MainActivity : ComponentActivity() {
 
   @Volatile private var hasCreatedGlContext = false
+  private var sceneReady = false
+  private var requestedViewMode = HomeViewMode.EASY_HOME
 
   private lateinit var baseWorld: AtelierWorld
   private lateinit var world: AtelierWorld
@@ -243,7 +245,7 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
-    baseWorld = AtelierWorldConfig.parse()
+    baseWorld = AtelierWorldConfig.parseMetadata()
     router = AppRouterAndStorage(this)
     widgetPosterStore = WidgetAndPosterStore(this)
     customizationStore = RoomCustomizationStore(this)
@@ -357,6 +359,7 @@ class MainActivity : ComponentActivity() {
         spatialRendererAvailable = false
         runOnUiThread {
           if (isFinishing || isDestroyed) return@runOnUiThread
+          requestedViewMode = HomeViewMode.EASY_HOME
           router.setHomeViewMode(HomeViewMode.EASY_HOME)
           glTextureView.visibility = View.GONE
           uiState.update {
@@ -401,7 +404,9 @@ class MainActivity : ComponentActivity() {
       setPowerSaveOrThermal(
         isPowerSave = false,
         isThermalThrottled = false,
-        isReducedBackdrop = initialViewMode == HomeViewMode.EASY_HOME,
+        // The interactive 2D shell remains the startup surface while scene
+        // geometry is prepared away from the main thread.
+        isReducedBackdrop = true,
       )
     }
 
@@ -423,7 +428,7 @@ class MainActivity : ComponentActivity() {
         playerPitchDeg = initialPitch,
         eyeHeight = initialEyeHeight,
         autoLevelPitch = initialAutoLevelPitch,
-        viewMode = initialViewMode,
+        viewMode = HomeViewMode.EASY_HOME,
       )
     }
 
@@ -808,28 +813,34 @@ class MainActivity : ComponentActivity() {
               }
             },
             onToggleViewMode = {
-              val next = if (uiState.value.viewMode == HomeViewMode.SPATIAL_3D) {
+              val next = if (requestedViewMode == HomeViewMode.SPATIAL_3D) {
                 HomeViewMode.EASY_HOME
               } else {
                 HomeViewMode.SPATIAL_3D
               }
+              requestedViewMode = next
               router.setHomeViewMode(next)
-              if (spatialRendererAvailable) renderer.setMoveInput(0f, 0f)
-              glTextureView.setPowerSaveOrThermal(
-                isPowerSave = uiState.value.powerSaveActive,
-                isThermalThrottled = uiState.value.thermalWarningLabel != null,
-                isReducedBackdrop = next == HomeViewMode.EASY_HOME,
-              )
-              glTextureView.requestWake()
-              uiState.update {
-                it.copy(
-                  viewMode = next,
-                  isRoomDockOpen = false,
-                  isMoreToolsOpen = false,
-                  isEyeLevelPanelOpen = false,
-                  searchQuery = "",
-                  statusBanner = if (next == HomeViewMode.EASY_HOME) "Easy Navigation Mode" else "Full 3D Atelier",
+              if (!sceneReady && next == HomeViewMode.SPATIAL_3D) {
+                // Do not expose an empty 3D scene while the initial geometry is still building.
+                uiState.update { it.copy(statusBanner = "3D space is preparing") }
+              } else {
+                if (spatialRendererAvailable) renderer.setMoveInput(0f, 0f)
+                glTextureView.setPowerSaveOrThermal(
+                  isPowerSave = uiState.value.powerSaveActive,
+                  isThermalThrottled = uiState.value.thermalWarningLabel != null,
+                  isReducedBackdrop = next == HomeViewMode.EASY_HOME,
                 )
+                glTextureView.requestWake()
+                uiState.update {
+                  it.copy(
+                    viewMode = next,
+                    isRoomDockOpen = false,
+                    isMoreToolsOpen = false,
+                    isEyeLevelPanelOpen = false,
+                    searchQuery = "",
+                    statusBanner = if (next == HomeViewMode.EASY_HOME) "Easy Navigation Mode" else "Full 3D Atelier",
+                  )
+                }
               }
             },
             isPinned = { appKey -> router.isPinned(appKey) },
@@ -859,6 +870,41 @@ class MainActivity : ComponentActivity() {
       )
     }
     setContentView(rootContainer)
+
+    // Only navigation metadata is needed to compose the 2D launcher. Build the
+    // room architecture, stations and collision indexes off the UI thread.
+    lifecycleScope.launch {
+      val completedBaseWorld = withContext(Dispatchers.Default) {
+        AtelierWorldConfig.completeScene(baseWorld)
+      }
+      if (isFinishing || isDestroyed) return@launch
+
+      baseWorld = completedBaseWorld
+      // Read customizations at completion time so edits made while loading are retained.
+      world = baseWorld.applyCustomizations(customizationStore.getRoomCustomizations())
+      sceneReady = true
+
+      val latestState = uiState.value
+      val activeStations = world.stations + latestState.activeStations.filter { it.isDynamicSocket }
+      val updatedCurrentZone = world.zones.firstOrNull { it.id == latestState.currentZone?.id }
+        ?: world.zones.firstOrNull()
+      uiState.update {
+        it.copy(
+          viewMode = requestedViewMode,
+          currentZone = updatedCurrentZone,
+          activeStations = activeStations,
+          appToStationMap = computeAppToStationMap(activeStations, it.installedApps),
+          zoneAppCounts = computeZoneAppCounts(activeStations, it.installedApps),
+        )
+      }
+      if (spatialRendererAvailable) renderer.updateWorldGeometry(world)
+      glTextureView.setPowerSaveOrThermal(
+        isPowerSave = uiState.value.powerSaveActive,
+        isThermalThrottled = uiState.value.thermalWarningLabel != null,
+        isReducedBackdrop = requestedViewMode == HomeViewMode.EASY_HOME,
+      )
+      glTextureView.requestWake()
+    }
   }
 
   override fun onNewIntent(intent: Intent) {

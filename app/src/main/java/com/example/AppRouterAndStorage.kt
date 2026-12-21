@@ -334,23 +334,31 @@ class AppRouterAndStorage(
    * Call from a background dispatcher; the decoded bitmap is held in a small byte-bounded LRU.
    */
   fun loadAppIconBitmap(app: LaunchableApp): Bitmap? {
-    // Visible surfaces can request the same icon concurrently (for example,
-    // the drawer and station picker). Coalesce those requests per app without
-    // serializing unrelated icons behind one global Binder-call lock.
+    // Visible surfaces can request the same icon concurrently. Coalesce only
+    // identical app requests, leaving unrelated icon decodes independent.
     val keyLock = synchronized(iconLock) {
       iconLoadLocks.getOrPut(app.key) { Any() }
     }
 
-    return synchronized(keyLock) keyLockBlock@{
-      val snapshot = synchronized(iconLock) snapshotBlock@{
-        iconCache.get(app.key)?.let { return@snapshotBlock it }
-        val source = iconSources[app.key] ?: return@snapshotBlock null
-        source to iconSourceRevision
-      } ?: return@keyLockBlock null
+    return synchronized(keyLock) {
+      val snapshot: Pair<AppIconSource, Long>? = synchronized(iconLock) {
+        val cached = iconCache.get(app.key)
+        if (cached != null) {
+          null to cached
+        } else {
+          val source = iconSources[app.key]
+          if (source == null) null else source to iconSourceRevision
+        }
+      }.let { result ->
+        // Keep the cache fast path separate from the source snapshot. A
+        // cached bitmap is returned below without entering Android APIs.
+        result
+      }
 
-      val (source, revision) = snapshot
-      // LauncherActivityInfo was captured during the catalog scan. Reusing it
-      // avoids a LauncherApps.getActivityList Binder round-trip per visible icon.
+      val cached = synchronized(iconLock) { iconCache.get(app.key) }
+      if (cached != null) return@synchronized cached
+      val (source, revision) = snapshot ?: return@synchronized null
+
       val drawable = source.launcherActivityInfo?.let { info ->
         runCatching { info.getBadgedIcon(0) }.getOrNull()
       } ?: if (!source.isWorkProfile) {
@@ -359,13 +367,12 @@ class AppRouterAndStorage(
         null
       }
       val bitmap = drawable?.let { runCatching { drawableToBitmap(it) }.getOrNull() }
-        ?: return@keyLockBlock null
+        ?: return@synchronized null
 
-      // A catalog refresh can replace profile/package sources while this decode
-      // is running. Never publish an icon resolved against an obsolete snapshot.
-      synchronized(iconLock) publishBlock@{
+      // Discard work if the catalog was replaced while Android decoded it.
+      synchronized(iconLock) {
         if (iconSourceRevision != revision || iconSources[app.key] != source) {
-          return@publishBlock null
+          return@synchronized null
         }
         iconCache.put(app.key, bitmap)
         bitmap

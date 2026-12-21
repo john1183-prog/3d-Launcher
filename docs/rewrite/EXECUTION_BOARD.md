@@ -72,8 +72,8 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | RENDER-01 | Map CPU scene preparation, mesh generation, GL upload and render-thread ownership | DONE | Static world pipeline split into CPU preparation/direct-buffer packing and GL-context upload; dynamic socket path tracked separately |
 | RENDER-02 | Move static world CPU mesh preparation off GL thread and budget static uploads | DONE | Single-worker bounded latest-wins preparation; direct buffers built off-thread; at most 4 batches / 2 ms soft budget per frame; atomic swap only after full upload; CI #175 passed |
-| RENDER-03 | Audit render-loop allocations, state churn and idle wakeups | QUEUED | Hot-path allocation audit; render-on-demand when static; correct animation windows |
-| RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | QUEUED | Pause/resume/recreate/failure paths recover and release exactly once |
+| RENDER-03 | Audit render-loop allocations, state churn and idle wakeups | IN PROGRESS | Source scan found no direct per-frame collection/array construction in `onDrawFrame`; remaining helper calls and device allocation/frame traces still need verification |
+| RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | IN PROGRESS | Reviewed EGL retry/teardown and deferred `SurfaceTexture` release; follow-up found texture-upload bitmap cleanup paths that need `finally` protection and failure-safe replacement |
 | RENDER-05 | Benchmark equivalent GLES/Filament host variants | BLOCKED-DEVICE | Same workload, device/build metadata, repeated frame-time and memory samples |
 | RENDER-06 | Make static world mesh replacement latest-wins and context-safe | DONE | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, latest requested world retained across EGL recreation, worker release on Activity destruction; CI #175 passed |
 | RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | DONE | `46566787b1e16de8352805e183277b3bca993bd1`; dedicated bounded latest-wins worker, direct-buffer CPU batches, 4-batch/2 ms GL upload chunks, existing transactional texture replacement retained; CI #176 passed |
@@ -84,7 +84,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
-| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | QUEUED | Discoverable gestures, no system-nav conflicts, accessible equivalent actions |
+| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | Most drawer rows and system IconButtons have interactive sizing and labels; found the 20 dp pin toggle on app tiles is below target and needs a non-overlapping accessible control redesign |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity

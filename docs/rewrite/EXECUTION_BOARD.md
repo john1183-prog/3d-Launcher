@@ -52,7 +52,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 \* Instrumentation is source-verified; Macrobenchmark and physical-device capture remain blocked until device access.
 
-### Current startup implementation under verification
+### Verified startup implementation
 
 - `AtelierWorldConfig.parseMetadata()` now parses spawn/navigation metadata without constructing room architecture, station props, socket rails or collision indexes.
 - `AtelierWorldConfig.completeScene()` builds those scene structures separately; the existing synchronous `parse()` API remains as a compatibility wrapper.

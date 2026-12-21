@@ -1050,10 +1050,15 @@ class GLAtelierRenderer(
         val prepared = runCatching {
           ProceduralMeshBuilder.buildStaticWorldCpuBatches(updatedWorld)
         }.getOrNull() ?: return@execute
-        if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
-          pendingWorldGeometry.set(PreparedWorldGeometry(generation, updatedWorld, prepared))
-          renderWakeCallback?.invoke()
+        val published = synchronized(worldBuildLock) {
+          if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
+            pendingWorldGeometry.set(PreparedWorldGeometry(generation, updatedWorld, prepared))
+            true
+          } else {
+            false
+          }
         }
+        if (published) renderWakeCallback?.invoke()
       }
     }
   }

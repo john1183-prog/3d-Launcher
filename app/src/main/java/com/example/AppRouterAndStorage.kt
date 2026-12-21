@@ -668,23 +668,24 @@ class AppRouterAndStorage(
   }
 
   fun launchApp(app: LaunchableApp): Boolean {
-    recordAppLaunch(app)
-
-    // Work-profile or LauncherApps aware launch
-    if (app.userHandle != null && app.isWorkProfile) {
+    // A work-profile app must only be launched through LauncherApps with its
+    // exact UserHandle. Falling back to PackageManager would cross profile
+    // boundaries and could launch the personal copy of the same package.
+    if (app.isWorkProfile) {
+      val userHandle = app.userHandle ?: return false
       val launcherApps = context.getSystemService(Context.LAUNCHER_APPS_SERVICE) as? LauncherApps
-      if (launcherApps != null) {
-        val ok = runCatching {
-          launcherApps.startMainActivity(
-            ComponentName(app.packageName, app.activityName),
-            app.userHandle,
-            null,
-            null,
-          )
-          true
-        }.getOrDefault(false)
-        if (ok) return true
-      }
+        ?: return false
+      val launched = runCatching {
+        launcherApps.startMainActivity(
+          ComponentName(app.packageName, app.activityName),
+          userHandle,
+          null,
+          null,
+        )
+        true
+      }.getOrDefault(false)
+      if (launched) recordAppLaunch(app)
+      return launched
     }
 
     val intent = context.packageManager.getLaunchIntentForPackage(app.packageName)?.apply {
@@ -694,10 +695,12 @@ class AppRouterAndStorage(
       addCategory(Intent.CATEGORY_LAUNCHER)
       addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
     }
-    return runCatching {
+    val launched = runCatching {
       context.startActivity(intent)
       true
     }.getOrDefault(false)
+    if (launched) recordAppLaunch(app)
+    return launched
   }
 
   fun launchAfterBiometricConfirmation(

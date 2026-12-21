@@ -96,6 +96,7 @@ class GLAtelierRenderer(
 ) : GLSurfaceView.Renderer {
 
   @Volatile private var currentWorld: AtelierWorld = initialWorld
+  @Volatile private var requestedWorld: AtelierWorld = initialWorld
 
   private var programId = 0
   private var uMvpLoc = 0
@@ -279,7 +280,7 @@ class GLAtelierRenderer(
     if (dynamicSockets.isNotEmpty()) {
       dynamicSocketBatches = ProceduralMeshBuilder.buildDynamicSocketBatches(dynamicSockets)
     }
-    scheduleStaticWorldBuild(currentWorld)
+    scheduleStaticWorldBuild(requestedWorld)
     startNs = System.nanoTime()
     lastFrameNs = startNs
     lastLookInputNs = startNs
@@ -1059,6 +1060,7 @@ class GLAtelierRenderer(
   }
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
+    requestedWorld = updatedWorld
     scheduleStaticWorldBuild(updatedWorld)
   }
 

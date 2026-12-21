@@ -192,6 +192,7 @@ class GLAtelierRenderer(
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
   @Volatile private var renderWakeCallback: (() -> Unit)? = null
+  @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
 
   private var lastReportedPropId: String? = "__init__"
@@ -311,7 +312,7 @@ class GLAtelierRenderer(
           Trace.endSection()
         }
       }.onSuccess { replacement ->
-        synchronized(worldBuildLock) {
+        val committed = synchronized(worldBuildLock) {
           if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
             val previous = staticBatches
             staticBatches = replacement
@@ -319,10 +320,13 @@ class GLAtelierRenderer(
             mergedStations = preparedWorld.world.stations + dynamicSockets
             ProceduralMeshBuilder.deleteBatches(previous)
             updateCenterGaze()
+            true
           } else {
             ProceduralMeshBuilder.deleteBatches(replacement)
+            false
           }
         }
+        if (committed) worldGeometryReadyCallback?.invoke()
       }
     }
 
@@ -1037,6 +1041,10 @@ class GLAtelierRenderer(
 
   fun setRenderWakeCallback(callback: (() -> Unit)?) {
     renderWakeCallback = callback
+  }
+
+  fun setWorldGeometryReadyCallback(callback: (() -> Unit)?) {
+    worldGeometryReadyCallback = callback
   }
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {

@@ -190,6 +190,7 @@ class GLAtelierRenderer(
   private val worldBuildGeneration = AtomicLong(0L)
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
+  @Volatile private var renderWakeCallback: (() -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
 
   private var lastReportedPropId: String? = "__init__"
@@ -1028,6 +1029,10 @@ class GLAtelierRenderer(
     }
   }
 
+  fun setRenderWakeCallback(callback: (() -> Unit)?) {
+    renderWakeCallback = callback
+  }
+
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
     scheduleStaticWorldBuild(updatedWorld)
   }
@@ -1047,6 +1052,7 @@ class GLAtelierRenderer(
         }.getOrNull() ?: return@execute
         if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
           pendingWorldGeometry.set(PreparedWorldGeometry(generation, updatedWorld, prepared))
+          renderWakeCallback?.invoke()
         }
       }
     }

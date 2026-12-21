@@ -1,11 +1,41 @@
 name: Build Atrium Debug APK
 
 on:
-  # Validate every development-branch update. Release branches remain PR/manual.
+  # Skip full Android builds for documentation-only commits.
   push:
     branches: ["rewrite/atrium-lightweight-v2"]
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "app/**"
+      - "renderer-bench/**"
+      - "gradle/**"
+      - "build.gradle"
+      - "build.gradle.kts"
+      - "settings.gradle"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle/libs.versions.toml"
+      - "buildSrc/**"
+      - "build-logic/**"
   pull_request:
     branches: [ main, master, "rewrite/**" ]
+    paths:
+      - ".github/workflows/build-apk.yml"
+      - "app/**"
+      - "renderer-bench/**"
+      - "gradle/**"
+      - "build.gradle"
+      - "build.gradle.kts"
+      - "settings.gradle"
+      - "settings.gradle.kts"
+      - "gradle.properties"
+      - "gradlew"
+      - "gradlew.bat"
+      - "gradle/libs.versions.toml"
+      - "buildSrc/**"
+      - "build-logic/**"
   workflow_dispatch:
 
 permissions:

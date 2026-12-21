@@ -62,7 +62,18 @@ class AtelierWorldConfigSplitTest {
       assertTrue(batch.vertexBuffer.isDirect)
       assertTrue(batch.indexBuffer.isDirect)
       assertTrue(batch.indexCount > 0)
-      assertEquals(batch.vertexBuffer.limit() * Float.SIZE_BYTES, second[index].vertexBuffer.limit() * Float.SIZE_BYTES)
+      val firstVertices = batch.vertexBuffer.asReadOnlyBuffer()
+      val secondVertices = second[index].vertexBuffer.asReadOnlyBuffer()
+      assertEquals(firstVertices.remaining(), secondVertices.remaining())
+      while (firstVertices.hasRemaining()) {
+        assertEquals(firstVertices.get(), secondVertices.get(), 0f)
+      }
+      val firstIndices = batch.indexBuffer.asReadOnlyBuffer()
+      val secondIndices = second[index].indexBuffer.asReadOnlyBuffer()
+      assertEquals(firstIndices.remaining(), secondIndices.remaining())
+      while (firstIndices.hasRemaining()) {
+        assertEquals(firstIndices.get().toInt(), secondIndices.get().toInt())
+      }
       assertEquals(batch.indexCount, second[index].indexCount)
       assertEquals(batch.textureKind, second[index].textureKind)
       assertEquals(batch.color, second[index].color)

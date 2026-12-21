@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
+import android.os.Trace
 import android.os.UserHandle
 import android.provider.Settings
 import android.view.View
@@ -245,7 +246,12 @@ class MainActivity : ComponentActivity() {
     super.onCreate(savedInstanceState)
     enableEdgeToEdge()
 
-    baseWorld = AtelierWorldConfig.parseMetadata()
+    Trace.beginSection("Atrium#parseMetadata")
+    baseWorld = try {
+      AtelierWorldConfig.parseMetadata()
+    } finally {
+      Trace.endSection()
+    }
     router = AppRouterAndStorage(this)
     widgetPosterStore = WidgetAndPosterStore(this)
     customizationStore = RoomCustomizationStore(this)
@@ -871,13 +877,23 @@ class MainActivity : ComponentActivity() {
         ),
       )
     }
-    setContentView(rootContainer)
+    Trace.beginSection("Atrium#setContentView")
+    try {
+      setContentView(rootContainer)
+    } finally {
+      Trace.endSection()
+    }
 
     // Only navigation metadata is needed to compose the 2D launcher. Build the
     // room architecture, stations and collision indexes off the UI thread.
     lifecycleScope.launch {
       val completedBaseWorld = withContext(Dispatchers.Default) {
-        AtelierWorldConfig.completeScene(baseWorld)
+        Trace.beginSection("Atrium#completeScene")
+        try {
+          AtelierWorldConfig.completeScene(baseWorld)
+        } finally {
+          Trace.endSection()
+        }
       }
       if (isFinishing || isDestroyed) return@launch
 

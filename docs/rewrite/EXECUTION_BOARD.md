@@ -30,7 +30,8 @@ This board records evidence, not optimism. A task is complete only when its acce
 | ID | Work | Status | Evidence |
 |---|---|---|---|
 | CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762`; CI #142 also passed after catalog changes |
-| CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; workflow syntax/trigger still requires the next code-path CI run for end-to-end confirmation |
+| CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; code-path trigger confirmed by later successful runs |
+| CI-03 | Verify startup and renderer pipeline batch | DONE | CI #175 passed on `cc5f57e152d1e03955310729239bdca016e008d8`; unit tests, launcher build, all four renderer-host builds and all six artifacts uploaded |
 | CAT-01 | Metadata-first catalog, indexed lookups and frequent-app caching | DONE* | `d28361c`, `835a931`, `1cf9894` and subsequent CI |
 | CAT-02 | Lazy bounded icon cache and launcher descriptor reuse | DONE* | `fc4205b`, `6d26d17`, `0acdee1`, `95cb4ea`, `e715167`, `43a8e30`; CI #132 passed |
 | CAT-03 | Coalesce duplicate package/profile refresh events | DONE | `a3f8e76299269aae1c308776459b18f2308d1762`; CI #138 passed |
@@ -46,7 +47,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | CAT-04 | Audit refresh single-flight state, callback threading, cancellation and lifecycle | IN PROGRESS | Source audit underway; CI #142 passed, but dedicated deterministic coalescing/cancellation tests remain outstanding |
 | CAT-05 | Verify icon-loader dispatch and profile-safe cache invalidation | QUEUED | Visible icons load off main; bounded memory; stale generations cannot publish; work-profile identity/badging preserved |
 | START-01 | Trace cold-start critical path to first interactive 2D shell | IN PROGRESS | Metadata parse and shell attachment have trace sections; real TTID/TTFD still requires Macrobenchmark/device capture |
-| START-02 | Move optional world parsing/geometry preparation off critical path where safe | IN PROGRESS | Metadata, room geometry and static mesh/direct-buffer preparation now run off main/GL threads; GL upload stays on GL owner thread; CI for latest renderer batch pending |
+| START-02 | Move optional world parsing/geometry preparation off critical path where safe | DONE | Metadata, room geometry and static mesh/direct-buffer preparation run off main/GL threads; GL upload is frame-budgeted on the GL owner thread; 2D shell remains active until complete scene publication; CI #175 passed |
 | START-03 | Add startup milestone instrumentation | DONE* | Android Trace sections distinguish metadata parse, setContentView, scene completion, CPU static-mesh preparation and GL upload; no TTID/TTFD claim or device values |
 
 \* Instrumentation is source-verified; Macrobenchmark and physical-device capture remain blocked until device access.
@@ -58,21 +59,23 @@ This board records evidence, not optimism. A task is complete only when its acce
 - `MainActivity` now creates the 2D shell with metadata first, then runs scene completion on `Dispatchers.Default`. The preferred 3D mode is restored only after the scene is ready; a user preference change while loading is retained.
 - `AtelierWorldConfigSplitTest` checks metadata deferral, equality with the legacy synchronous world, and deterministic CPU mesh output in direct buffers without a GLES context.
 - `GLAtelierRenderer` now prepares static mesh geometry and direct upload buffers on a single background worker. A one-entry discard-oldest queue and generation token prevent obsolete scene requests from accumulating or publishing over newer scenes.
-- The GL thread uploads only a complete prepared replacement, then swaps it atomically and deletes the previous GPU batches. Stale prepared results are discarded; EGL context recreation schedules a fresh build for the new context. The worker is stopped when the Activity is destroyed.
+- The GL thread uploads prepared batches incrementally, capped at four batches and a 2 ms soft budget per frame. The existing scene remains visible until every replacement batch has uploaded, then the list is swapped atomically and the previous GPU batches are deleted. Stale prepared results are discarded; EGL context recreation schedules a fresh build for the latest requested world. The worker is stopped when the Activity is destroyed.
+- The render loop sleeps while CPU preparation is in progress, wakes when prepared buffers are published, and remains active only while GL upload chunks remain. This avoids continuously rendering an empty scene while background preparation runs.
 - The 2D home remains active until a non-empty complete world has uploaded. A readiness callback then restores the requested spatial mode. The worker explicitly wakes the GL render loop when preparation completes.
 - Trace sections now separate metadata parsing, shell attachment, world completion, CPU mesh preparation and GL upload.
-- Startup split commit: `25da57d7510c65038e8b28a578172cac7c9f4e80`. Test correction: `197867d2c215ec87e7450da668d26040b7f9d80`; CI #147 passed, including unit tests and all five APK uploads. Renderer pipeline commits: `2cb87cdbb18916225031427c11b22452800b3883`, `f226002d0d2af4539ccb2c33135f51d45b65c149`, `1b1f34ed6586a0f6fa267cb8730aa14963bd506a`, `09c20dcabd9d647165f1092a68b3146f0266fa0d`, `dae0a3536a31c0d75ce5da4a5ff867f133b01ec9`, and follow-up startup/readiness/instrumentation commits. Latest code batch is awaiting CI; this is not a measured cold-start improvement yet.
+- Startup split commit: `25da57d7510c65038e8b28a578172cac7c9f4e80`. Test correction: `197867d2c215ec87e7450da668d26040b7f9d80`; CI #147 passed. Static renderer pipeline commits include `2cb87cdbb18916225031427c11b22452800b3883`, `f226002d0d2af4539ccb2c33135f51d45b65c149`, `1b1f34ed6586a0f6fa267cb8730aa14963bd506a`, `09c20dcabd9d647165f1092a68b3146f0266fa0d`, `dae0a3536a31c0d75ce5da4a5ff867f133b01ec9`, `16c7be5009dce8c386cd040981baa0cb6604c758`, and `cc5f57e152d1e03955310729239bdca016e008d8`. CI #175 passed with unit tests, launcher and four renderer-host APK builds, plus all six artifacts. Source-level startup work is verified; actual cold-start and frame-time improvement remains unmeasured on hardware.
 
 ## Phase B: renderer and resource efficiency
 
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
-| RENDER-01 | Map CPU scene preparation, mesh generation, GL upload and render-thread ownership | DONE* | Static pipeline split into CPU preparation/direct-buffer packing and GL-context upload; dynamic socket path remains to audit |
-| RENDER-02 | Move CPU-only mesh/texture preparation off GL thread and bound upload batches | IN PROGRESS | Static world mesh prep moved to a single-worker executor with a one-entry discard-oldest queue; upload remains transactional on GL thread; dynamic socket prep and upload budgeting remain |
+| RENDER-01 | Map CPU scene preparation, mesh generation, GL upload and render-thread ownership | DONE | Static world pipeline split into CPU preparation/direct-buffer packing and GL-context upload; dynamic socket path tracked separately |
+| RENDER-02 | Move static world CPU mesh preparation off GL thread and budget static uploads | DONE | Single-worker bounded latest-wins preparation; direct buffers built off-thread; at most 4 batches / 2 ms soft budget per frame; atomic swap only after full upload; CI #175 passed |
 | RENDER-03 | Audit render-loop allocations, state churn and idle wakeups | QUEUED | Hot-path allocation audit; render-on-demand when static; correct animation windows |
 | RENDER-04 | Verify EGL/context/surface lifecycle and partial resource cleanup | QUEUED | Pause/resume/recreate/failure paths recover and release exactly once |
 | RENDER-05 | Benchmark equivalent GLES/Filament host variants | BLOCKED-DEVICE | Same workload, device/build metadata, repeated frame-time and memory samples |
-| RENDER-06 | Make static world mesh replacement latest-wins and context-safe | IN PROGRESS | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, context recreation rebuild, worker release on Activity destruction; CI pending |
+| RENDER-06 | Make static world mesh replacement latest-wins and context-safe | DONE | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, latest requested world retained across EGL recreation, worker release on Activity destruction; CI #175 passed |
+| RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | QUEUED | Latest-wins CPU preparation, bounded upload and texture publication without changing socket slot ordering or profile/app bindings |
 
 ## Phase C: architecture and interaction
 
@@ -104,11 +107,10 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Verify the latest static-mesh pipeline CI and correct any compile/test failures.
-2. Audit renderer context-loss, detach/reattach and Activity-destruction behavior against GLTextureView lifecycle.
-3. Move dynamic socket CPU mesh preparation off the GL thread and bound any upload work only where frame safety is preserved.
-4. Complete CAT-04/CAT-05 with deterministic cancellation, coalescing and icon-loader dispatcher coverage.
-5. Add Macrobenchmark startup coverage when the project can support it; keep device-only measurements blocked until hardware is available.
+1. RENDER-07: move dynamic socket CPU mesh preparation off the GL thread without disturbing texture/app-binding transactions.
+2. Complete CAT-04/CAT-05 with deterministic cancellation, coalescing and icon-loader dispatcher coverage.
+3. Add Macrobenchmark startup coverage when the project can support it.
+4. Measure cold/warm startup, first interactive shell, first spatial frame, frame pacing, PSS and thermal behavior on target hardware; do not infer these from CI.
 
 ## Device-validation boundary
 

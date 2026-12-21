@@ -49,4 +49,23 @@ class AtelierWorldConfigSplitTest {
 
     assertEquals(synchronous, completed)
   }
+
+  @Test
+  fun cpuMeshPreparationProducesDirectBuffersWithoutGlesContext() {
+    val world = AtelierWorldConfig.completeScene(AtelierWorldConfig.parseMetadata())
+    val first = ProceduralMeshBuilder.buildStaticWorldCpuBatches(world)
+    val second = ProceduralMeshBuilder.buildStaticWorldCpuBatches(world)
+
+    assertFalse(first.isEmpty())
+    assertEquals(first.size, second.size)
+    first.forEachIndexed { index, batch ->
+      assertTrue(batch.vertexBuffer.isDirect)
+      assertTrue(batch.indexBuffer.isDirect)
+      assertTrue(batch.indexCount > 0)
+      assertEquals(batch.vertexBuffer.limit() * Float.SIZE_BYTES, second[index].vertexBuffer.limit() * Float.SIZE_BYTES)
+      assertEquals(batch.indexCount, second[index].indexCount)
+      assertEquals(batch.textureKind, second[index].textureKind)
+      assertEquals(batch.color, second[index].color)
+    }
+  }
 }

@@ -171,19 +171,19 @@ class WidgetAndPosterStore(
       while (maxDim / sample > 768) sample *= 2
 
       val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-      var decoded: Bitmap? = context.contentResolver.openInputStream(uri)?.use { stream ->
+      val sourceBitmap = context.contentResolver.openInputStream(uri)?.use { stream ->
         BitmapFactory.decodeStream(stream, null, decodeOpts)
       } ?: return null
       var finalBitmap: Bitmap? = null
       var outFile: File? = null
       try {
-        val scale = minOf(512f / decoded.width, 512f / decoded.height, 1f)
-        val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
-        val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
-        finalBitmap = if (targetW != decoded.width || targetH != decoded.height) {
-          Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        val scale = minOf(512f / sourceBitmap.width, 512f / sourceBitmap.height, 1f)
+        val targetW = (sourceBitmap.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (sourceBitmap.height * scale).toInt().coerceAtLeast(1)
+        finalBitmap = if (targetW != sourceBitmap.width || targetH != sourceBitmap.height) {
+          Bitmap.createScaledBitmap(sourceBitmap, targetW, targetH, true)
         } else {
-          decoded
+          sourceBitmap
         }
 
         val fileName = "${propId}_${System.currentTimeMillis()}.jpg"
@@ -204,7 +204,7 @@ class WidgetAndPosterStore(
         throw error
       } finally {
         finalBitmap?.recycle()
-        if (decoded !== finalBitmap) decoded?.recycle()
+        if (sourceBitmap !== finalBitmap) sourceBitmap.recycle()
       }
     }.getOrNull()
   }

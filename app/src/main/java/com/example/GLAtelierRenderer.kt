@@ -304,15 +304,17 @@ class GLAtelierRenderer(
       runCatching {
         ProceduralMeshBuilder.uploadPreparedBatches(preparedWorld.batches)
       }.onSuccess { replacement ->
-        if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
-          val previous = staticBatches
-          staticBatches = replacement
-          currentWorld = preparedWorld.world
-          mergedStations = preparedWorld.world.stations + dynamicSockets
-          ProceduralMeshBuilder.deleteBatches(previous)
-          updateCenterGaze()
-        } else {
-          ProceduralMeshBuilder.deleteBatches(replacement)
+        synchronized(worldBuildLock) {
+          if (preparedWorld.generation == worldBuildGeneration.get() && !rendererReleased.get()) {
+            val previous = staticBatches
+            staticBatches = replacement
+            currentWorld = preparedWorld.world
+            mergedStations = preparedWorld.world.stations + dynamicSockets
+            ProceduralMeshBuilder.deleteBatches(previous)
+            updateCenterGaze()
+          } else {
+            ProceduralMeshBuilder.deleteBatches(replacement)
+          }
         }
       }
     }

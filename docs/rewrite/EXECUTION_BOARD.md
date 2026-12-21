@@ -55,7 +55,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 - `AtelierWorldConfig.completeScene()` builds those scene structures separately; the existing synchronous `parse()` API remains as a compatibility wrapper.
 - `MainActivity` now creates the 2D shell with metadata first, then runs scene completion on `Dispatchers.Default`. The preferred 3D mode is restored only after the scene is ready; a user preference change while loading is retained.
 - `AtelierWorldConfigSplitTest` checks metadata deferral and equality between the split and legacy synchronous world results.
-- Current implementation commit: `25da57d7510c65038e8b28a578172cac7c9f4e80`. CI #146 is running. This is source-level critical-path work, not a measured cold-start improvement yet.
+- Implementation commit: `25da57d7510c65038e8b28a578172cac7c9f4e80`. CI #146 failed because new JVM tests used Android's unmocked `org.json.JSONObject`; production Kotlin compilation succeeded, but 2 tests failed before exercising parsing. Test class now uses the repository's existing Robolectric dependency (`197867d2c215ec87e7450da668d26040b7f9d80`); CI #147 is queued. This is source-level critical-path work, not a measured cold-start improvement yet.
 
 ## Phase B: renderer and resource efficiency
 

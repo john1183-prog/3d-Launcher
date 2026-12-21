@@ -179,11 +179,6 @@ class GLAtelierRenderer(
   private var lastLookInputNs: Long = 0L
   private val restingPitchDeg: Float = -4.0f
 
-  private companion object {
-    const val MAX_STATIC_BATCHES_PER_FRAME = 4
-    const val MAX_STATIC_UPLOAD_BUDGET_NS = 2_000_000L
-  }
-
   private val glActions = ConcurrentLinkedQueue<() -> Unit>()
 
   private data class PreparedWorldGeometry(
@@ -1308,6 +1303,9 @@ class GLAtelierRenderer(
   }
 
   companion object {
+    private const val MAX_STATIC_BATCHES_PER_FRAME = 4
+    private const val MAX_STATIC_UPLOAD_BUDGET_NS = 2_000_000L
+
     /**
      * Scopes live music conduit & accent illumination strictly to Acoustics Studio and Ship Deck.
      */

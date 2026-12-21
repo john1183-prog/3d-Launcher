@@ -10,6 +10,24 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+data class PreparedMeshBatch(
+  val vertexBuffer: FloatBuffer,
+  val indexBuffer: ShortBuffer,
+  val indexCount: Int,
+  val color: Int,
+  val textureKind: TextureKind,
+  val baseEmissive: Float,
+  val propId: String?,
+  val isConduit: Boolean,
+  val isSkyGlass: Boolean,
+  val isAiCrystal: Boolean,
+  val isSocialAccent: Boolean,
+  val isDynamicSocket: Boolean,
+  val isAcousticAccent: Boolean,
+  val isShadowQuad: Boolean,
+  val zoneId: String?,
+)
+
 data class MeshBatch(
   val vaoId: Int,
   val vboId: Int,
@@ -304,7 +322,10 @@ object ProceduralMeshBuilder {
     val zoneId: String?,
   )
 
-  fun buildStaticWorldBatches(world: AtelierWorld): List<MeshBatch> {
+  fun buildStaticWorldBatches(world: AtelierWorld): List<MeshBatch> =
+    uploadPreparedBatches(buildStaticWorldCpuBatches(world))
+
+  fun buildStaticWorldCpuBatches(world: AtelierWorld): List<PreparedMeshBatch> {
     val buckets = LinkedHashMap<BatchKey, GeometryAccumulator>()
     val shadowAcc = GeometryAccumulator()
     val zonesById = world.zones.associateBy { it.id }
@@ -443,15 +464,15 @@ object ProceduralMeshBuilder {
       }
     }
 
-    val batches = ArrayList<MeshBatch>(buckets.size + 1)
+    val batches = ArrayList<PreparedMeshBatch>(buckets.size + 1)
     try {
       for ((key, acc) in buckets) {
         if (acc.indices.size == 0) continue
-        batches.add(uploadBatch(key, acc))
+        batches.add(prepareBatch(key, acc))
       }
       if (shadowAcc.indices.size > 0) {
         batches.add(
-          uploadBatch(
+          prepareBatch(
             BatchKey(
               propId = null,
               textureKind = TextureKind.SOLID,
@@ -472,7 +493,6 @@ object ProceduralMeshBuilder {
       }
       return batches
     } catch (failure: Throwable) {
-      deleteBatches(batches)
       throw failure
     }
   }
@@ -521,9 +541,63 @@ object ProceduralMeshBuilder {
     GLES30.glDeleteBuffers(buffers.size, buffers, 0)
   }
 
-  private fun uploadBatch(key: BatchKey, acc: GeometryAccumulator): MeshBatch {
+  private fun uploadBatch(key: BatchKey, acc: GeometryAccumulator): MeshBatch =
+    uploadPreparedBatch(prepareBatch(key, acc))
+
+  private fun prepareBatch(key: BatchKey, acc: GeometryAccumulator): PreparedMeshBatch {
     val vertexFloatCount = acc.vertices.size
     val indexCount = acc.indices.size
+    val vertexBuffer = ByteBuffer
+      .allocateDirect(vertexFloatCount * Float.SIZE_BYTES)
+      .order(ByteOrder.nativeOrder())
+      .asFloatBuffer()
+      .apply {
+        put(acc.vertices.values, 0, vertexFloatCount)
+        position(0)
+      }
+    val indexBuffer = ByteBuffer
+      .allocateDirect(indexCount * Short.SIZE_BYTES)
+      .order(ByteOrder.nativeOrder())
+      .asShortBuffer()
+      .apply {
+        put(acc.indices.values, 0, indexCount)
+        position(0)
+      }
+    return PreparedMeshBatch(
+      vertexBuffer = vertexBuffer,
+      indexBuffer = indexBuffer,
+      indexCount = indexCount,
+      color = key.color,
+      textureKind = key.textureKind,
+      baseEmissive = key.baseEmissive,
+      propId = key.propId,
+      isConduit = key.isConduit,
+      isSkyGlass = key.isSkyGlass,
+      isAiCrystal = key.isAiCrystal,
+      isSocialAccent = key.isSocialAccent,
+      isDynamicSocket = key.isDynamicSocket,
+      isAcousticAccent = key.isAcousticAccent,
+      isShadowQuad = key.isShadowQuad,
+      zoneId = key.zoneId,
+    )
+  }
+
+  fun uploadPreparedBatches(prepared: List<PreparedMeshBatch>): List<MeshBatch> {
+    val uploaded = ArrayList<MeshBatch>(prepared.size)
+    try {
+      for (batch in prepared) uploaded.add(uploadPreparedBatch(batch))
+      return uploaded
+    } catch (failure: Throwable) {
+      deleteBatches(uploaded)
+      throw failure
+    }
+  }
+
+  private fun uploadPreparedBatch(batch: PreparedMeshBatch): MeshBatch {
+    val vertexBuffer = batch.vertexBuffer.apply { position(0) }
+    val indexBuffer = batch.indexBuffer.apply { position(0) }
+    val vertexByteCount = vertexBuffer.limit() * Float.SIZE_BYTES
+    val indexByteCount = batch.indexCount * Short.SIZE_BYTES
     val vao = IntArray(1)
     val buffers = IntArray(2)
     GLES30.glGenVertexArrays(1, vao, 0)
@@ -538,60 +612,25 @@ object ProceduralMeshBuilder {
       check(vboId != 0) { "Unable to allocate GLES vertex buffer" }
       check(iboId != 0) { "Unable to allocate GLES index buffer" }
 
-      val vertexBuffer: FloatBuffer = ByteBuffer
-        .allocateDirect(vertexFloatCount * Float.SIZE_BYTES)
-        .order(ByteOrder.nativeOrder())
-        .asFloatBuffer()
-        .apply {
-          put(acc.vertices.values, 0, vertexFloatCount)
-          position(0)
-        }
-
-      val indexBuffer: ShortBuffer = ByteBuffer
-        .allocateDirect(indexCount * Short.SIZE_BYTES)
-        .order(ByteOrder.nativeOrder())
-        .asShortBuffer()
-        .apply {
-          put(acc.indices.values, 0, indexCount)
-          position(0)
-        }
-
       GLES30.glBindVertexArray(vaoId)
-
       GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, vboId)
-      GLES30.glBufferData(
-        GLES30.GL_ARRAY_BUFFER,
-        vertexFloatCount * Float.SIZE_BYTES,
-        vertexBuffer,
-        GLES30.GL_STATIC_DRAW,
-      )
-
+      GLES30.glBufferData(GLES30.GL_ARRAY_BUFFER, vertexByteCount, vertexBuffer, GLES30.GL_STATIC_DRAW)
       GLES30.glBindBuffer(GLES30.GL_ELEMENT_ARRAY_BUFFER, iboId)
-      GLES30.glBufferData(
-        GLES30.GL_ELEMENT_ARRAY_BUFFER,
-        indexCount * Short.SIZE_BYTES,
-        indexBuffer,
-        GLES30.GL_STATIC_DRAW,
-      )
+      GLES30.glBufferData(GLES30.GL_ELEMENT_ARRAY_BUFFER, indexByteCount, indexBuffer, GLES30.GL_STATIC_DRAW)
 
       val stride = FLOATS_PER_VERTEX * 4
       GLES30.glEnableVertexAttribArray(0)
       GLES30.glVertexAttribPointer(0, 3, GLES30.GL_FLOAT, false, stride, 0)
-
       GLES30.glEnableVertexAttribArray(1)
       GLES30.glVertexAttribPointer(1, 3, GLES30.GL_FLOAT, false, stride, 3 * 4)
-
       GLES30.glEnableVertexAttribArray(2)
       GLES30.glVertexAttribPointer(2, 2, GLES30.GL_FLOAT, false, stride, 6 * 4)
     } catch (error: Throwable) {
-      // A partially-created batch must not leak GPU handles when allocation or upload fails.
       GLES30.glBindVertexArray(0)
       GLES30.glBindBuffer(GLES30.GL_ARRAY_BUFFER, 0)
       if (vaoId != 0) GLES30.glDeleteVertexArrays(1, intArrayOf(vaoId), 0)
       val allocatedBuffers = intArrayOf(vboId, iboId).filter { it != 0 }.toIntArray()
-      if (allocatedBuffers.isNotEmpty()) {
-        GLES30.glDeleteBuffers(allocatedBuffers.size, allocatedBuffers, 0)
-      }
+      if (allocatedBuffers.isNotEmpty()) GLES30.glDeleteBuffers(allocatedBuffers.size, allocatedBuffers, 0)
       throw error
     } finally {
       GLES30.glBindVertexArray(0)
@@ -602,19 +641,19 @@ object ProceduralMeshBuilder {
       vaoId = vaoId,
       vboId = vboId,
       iboId = iboId,
-      indexCount = indexCount,
-      color = key.color,
-      textureKind = key.textureKind,
-      baseEmissive = key.baseEmissive,
-      propId = key.propId,
-      isConduit = key.isConduit,
-      isSkyGlass = key.isSkyGlass,
-      isAiCrystal = key.isAiCrystal,
-      isSocialAccent = key.isSocialAccent,
-      isDynamicSocket = key.isDynamicSocket,
-      isAcousticAccent = key.isAcousticAccent,
-      isShadowQuad = key.isShadowQuad,
-      zoneId = key.zoneId,
+      indexCount = batch.indexCount,
+      color = batch.color,
+      textureKind = batch.textureKind,
+      baseEmissive = batch.baseEmissive,
+      propId = batch.propId,
+      isConduit = batch.isConduit,
+      isSkyGlass = batch.isSkyGlass,
+      isAiCrystal = batch.isAiCrystal,
+      isSocialAccent = batch.isSocialAccent,
+      isDynamicSocket = batch.isDynamicSocket,
+      isAcousticAccent = batch.isAcousticAccent,
+      isShadowQuad = batch.isShadowQuad,
+      zoneId = batch.zoneId,
     )
   }
 }

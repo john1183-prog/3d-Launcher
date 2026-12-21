@@ -296,10 +296,10 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("drawer_search_input").performTextInput("Notes")
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("app_tile_com.example.notes").assertIsDisplayed()
-    // The tile contains a separate 44 dp pin target below the icon; bind from the icon.
-    composeTestRule.onNodeWithTag("app_icon_com.example.notes")
-      .assertIsDisplayed()
-      .performTouchInput { longClick() }
+    // The tile's geometric center is now the separate pin target below the icon.
+    // Long-press within the 52 dp icon region to exercise app binding, not pinning.
+    composeTestRule.onNodeWithTag("app_tile_com.example.notes")
+      .performTouchInput { longClick(androidx.compose.ui.geometry.Offset(size.width / 2f, 32.dp.toPx())) }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("prop_binding_dialog").assertIsDisplayed()
     composeTestRule.onNodeWithTag("prop_binding_list")

@@ -188,6 +188,7 @@ class GLAtelierRenderer(
     Thread(task, "Atrium-Mesh-Prep").apply { isDaemon = true }
   }
   private val worldBuildGeneration = AtomicLong(0L)
+  private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
   private val rendererReleased = AtomicBoolean(false)
 
@@ -1031,8 +1032,11 @@ class GLAtelierRenderer(
 
   private fun scheduleStaticWorldBuild(updatedWorld: AtelierWorld) {
     if (rendererReleased.get()) return
-    val generation = worldBuildGeneration.incrementAndGet()
-    pendingWorldGeometry.set(null)
+    val generation = synchronized(worldBuildLock) {
+      if (rendererReleased.get()) return
+      pendingWorldGeometry.set(null)
+      worldBuildGeneration.incrementAndGet()
+    }
     runCatching {
       worldBuildExecutor.execute {
         if (rendererReleased.get() || generation != worldBuildGeneration.get()) return@execute
@@ -1047,9 +1051,11 @@ class GLAtelierRenderer(
   }
 
   fun release() {
-    if (!rendererReleased.compareAndSet(false, true)) return
-    worldBuildGeneration.incrementAndGet()
-    pendingWorldGeometry.set(null)
+    synchronized(worldBuildLock) {
+      if (!rendererReleased.compareAndSet(false, true)) return
+      worldBuildGeneration.incrementAndGet()
+      pendingWorldGeometry.set(null)
+    }
     worldBuildExecutor.shutdownNow()
   }
 

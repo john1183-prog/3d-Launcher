@@ -988,6 +988,11 @@ class MainActivity : ComponentActivity() {
     super.onStop()
   }
 
+  override fun onDestroy() {
+    if (::renderer.isInitialized) renderer.release()
+    super.onDestroy()
+  }
+
   override fun onTrimMemory(level: Int) {
     super.onTrimMemory(level)
     if (level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||

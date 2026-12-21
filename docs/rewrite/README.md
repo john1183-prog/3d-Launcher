@@ -13,6 +13,7 @@ This directory is the product and engineering source of truth for the lightweigh
 - [Baseline audit](BASELINE_AUDIT.md): verified source findings, risks and unmeasured items.
 - [Renderer spike plan](RENDERER_SPIKE_PLAN.md): isolated prototype design and measurement protocol.
 - [Rewrite roadmap](ROADMAP.md): staged implementation, verification and handoff protocol.
+- [Execution board](EXECUTION_BOARD.md): live task queue, status, acceptance criteria, commit/CI evidence and device-only blockers.
 
 ## Current baseline
 - Repository: `john1183-prog/3d-Launcher`

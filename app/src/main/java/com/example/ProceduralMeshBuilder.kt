@@ -497,36 +497,39 @@ object ProceduralMeshBuilder {
     }
   }
 
-  fun buildDynamicSocketBatches(sockets: List<StationProp>): List<MeshBatch> {
-    val batches = ArrayList<MeshBatch>(sockets.size)
-    try {
-      for (socket in sockets) {
-        for (part in socket.parts) {
-          val acc = GeometryAccumulator()
-          acc.addBox(part, isTiledSurface = false)
-          val key = BatchKey(
-            propId = socket.id,
-            textureKind = part.texture,
-            color = part.color,
-            baseEmissive = part.emissive,
-            isConduit = false,
-            isSkyGlass = false,
-            isAiCrystal = false,
-            isSocialAccent = false,
-            isDynamicSocket = true,
-            isAcousticAccent = false,
-            isShadowQuad = false,
-            zoneId = socket.zoneId,
-          )
-          batches.add(uploadBatch(key, acc))
-        }
+  /**
+   * Builds dynamic socket geometry and direct upload buffers without touching GLES.
+   * The returned batches are safe to create on a worker and must be uploaded on the GL thread.
+   */
+  fun buildDynamicSocketCpuBatches(sockets: List<StationProp>): List<PreparedMeshBatch> {
+    val batches = ArrayList<PreparedMeshBatch>(sockets.sumOf { it.parts.size })
+    for (socket in sockets) {
+      for (part in socket.parts) {
+        val acc = GeometryAccumulator()
+        acc.addBox(part, isTiledSurface = false)
+        val key = BatchKey(
+          propId = socket.id,
+          textureKind = part.texture,
+          color = part.color,
+          baseEmissive = part.emissive,
+          isConduit = false,
+          isSkyGlass = false,
+          isAiCrystal = false,
+          isSocialAccent = false,
+          isDynamicSocket = true,
+          isAcousticAccent = false,
+          isShadowQuad = false,
+          zoneId = socket.zoneId,
+        )
+        batches.add(prepareBatch(key, acc))
       }
-      return batches
-    } catch (failure: Throwable) {
-      deleteBatches(batches)
-      throw failure
     }
+    return batches
   }
+
+  /** Compatibility wrapper for callers that already own a current GLES context. */
+  fun buildDynamicSocketBatches(sockets: List<StationProp>): List<MeshBatch> =
+    uploadPreparedBatches(buildDynamicSocketCpuBatches(sockets))
 
   fun deleteBatches(batches: List<MeshBatch>) {
     if (batches.isEmpty()) return

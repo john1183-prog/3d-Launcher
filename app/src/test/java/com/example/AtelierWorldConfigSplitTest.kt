@@ -51,6 +51,25 @@ class AtelierWorldConfigSplitTest {
   }
 
   @Test
+  fun dynamicSocketCpuPreparationProducesDirectBuffersWithoutGlesContext() {
+    val world = AtelierWorldConfig.completeScene(AtelierWorldConfig.parseMetadata())
+    val source = world.stations.first { it.parts.isNotEmpty() }
+    val socket = source.copy(isDynamicSocket = true)
+
+    val prepared = ProceduralMeshBuilder.buildDynamicSocketCpuBatches(listOf(socket))
+
+    assertFalse(prepared.isEmpty())
+    prepared.forEach { batch ->
+      assertTrue(batch.vertexBuffer.isDirect)
+      assertTrue(batch.indexBuffer.isDirect)
+      assertTrue(batch.indexCount > 0)
+      assertTrue(batch.isDynamicSocket)
+      assertEquals(socket.id, batch.propId)
+      assertEquals(socket.zoneId, batch.zoneId)
+    }
+  }
+
+  @Test
   fun cpuMeshPreparationProducesDirectBuffersWithoutGlesContext() {
     val world = AtelierWorldConfig.completeScene(AtelierWorldConfig.parseMetadata())
     val first = ProceduralMeshBuilder.buildStaticWorldCpuBatches(world)

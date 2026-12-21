@@ -187,6 +187,19 @@ class GLAtelierRenderer(
     val batches: List<PreparedMeshBatch>,
   )
 
+  private data class PreparedDynamicSocketGeometry(
+    val generation: Long,
+    val sockets: List<StationProp>,
+    val visuals: List<SocketVisualSlot>,
+    val batches: List<PreparedMeshBatch>,
+  )
+
+  private class PendingDynamicSocketUpload(
+    val prepared: PreparedDynamicSocketGeometry,
+    val uploaded: ArrayList<MeshBatch> = ArrayList(prepared.batches.size),
+    var nextBatchIndex: Int = 0,
+  )
+
   private class PendingWorldUpload(
     val prepared: PreparedWorldGeometry,
     val uploaded: ArrayList<MeshBatch> = ArrayList(prepared.batches.size),
@@ -208,6 +221,24 @@ class GLAtelierRenderer(
   private val worldBuildLock = Any()
   private val pendingWorldGeometry = AtomicReference<PreparedWorldGeometry?>(null)
   private var pendingWorldUpload: PendingWorldUpload? = null // GL-thread owned
+
+  // Dynamic socket geometry uses its own bounded latest-wins worker. Texture
+  // generation/upload remains on the GL thread and is committed with the mesh.
+  private val dynamicSocketBuildExecutor = ThreadPoolExecutor(
+    1,
+    1,
+    0L,
+    TimeUnit.MILLISECONDS,
+    ArrayBlockingQueue(1),
+    { task -> Thread(task, "Atrium-Socket-Mesh-Prep").apply { isDaemon = true } },
+    ThreadPoolExecutor.DiscardOldestPolicy(),
+  )
+  private val dynamicSocketBuildGeneration = AtomicLong(0L)
+  private val dynamicSocketBuildLock = Any()
+  private val pendingDynamicSocketGeometry = AtomicReference<PreparedDynamicSocketGeometry?>(null)
+  @Volatile private var requestedDynamicSockets: Pair<List<StationProp>, List<SocketVisualSlot>> =
+    emptyList<StationProp>() to emptyList()
+  private var pendingDynamicSocketUpload: PendingDynamicSocketUpload? = null // GL-thread owned
   @Volatile private var renderWakeCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
@@ -235,7 +266,6 @@ class GLAtelierRenderer(
   )
   @Volatile private var pendingHaloSlots: List<HaloVisualSlot>? = null
   @Volatile private var pendingArrival: ArrivalVisualPayload? = null
-  @Volatile private var pendingDynamicSockets: Pair<List<StationProp>, List<SocketVisualSlot>>? = null
   @Volatile private var pendingAiCrystals: List<AiCrystalVisualSlot>? = null
   @Volatile private var lastAiCrystalSlots: List<AiCrystalVisualSlot>? = null
   @Volatile private var pendingWallWidgets: WallWidgetRenderPayload? = null
@@ -282,12 +312,12 @@ class GLAtelierRenderer(
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
     pendingWorldUpload = null
+    pendingDynamicSocketUpload = null
+    pendingDynamicSocketGeometry.set(null)
     textureAtlas.initStaticTextures()
     lastAiCrystalSlots?.let { pendingAiCrystals = it }
     lastDoorBadges?.let { pendingDoorBadges = it }
-    if (dynamicSockets.isNotEmpty()) {
-      dynamicSocketBatches = ProceduralMeshBuilder.buildDynamicSocketBatches(dynamicSockets)
-    }
+    scheduleDynamicSocketBuild(requestedDynamicSockets)
     scheduleStaticWorldBuild(requestedWorld)
     startNs = System.nanoTime()
     lastFrameNs = startNs
@@ -379,6 +409,72 @@ class GLAtelierRenderer(
       }
     }
 
+    // Dynamic socket CPU geometry is prepared by its worker. GLES allocation,
+    // upload and texture replacement stay on this GL thread. Keep the previous
+    // mesh and texture set visible until the complete replacement is ready.
+    val newlyPreparedSockets = pendingDynamicSocketGeometry.getAndSet(null)
+    if (newlyPreparedSockets != null &&
+      !rendererReleased.get() &&
+      newlyPreparedSockets.generation == dynamicSocketBuildGeneration.get()
+    ) {
+      pendingDynamicSocketUpload?.let { ProceduralMeshBuilder.deleteBatches(it.uploaded) }
+      pendingDynamicSocketUpload = PendingDynamicSocketUpload(newlyPreparedSockets)
+    }
+
+    val socketUpload = pendingDynamicSocketUpload
+    if (socketUpload != null) {
+      val generation = socketUpload.prepared.generation
+      if (rendererReleased.get() || generation != dynamicSocketBuildGeneration.get()) {
+        ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
+        pendingDynamicSocketUpload = null
+      } else {
+        Trace.beginSection("Atrium#uploadDynamicSocketMeshChunk")
+        try {
+          val chunkStartNs = System.nanoTime()
+          var uploadedThisFrame = 0
+          while (
+            socketUpload.nextBatchIndex < socketUpload.prepared.batches.size &&
+            uploadedThisFrame < MAX_STATIC_BATCHES_PER_FRAME &&
+            (uploadedThisFrame == 0 || System.nanoTime() - chunkStartNs < MAX_STATIC_UPLOAD_BUDGET_NS)
+          ) {
+            socketUpload.uploaded.add(
+              ProceduralMeshBuilder.uploadPreparedBatch(
+                socketUpload.prepared.batches[socketUpload.nextBatchIndex]
+              )
+            )
+            socketUpload.nextBatchIndex++
+            uploadedThisFrame++
+          }
+        } catch (failure: Throwable) {
+          ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
+          pendingDynamicSocketUpload = null
+          Log.e("AtriumRenderer", "Dynamic socket GPU mesh upload failed", failure)
+        } finally {
+          Trace.endSection()
+        }
+
+        if (pendingDynamicSocketUpload === socketUpload &&
+          socketUpload.nextBatchIndex >= socketUpload.prepared.batches.size
+        ) {
+          try {
+            // This API stages all replacement textures and only swaps its map
+            // after every texture upload succeeds.
+            textureAtlas.updateDynamicSocketTextures(socketUpload.prepared.visuals)
+            val previous = dynamicSocketBatches
+            dynamicSocketBatches = socketUpload.uploaded
+            dynamicSockets = socketUpload.prepared.sockets
+            mergedStations = currentWorld.stations + dynamicSockets
+            ProceduralMeshBuilder.deleteBatches(previous)
+          } catch (failure: Throwable) {
+            ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
+            Log.e("AtriumRenderer", "Dynamic socket texture transaction failed", failure)
+          } finally {
+            pendingDynamicSocketUpload = null
+          }
+        }
+      }
+    }
+
     val targetAudioLevel = if (isAudioPlaying) 1.0f else 0f
     val audioRate = if (isAudioPlaying) 7.5f else 3.8f
     smoothedAudioLevel += (targetAudioLevel - smoothedAudioLevel) * (1f - exp(-audioRate * dt))
@@ -419,24 +515,6 @@ class GLAtelierRenderer(
         val arr = pendingArrival!!
         pendingArrival = null
         textureAtlas.updateArrivalTrayTexture(arr.appName, arr.iconBitmap)
-      }
-      pendingDynamicSockets != null -> {
-        val (sockets, visuals) = pendingDynamicSockets!!
-        pendingDynamicSockets = null
-        // Prepare both GPU resources before publishing either replacement.
-        // If texture upload fails, discard the new mesh and keep the old scene intact.
-        val replacement = ProceduralMeshBuilder.buildDynamicSocketBatches(sockets)
-        try {
-          textureAtlas.updateDynamicSocketTextures(visuals)
-        } catch (failure: Throwable) {
-          ProceduralMeshBuilder.deleteBatches(replacement)
-          throw failure
-        }
-        val previous = dynamicSocketBatches
-        dynamicSocketBatches = replacement
-        dynamicSockets = sockets
-        mergedStations = currentWorld.stations + sockets
-        ProceduralMeshBuilder.deleteBatches(previous)
       }
       pendingAiCrystals != null -> {
         val crystals = pendingAiCrystals!!
@@ -871,11 +949,13 @@ class GLAtelierRenderer(
     val nowNs = System.nanoTime()
     if ((nowNs - lastWakeEventNs) < 1_800_000_000L) return true
     if (glActions.isNotEmpty()) return true
-    if (pendingWorldUpload != null || pendingWorldGeometry.get() != null) return true
+    if (pendingWorldUpload != null || pendingWorldGeometry.get() != null ||
+      pendingDynamicSocketUpload != null || pendingDynamicSocketGeometry.get() != null
+    ) return true
     if (abs(moveForwardInput) > 0.01f || abs(moveStrafeInput) > 0.01f) return true
     if (waypointQueue.isNotEmpty() || focusGlideTarget != null || autoAlignActive || isAutoStairActive) return true
     if (pendingTelemetry != null || pendingHaloSlots != null || pendingArrival != null ||
-      pendingDynamicSockets != null || pendingAiCrystals != null || pendingDoorBadges != null ||
+      pendingAiCrystals != null || pendingDoorBadges != null ||
       pendingWallWidgets != null || pendingWallPosters != null
     ) return true
     if (smoothedAudioLevel > 0.015f && isAudioReactiveZone(currentZone?.id)) return true
@@ -1135,13 +1215,59 @@ class GLAtelierRenderer(
     }
   }
 
+  private fun scheduleDynamicSocketBuild(
+    payload: Pair<List<StationProp>, List<SocketVisualSlot>>,
+  ) {
+    if (rendererReleased.get()) return
+    val generation = synchronized(dynamicSocketBuildLock) {
+      if (rendererReleased.get()) return
+      pendingDynamicSocketGeometry.set(null)
+      dynamicSocketBuildGeneration.incrementAndGet()
+    }
+    runCatching {
+      dynamicSocketBuildExecutor.execute {
+        if (rendererReleased.get() || generation != dynamicSocketBuildGeneration.get()) return@execute
+        val prepared = runCatching {
+          Trace.beginSection("Atrium#prepareDynamicSocketMeshes")
+          try {
+            ProceduralMeshBuilder.buildDynamicSocketCpuBatches(payload.first)
+          } finally {
+            Trace.endSection()
+          }
+        }.onFailure {
+          Log.e("AtriumRenderer", "Dynamic socket CPU preparation failed", it)
+        }.getOrNull() ?: return@execute
+        val published = synchronized(dynamicSocketBuildLock) {
+          if (!rendererReleased.get() && generation == dynamicSocketBuildGeneration.get()) {
+            pendingDynamicSocketGeometry.set(
+              PreparedDynamicSocketGeometry(generation, payload.first, payload.second, prepared)
+            )
+            true
+          } else {
+            false
+          }
+        }
+        if (published) renderWakeCallback?.invoke()
+      }
+    }.onFailure {
+      if (!rendererReleased.get()) {
+        Log.e("AtriumRenderer", "Unable to schedule dynamic socket preparation", it)
+      }
+    }
+  }
+
   fun release() {
     synchronized(worldBuildLock) {
       if (!rendererReleased.compareAndSet(false, true)) return
       worldBuildGeneration.incrementAndGet()
       pendingWorldGeometry.set(null)
     }
+    synchronized(dynamicSocketBuildLock) {
+      dynamicSocketBuildGeneration.incrementAndGet()
+      pendingDynamicSocketGeometry.set(null)
+    }
     worldBuildExecutor.shutdownNow()
+    dynamicSocketBuildExecutor.shutdownNow()
   }
 
   fun updateTelemetry(snapshot: TelemetrySnapshot) {
@@ -1157,7 +1283,9 @@ class GLAtelierRenderer(
   }
 
   fun updateDynamicSockets(sockets: List<StationProp>, visuals: List<SocketVisualSlot>) {
-    pendingDynamicSockets = sockets to visuals
+    val snapshot = sockets.toList() to visuals.toList()
+    requestedDynamicSockets = snapshot
+    scheduleDynamicSocketBuild(snapshot)
   }
 
   fun updateAiCrystals(slots: List<AiCrystalVisualSlot>) {

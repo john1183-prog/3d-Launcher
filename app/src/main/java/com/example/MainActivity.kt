@@ -585,6 +585,7 @@ class MainActivity : ComponentActivity() {
               }
             },
             onQuickCamera = { launchCameraWithFeedback() },
+            onQuickPhone = { launchPhoneWithFeedback() },
             onResetSpawn = {
               if (spatialRendererAvailable) renderer.glideToSpawn()
               glTextureView.requestWake()
@@ -1286,6 +1287,12 @@ class MainActivity : ComponentActivity() {
         widgetPosterStore.getInstalledWidgetProviders()
       }
       uiState.update { it.copy(widgetProviders = providers) }
+    }
+  }
+
+  private fun launchPhoneWithFeedback() {
+    if (!router.launchPhone()) {
+      Toast.makeText(this, "No dialer app found on this device", Toast.LENGTH_SHORT).show()
     }
   }
 

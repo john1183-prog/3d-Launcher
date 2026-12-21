@@ -5,6 +5,7 @@ import android.app.ActivityManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.net.Uri
 import android.content.IntentFilter
 import android.content.SharedPreferences
 import android.content.pm.ApplicationInfo
@@ -103,6 +104,11 @@ data class SavedCameraPose(
   val yawDeg: Float,
   val pitchDeg: Float,
 )
+
+internal fun createPhoneDialIntent(): Intent =
+  Intent(Intent.ACTION_DIAL, Uri.parse("tel:")).apply {
+    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+  }
 
 internal fun biometricConfirmationCanProceed(
   apiLevel: Int,
@@ -744,6 +750,15 @@ class AppRouterAndStorage(
         }
       },
     )
+  }
+
+  fun launchPhone(): Boolean {
+    val intent = createPhoneDialIntent()
+    if (intent.resolveActivity(context.packageManager) == null) return false
+    return runCatching {
+      context.startActivity(intent)
+      true
+    }.getOrDefault(false)
   }
 
   fun launchCamera(allApps: List<LaunchableApp>): Boolean {

@@ -1,6 +1,7 @@
 package com.example
 
 import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -39,6 +40,15 @@ class ExampleRobolectricTest {
 
   @get:Rule
   val composeTestRule = createComposeRule()
+
+  @Test
+  fun phoneQuickActionUsesSafeDialIntentWithoutCallPermission() {
+    val intent = createPhoneDialIntent()
+    assertEquals(Intent.ACTION_DIAL, intent.action)
+    assertEquals("tel", intent.data?.scheme)
+    assertTrue(intent.flags and Intent.FLAG_ACTIVITY_NEW_TASK != 0)
+    assertTrue(intent.action != Intent.ACTION_CALL)
+  }
 
   @Test
   fun iconDecodingRejectsMainThreadAndAllowsBackgroundDispatcher() {

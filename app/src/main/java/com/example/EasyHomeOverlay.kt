@@ -42,6 +42,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.Phone
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Settings
@@ -109,6 +110,7 @@ fun EasyHomeOverlay(
   onVisitStation: (StationProp) -> Unit,
   onSelectRoom: (ZoneConfig) -> Unit,
   onQuickCamera: () -> Unit,
+  onQuickPhone: () -> Unit,
   onOpenSettings: () -> Unit,
   onOpenRoomCustomizer: () -> Unit,
   onOpenWidgets: () -> Unit,
@@ -384,6 +386,9 @@ fun EasyHomeOverlay(
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
               item {
                 EasyActionChip("Camera", Icons.Filled.CameraAlt, AmberGlow, "easy_action_camera", onQuickCamera)
+              }
+              item {
+                EasyActionChip("Phone", Icons.Filled.Phone, PhosphorCyan, "easy_action_phone", onQuickPhone)
               }
               item {
                 EasyActionChip("All Apps", Icons.Filled.Apps, PhosphorCyan, "easy_action_drawer", onOpenDrawer)

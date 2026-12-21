@@ -32,7 +32,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | CI-01 | Rewrite branch build and unit-test workflow | DONE | CI #138 passed on `a3f8e76299269aae1c308776459b18f2308d1762`; CI #142 also passed after catalog changes |
 | CI-02 | Skip full Android build for documentation-only commits | DONE | `0c8f2eb9daa1682f83697cb1a1359dfacc3c78e8`; code-path trigger confirmed by later successful runs |
 | CI-03 | Verify startup and renderer pipeline batch | DONE | CI #175 passed on `cc5f57e152d1e03955310729239bdca016e008d8`; unit tests, launcher build, all four renderer-host builds and all six artifacts uploaded |
-| CI-04 | Compile Macrobenchmark target and instrumentation APK | IN PROGRESS | CI #181 compiled the app benchmark variant and passed unit tests; one remaining warm-start MemoryUsageMetric call lacked its required mode; corrected, CI rerun pending |
+| CI-04 | Compile Macrobenchmark target and instrumentation APK | DONE | CI #182 passed with benchmark module, app benchmark variant, Macrobenchmark instrumentation APK, unit tests and launcher/renderer APK build matrix |
 | CAT-01 | Metadata-first catalog, indexed lookups and frequent-app caching | DONE* | `d28361c`, `835a931`, `1cf9894` and subsequent CI |
 | CAT-02 | Lazy bounded icon cache and launcher descriptor reuse | DONE* | `fc4205b`, `6d26d17`, `0acdee1`, `95cb4ea`, `e715167`, `43a8e30`; CI #132 passed |
 | CAT-03 | Coalesce duplicate package/profile refresh events | DONE | `a3f8e76299269aae1c308776459b18f2308d1762`; CI #138 passed |
@@ -83,7 +83,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | ID | Task | Status | Acceptance criteria |
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
-| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | QUEUED | Reliable first-touch flows; no renderer dependency |
+| UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Added Phone quick action to Easy Home and a permission-free ACTION_DIAL route; Robolectric verifies tel intent safety. Full first-touch and accessibility verification remains open |
 | UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | QUEUED | Discoverable gestures, no system-nav conflicts, accessible equivalent actions |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | QUEUED | Deterministic routing; user bindings never silently overwritten |
 
@@ -108,9 +108,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Verify the Macrobenchmark build/test variants in CI.
-2. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD, PSS and Perfetto traces.
-3. Continue queued renderer, UX, security and lifecycle audits; keep first spatial frame, frame pacing and thermal validation device-gated.
+1. Run cold/warm Macrobenchmark on a physical Android device and record TTID/TTFD, PSS and Perfetto traces.
+2. Complete renderer hot-path and EGL lifecycle audits with deterministic host tests.
+3. Finish UX, security, widget and backup audits, then feature-parity acceptance; keep first spatial frame, frame pacing and thermal validation device-gated.
 
 ## Device-validation boundary
 

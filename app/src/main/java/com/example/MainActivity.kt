@@ -407,6 +407,25 @@ class MainActivity : ComponentActivity() {
       },
     ).apply {
       renderer.setRenderWakeCallback { requestWake() }
+      renderer.setWorldGeometryReadyCallback {
+        runOnUiThread {
+          if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
+          sceneReady = true
+          val targetMode = requestedViewMode
+          uiState.update {
+            it.copy(
+              viewMode = targetMode,
+              statusBanner = if (targetMode == HomeViewMode.SPATIAL_3D) "Full 3D Atelier" else it.statusBanner,
+            )
+          }
+          setPowerSaveOrThermal(
+            isPowerSave = uiState.value.powerSaveActive,
+            isThermalThrottled = uiState.value.thermalWarningLabel != null,
+            isReducedBackdrop = targetMode == HomeViewMode.EASY_HOME,
+          )
+          requestWake()
+        }
+      }
       setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
       setQualityObservationListener(::applyFrameQualityObservation)
       setPowerSaveOrThermal(
@@ -828,9 +847,13 @@ class MainActivity : ComponentActivity() {
               }
               requestedViewMode = next
               router.setHomeViewMode(next)
-              if (!sceneReady && next == HomeViewMode.SPATIAL_3D) {
-                // Do not expose an empty 3D scene while the initial geometry is still building.
-                uiState.update { it.copy(statusBanner = "3D space is preparing") }
+              if (next == HomeViewMode.SPATIAL_3D && !spatialRendererAvailable) {
+                requestedViewMode = HomeViewMode.EASY_HOME
+                router.setHomeViewMode(HomeViewMode.EASY_HOME)
+                uiState.update { it.copy(viewMode = HomeViewMode.EASY_HOME, statusBanner = "3D mode is unavailable") }
+              } else if (!sceneReady && next == HomeViewMode.SPATIAL_3D) {
+                // Keep the complete 2D launcher usable until the static scene is uploaded.
+                uiState.update { it.copy(viewMode = HomeViewMode.EASY_HOME, statusBanner = "3D space is preparing") }
               } else {
                 if (spatialRendererAvailable) renderer.setMoveInput(0f, 0f)
                 glTextureView.setPowerSaveOrThermal(
@@ -900,15 +923,13 @@ class MainActivity : ComponentActivity() {
       baseWorld = completedBaseWorld
       // Read customizations at completion time so edits made while loading are retained.
       world = baseWorld.applyCustomizations(customizationStore.getRoomCustomizations())
-      sceneReady = true
-
       val latestState = uiState.value
       val activeStations = world.stations + latestState.activeStations.filter { it.isDynamicSocket }
       val updatedCurrentZone = world.zones.firstOrNull { it.id == latestState.currentZone?.id }
         ?: world.zones.firstOrNull()
       uiState.update {
         it.copy(
-          viewMode = requestedViewMode,
+          viewMode = HomeViewMode.EASY_HOME,
           currentZone = updatedCurrentZone,
           activeStations = activeStations,
           appToStationMap = computeAppToStationMap(activeStations, it.installedApps),

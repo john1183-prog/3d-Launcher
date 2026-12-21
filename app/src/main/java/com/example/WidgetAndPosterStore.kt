@@ -100,6 +100,17 @@ data class CustomWidgetItem(
   val wallSlot: WidgetWallSlot = WidgetWallSlot.NONE,
 )
 
+private val ALLOWED_POSTER_PROP_IDS = setOf(
+  "bridge_poster_0",
+  "sanctuary_poster_0",
+  "studio_poster_0",
+)
+
+internal fun isSafePosterPhotoFileName(propId: String, fileName: String?): Boolean {
+  if (propId !in ALLOWED_POSTER_PROP_IDS || fileName.isNullOrBlank()) return false
+  return Regex("^${Regex.escape(propId)}_[0-9]{10,16}\\.jpg$").matches(fileName)
+}
+
 class WidgetAndPosterStore(
   private val context: Context,
   private val prefs: SharedPreferences =
@@ -133,51 +144,83 @@ class WidgetAndPosterStore(
   }
 
   fun savePoster(config: WallPosterConfig) {
+    if (config.propId !in ALLOWED_POSTER_PROP_IDS) return
+    if (config.photoFileName != null &&
+      !isSafePosterPhotoFileName(config.propId, config.photoFileName)
+    ) return
     posters[config.propId] = config
     persistPosters()
   }
 
   fun savePosterPhotoFromUri(propId: String, uri: Uri): String? {
+    if (propId !in ALLOWED_POSTER_PROP_IDS || uri.scheme != "content") return null
     return runCatching {
       val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
       context.contentResolver.openInputStream(uri)?.use { stream ->
         BitmapFactory.decodeStream(stream, null, boundsOpts)
+      } ?: return null
+
+      val width = boundsOpts.outWidth
+      val height = boundsOpts.outHeight
+      if (width <= 0 || height <= 0 || width.toLong() * height.toLong() > 100_000_000L) {
+        return null
       }
-      val maxDim = maxOf(boundsOpts.outWidth, boundsOpts.outHeight).coerceAtLeast(1)
+
+      val maxDim = maxOf(width, height)
       var sample = 1
       while (maxDim / sample > 768) sample *= 2
 
       val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sample }
-      val decoded = context.contentResolver.openInputStream(uri)?.use { stream ->
+      var decoded: Bitmap? = context.contentResolver.openInputStream(uri)?.use { stream ->
         BitmapFactory.decodeStream(stream, null, decodeOpts)
       } ?: return null
-
-      val scale = minOf(512f / decoded.width, 512f / decoded.height, 1f)
-      val targetW = (decoded.width * scale).toInt().coerceAtLeast(64)
-      val targetH = (decoded.height * scale).toInt().coerceAtLeast(64)
-      val finalBmp = if (targetW != decoded.width || targetH != decoded.height) {
-        Bitmap.createScaledBitmap(decoded, targetW, targetH, true).also {
-          if (it !== decoded) decoded.recycle()
+      var finalBitmap: Bitmap? = null
+      var outFile: File? = null
+      try {
+        val scale = minOf(512f / decoded.width, 512f / decoded.height, 1f)
+        val targetW = (decoded.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (decoded.height * scale).toInt().coerceAtLeast(1)
+        finalBitmap = if (targetW != decoded.width || targetH != decoded.height) {
+          Bitmap.createScaledBitmap(decoded, targetW, targetH, true)
+        } else {
+          decoded
         }
-      } else {
-        decoded
-      }
 
-      val fileName = "${propId}_${System.currentTimeMillis()}.jpg"
-      val outFile = File(postersDir, fileName)
-      FileOutputStream(outFile).use { fos ->
-        finalBmp.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+        val fileName = "${propId}_${System.currentTimeMillis()}.jpg"
+        if (!isSafePosterPhotoFileName(propId, fileName)) return null
+        val directory = postersDir
+        if (!directory.exists() && !directory.mkdirs()) return null
+        outFile = File(directory, fileName)
+        val compressed = FileOutputStream(outFile).use { fos ->
+          finalBitmap!!.compress(Bitmap.CompressFormat.JPEG, 86, fos)
+        }
+        if (!compressed) {
+          outFile.delete()
+          return null
+        }
+        fileName
+      } catch (error: Throwable) {
+        outFile?.delete()
+        throw error
+      } finally {
+        finalBitmap?.recycle()
+        if (decoded !== finalBitmap) decoded?.recycle()
       }
-      finalBmp.recycle()
-      fileName
     }.getOrNull()
   }
 
   fun loadPosterBitmap(fileName: String?): Bitmap? {
     if (fileName.isNullOrBlank()) return null
-    val f = File(postersDir, fileName)
-    if (!f.exists()) return null
-    return runCatching { BitmapFactory.decodeFile(f.absolutePath) }.getOrNull()
+    val propId = ALLOWED_POSTER_PROP_IDS.firstOrNull {
+      fileName.startsWith("${it}_")
+    } ?: return null
+    if (!isSafePosterPhotoFileName(propId, fileName)) return null
+    return runCatching {
+      val directory = postersDir.canonicalFile
+      val file = File(directory, fileName).canonicalFile
+      if (file.parentFile != directory || !file.isFile) return null
+      BitmapFactory.decodeFile(file.absolutePath)
+    }.getOrNull()
   }
 
   fun getWidgets(): List<CustomWidgetItem> = widgets.toList()
@@ -381,16 +424,20 @@ class WidgetAndPosterStore(
       val keys = obj.keys()
       while (keys.hasNext()) {
         val k = keys.next()
-        val p = obj.getJSONObject(k)
-        map[k] = WallPosterConfig(
-          propId = k,
-          mode = PosterMode.valueOf(p.optString("mode", PosterMode.WRITE_UP.name)),
-          title = p.optString("title", "NOTE"),
-          body = p.optString("body", ""),
-          theme = PosterTheme.valueOf(p.optString("theme", PosterTheme.PARCHMENT.name)),
-          artPreset = PosterArtPreset.valueOf(p.optString("artPreset", PosterArtPreset.SUNBURST_ARCH.name)),
-          photoFileName = p.optString("photoFileName", "").ifEmpty { null },
-        )
+        if (k !in ALLOWED_POSTER_PROP_IDS) continue
+        runCatching {
+          val p = obj.optJSONObject(k) ?: return@runCatching
+          val photoName = p.optString("photoFileName", "").ifEmpty { null }
+          map[k] = WallPosterConfig(
+            propId = k,
+            mode = PosterMode.valueOf(p.optString("mode", PosterMode.WRITE_UP.name)),
+            title = p.optString("title", "NOTE"),
+            body = p.optString("body", ""),
+            theme = PosterTheme.valueOf(p.optString("theme", PosterTheme.PARCHMENT.name)),
+            artPreset = PosterArtPreset.valueOf(p.optString("artPreset", PosterArtPreset.SUNBURST_ARCH.name)),
+            photoFileName = photoName?.takeIf { isSafePosterPhotoFileName(k, it) },
+          )
+        }
       }
     }
     return map

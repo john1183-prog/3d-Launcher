@@ -158,3 +158,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #196 failed before APK builds because of the DpRect test assertion compile error; no test or app runtime failure was observed in that run. This correction and callback coverage require the next CI run.
 
 - Follow-up source review caught one more type mismatch in the corrected bounds assertion: `Dp` must be compared through its `.value` in this test. The assertion now compares the measured dp edge lengths as floats. The retry of CI #197 was superseded by this compile-safety correction before its result was accepted.
+
+
+### Backup policy and latest verified build
+
+- CI #198 passed on `c53eff3390d948247f87eac4fcc7843137727077`. The launcher and renderer unit-test job completed successfully; the workflow uploaded the 17.2 MB Atrium debug APK, two ~8.47 MB GLES renderer hosts, two ~27.4 MB Filament renderer hosts, and test reports. This is build/test evidence, not physical-device acceptance.
+- Replaced the untouched sample backup templates with explicit durable-state rules: include shared preferences and app-private files for both cloud backup and device transfer. This preserves user preferences/bindings and imported poster images under `filesDir/posters`; Android's cache and no-backup exclusions remain in effect. No blanket data exclusion was introduced.
+- App-widget host IDs can be invalid after restore or transfer. Their user configuration is intentionally preserved; provider/host recovery remains a reliability test item rather than deleting records on restore.
+- Manifest review: the HOME/LAUNCHER Activity is intentionally exported for launcher selection. The notification listener is exported only so Android can bind it and is protected by `BIND_NOTIFICATION_LISTENER_SERVICE`. No broad package-visibility permission is present; queries are limited to required intent categories. This source review does not replace platform-level permission and device checks.

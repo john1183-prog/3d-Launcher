@@ -1006,8 +1006,8 @@ class ExampleRobolectricTest {
       .assertIsDisplayed()
       .also {
         val bounds = it.getBoundsInRoot()
-        assertTrue("Jump target width must be at least 48dp", (bounds.right - bounds.left) >= 48f)
-        assertTrue("Jump target height must be at least 48dp", (bounds.bottom - bounds.top) >= 48f)
+        assertTrue("Jump target width must be at least 48dp", (bounds.right - bounds.left).value >= 48f)
+        assertTrue("Jump target height must be at least 48dp", (bounds.bottom - bounds.top).value >= 48f)
       }
       .performClick()
     composeTestRule.waitForIdle()

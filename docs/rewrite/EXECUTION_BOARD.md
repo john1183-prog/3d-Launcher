@@ -84,7 +84,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 |---|---|---|---|
 | ARCH-01 | Reduce Activity ownership through testable services and stable state boundaries | QUEUED | Lifecycle wiring only where practical; behavior tests before refactor |
 | UX-01 | Verify search, dock, Camera and Phone independently of 3D readiness | IN PROGRESS | Phone quick action and permission-free ACTION_DIAL route; callback pass-through corrected; CI #184 passed. First-touch, TalkBack and 2D/3D readiness parity remain open |
-| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | App pin and Easy Home desk-jump use separate 44 dp controls below the app icon to avoid stealing launch taps; saved-vista delete uses a 44 dp header control. Remaining interactive surfaces, TalkBack traversal and full 2D/3D parity still require audit |
+| UX-02 | Audit gestures, touch targets, TalkBack and 2D fallback | IN PROGRESS | App pin and Easy Home desk-jump use separate 48 dp controls below the app icon to avoid stealing launch taps; saved-vista delete uses a 48 dp header control. Remaining interactive surfaces, TalkBack traversal and full 2D/3D parity still require audit |
 | UX-03 | Verify app routing, profile distinction and arrival behavior | IN PROGRESS | Found and fixed a work-profile fallback that could otherwise route through the personal-profile PackageManager path; regression test added. CI #186 passed on `afd76cc6ad1de08c58fe59a9d36e16af21398a83` |
 
 ## Phase D: security, reliability and parity
@@ -109,7 +109,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 ## Latest CI regression and correction
 
 - CI #195 passed on `d4cfd8b778fa4d6f46766ed1c756cb7b932b8d68`; launcher and renderer unit tests passed, all five APK outputs built, and test reports uploaded. Artifacts include the 17.2 MB debug launcher APK, two ~8.47 MB GLES host APKs, and two ~27.4 MB Filament host APKs.
-- Accessibility target audit found three custom controls still at 44dp. App pin, Easy Home jump-to-desk, and saved-vista delete targets are now 48dp while retaining their smaller visual glyphs. The Easy Home integration test now asserts the jump target's actual layout bounds are at least 48dp before tapping it.
+- Accessibility target audit found three custom controls below the Android 48dp target. App pin, Easy Home jump-to-desk, and saved-vista delete targets are now 48dp while retaining their smaller visual glyphs. The Easy Home integration test now asserts the jump target's actual layout bounds are at least 48dp before tapping it.
 
 - CI #194 passed on `ca71cf3db2c958153d5b6bdcdd49eea78775d133`; all workflow steps completed and six artifacts were uploaded, including the launcher debug APK and four renderer-host APKs.
 - Widget restore audit found that one malformed widget JSON entry aborted parsing of every later entry. Parsing now isolates errors per record and has a Robolectric regression test. The embedded Easy Home widget card also cached a null host view indefinitely; provider refresh now changes an explicit revision key so it retries creation after a provider/profile becomes available.
@@ -148,3 +148,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #188 passed on `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`: launcher and renderer unit tests passed; Atrium debug APK plus GLES/Filament SurfaceView/TextureView prototypes were uploaded.
 - The debug APK is for testing only. `app/build.gradle.kts` signs release builds with the `upload` key alias and requires `KEYSTORE_PATH`, `STORE_PASSWORD` and `KEY_PASSWORD`. No signing keystore is tracked in the repository.
 - The repository now ignores `*.jks`, `*.keystore` and `key.properties`. Do not generate a replacement upload key or change the application ID as a shortcut; preserve the existing app identity and use the owner's existing signing credentials for an update-compatible release.
+
+
+### Widget-provider refresh and accessibility regression follow-up
+
+- CI #196 exposed a test compilation error: Compose test bounds are a `DpRect`, not a width/height object. The 48dp assertion now measures the rectangle from its left/right and top/bottom edges, keeping the threshold in dp and avoiding density conversion mistakes.
+- Work-profile `LauncherApps.Callback` events for package added, removed, changed, packages available and packages unavailable now refresh the widget-provider catalogue as well as the app catalogue. This closes the path where a work-profile widget provider could remain marked unavailable after profile/package recovery.
+- Widget-provider refreshes now use an atomic coalescing gate and a short burst window. Duplicate package broadcast and LauncherApps events collapse into one scan; an event arriving during a scan schedules one follow-up. The provider revision still increments after each completed scan so embedded widget hosts retry creation.
+- CI #196 failed before APK builds because of the DpRect test assertion compile error; no test or app runtime failure was observed in that run. This correction and callback coverage require the next CI run.

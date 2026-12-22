@@ -97,6 +97,8 @@ class MainActivity : ComponentActivity() {
   private var sceneIconLoadJob: Job? = null
   private var appsRefreshJob: Job? = null
   private val appsRefreshGate = CatalogRefreshGate()
+  private var widgetProvidersRefreshJob: Job? = null
+  private val widgetProvidersRefreshGate = CatalogRefreshGate()
   private var hasReportedInitialShellDraw = false
   private var sceneIconLoadGeneration = 0L
 
@@ -210,6 +212,7 @@ class MainActivity : ComponentActivity() {
         router.invalidateAppIcons(packageName)
       }
       refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
     }
 
     override fun onPackageAdded(packageName: String?, user: UserHandle?) {
@@ -218,20 +221,24 @@ class MainActivity : ComponentActivity() {
         router.invalidateAppIcons(packageName)
       }
       refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
     }
 
     override fun onPackageChanged(packageName: String?, user: UserHandle?) {
       if (!packageName.isNullOrBlank()) router.invalidateAppIcons(packageName)
       refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
     }
 
     override fun onPackagesAvailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
       packageNames?.forEach(router::invalidateAppIcons)
       refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
     }
 
     override fun onPackagesUnavailable(packageNames: Array<out String>?, user: UserHandle?, replacing: Boolean) {
       refreshAppsAndCompoundAsync()
+      refreshWidgetProvidersAsync()
     }
   }
 
@@ -1282,15 +1289,29 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun refreshWidgetProvidersAsync() {
-    lifecycleScope.launch {
-      val providers = withContext(Dispatchers.IO) {
-        widgetPosterStore.getInstalledWidgetProviders()
-      }
-      uiState.update {
-        it.copy(
-          widgetProviders = providers,
-          widgetHostRevision = it.widgetHostRevision + 1,
-        )
+    // Package broadcasts and LauncherApps profile callbacks overlap. Collapse bursts
+    // into one provider scan plus at most one follow-up if another event arrives mid-scan.
+    widgetProvidersRefreshGate.request()
+    if (widgetProvidersRefreshJob?.isActive == true) return
+
+    widgetProvidersRefreshJob = lifecycleScope.launch {
+      try {
+        do {
+          widgetProvidersRefreshGate.consume()
+          delay(180L)
+          val providers = withContext(Dispatchers.IO) {
+            widgetPosterStore.getInstalledWidgetProviders()
+          }
+          if (isFinishing || isDestroyed) return@launch
+          uiState.update {
+            it.copy(
+              widgetProviders = providers,
+              widgetHostRevision = it.widgetHostRevision + 1,
+            )
+          }
+        } while (widgetProvidersRefreshGate.hasPending())
+      } finally {
+        widgetProvidersRefreshJob = null
       }
     }
   }

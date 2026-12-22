@@ -61,6 +61,21 @@ enum class WidgetKind {
   SMART_FOCUS,
 }
 
+internal fun resolveSystemWidgetPickResultId(
+  resultCode: Int,
+  resultOk: Int,
+  allocatedAppWidgetId: Int,
+  returnedAppWidgetId: Int,
+): Int {
+  if (resultCode != resultOk ||
+    allocatedAppWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID ||
+    returnedAppWidgetId != allocatedAppWidgetId
+  ) {
+    return AppWidgetManager.INVALID_APPWIDGET_ID
+  }
+  return allocatedAppWidgetId
+}
+
 enum class WidgetFrameStyle(
   val label: String,
   val borderColor: Int,

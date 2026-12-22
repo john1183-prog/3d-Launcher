@@ -1,5 +1,7 @@
 package com.example
 
+import android.app.Activity
+import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -42,6 +44,31 @@ class ExampleRobolectricTest {
 
   @get:Rule
   val composeTestRule = createComposeRule()
+
+  @Test
+  fun systemWidgetPickerResultMustMatchAllocatedIdAndSuccessfulResult() {
+    val allocated = 42
+    assertEquals(
+      allocated,
+      resolveSystemWidgetPickResultId(Activity.RESULT_OK, Activity.RESULT_OK, allocated, allocated),
+    )
+    assertEquals(
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+      resolveSystemWidgetPickResultId(Activity.RESULT_CANCELED, Activity.RESULT_OK, allocated, allocated),
+    )
+    assertEquals(
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+      resolveSystemWidgetPickResultId(Activity.RESULT_OK, Activity.RESULT_OK, allocated, AppWidgetManager.INVALID_APPWIDGET_ID),
+    )
+    assertEquals(
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+      resolveSystemWidgetPickResultId(Activity.RESULT_OK, Activity.RESULT_OK, allocated, allocated + 1),
+    )
+    assertEquals(
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+      resolveSystemWidgetPickResultId(Activity.RESULT_OK, Activity.RESULT_OK, AppWidgetManager.INVALID_APPWIDGET_ID, allocated),
+    )
+  }
 
   @Test
   fun phoneQuickActionUsesSafeDialIntentWithoutCallPermission() {

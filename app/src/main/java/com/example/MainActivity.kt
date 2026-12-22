@@ -93,6 +93,7 @@ class MainActivity : ComponentActivity() {
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
   private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
+  private var pendingSystemWidgetPickId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingPhotoPosterPropId: String? = null
   private var sceneIconLoadJob: Job? = null
   private var appsRefreshJob: Job? = null
@@ -172,14 +173,25 @@ class MainActivity : ComponentActivity() {
   private val systemWidgetPickLauncher = registerForActivityResult(
     ActivityResultContracts.StartActivityForResult()
   ) { result ->
-    val data = result.data
-    val appWidgetId = data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-      ?: AppWidgetManager.INVALID_APPWIDGET_ID
-    if (result.resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-      val info = widgetPosterStore.getProviderInfo(appWidgetId)
-      finalizeBoundWidget(appWidgetId, info, uiState.value.widgetFocusSlot ?: WidgetWallSlot.NONE)
-    } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-      widgetPosterStore.deallocateAppWidgetId(appWidgetId)
+    val allocatedId = pendingSystemWidgetPickId
+    pendingSystemWidgetPickId = AppWidgetManager.INVALID_APPWIDGET_ID
+    val returnedId = result.data?.getIntExtra(
+      AppWidgetManager.EXTRA_APPWIDGET_ID,
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+    ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    val acceptedId = resolveSystemWidgetPickResultId(
+      resultCode = result.resultCode,
+      resultOk = RESULT_OK,
+      allocatedAppWidgetId = allocatedId,
+      returnedAppWidgetId = returnedId,
+    )
+    if (acceptedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      val info = widgetPosterStore.getProviderInfo(acceptedId)
+      finalizeBoundWidget(acceptedId, info, uiState.value.widgetFocusSlot ?: WidgetWallSlot.NONE)
+    } else if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      // The system picker may return no Intent on cancellation. Always release the
+      // ID allocated by this Activity, not only an ID echoed in result.data.
+      widgetPosterStore.deallocateAppWidgetId(allocatedId)
     }
   }
 
@@ -253,6 +265,10 @@ class MainActivity : ComponentActivity() {
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(savedInstanceState)
+    pendingSystemWidgetPickId = savedInstanceState?.getInt(
+      "pending_system_widget_pick_id",
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+    ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
     enableEdgeToEdge()
 
     Trace.beginSection("Atrium#parseMetadata")
@@ -1065,6 +1081,11 @@ class MainActivity : ComponentActivity() {
     super.onStop()
   }
 
+  override fun onSaveInstanceState(outState: Bundle) {
+    outState.putInt("pending_system_widget_pick_id", pendingSystemWidgetPickId)
+    super.onSaveInstanceState(outState)
+  }
+
   override fun onDestroy() {
     if (::renderer.isInitialized) renderer.release()
     super.onDestroy()
@@ -1213,11 +1234,14 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun launchSystemWidgetPicker() {
+    if (pendingSystemWidgetPickId != AppWidgetManager.INVALID_APPWIDGET_ID) return
     val appWidgetId = widgetPosterStore.allocateAppWidgetId()
     if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+    pendingSystemWidgetPickId = appWidgetId
     runCatching {
       systemWidgetPickLauncher.launch(widgetPosterStore.createSystemPickIntent(appWidgetId))
     }.onFailure {
+      pendingSystemWidgetPickId = AppWidgetManager.INVALID_APPWIDGET_ID
       widgetPosterStore.deallocateAppWidgetId(appWidgetId)
       Toast.makeText(this, "System widget picker unavailable", Toast.LENGTH_SHORT).show()
     }

@@ -108,6 +108,9 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Latest CI regression and correction
 
+- CI #195 passed on `d4cfd8b778fa4d6f46766ed1c756cb7b932b8d68`; launcher and renderer unit tests passed, all five APK outputs built, and test reports uploaded. Artifacts include the 17.2 MB debug launcher APK, two ~8.47 MB GLES host APKs, and two ~27.4 MB Filament host APKs.
+- Accessibility target audit found three custom controls still at 44dp. App pin, Easy Home jump-to-desk, and saved-vista delete targets are now 48dp while retaining their smaller visual glyphs. The Easy Home integration test now asserts the jump target's actual layout bounds are at least 48dp before tapping it.
+
 - CI #194 passed on `ca71cf3db2c958153d5b6bdcdd49eea78775d133`; all workflow steps completed and six artifacts were uploaded, including the launcher debug APK and four renderer-host APKs.
 - Widget restore audit found that one malformed widget JSON entry aborted parsing of every later entry. Parsing now isolates errors per record and has a Robolectric regression test. The embedded Easy Home widget card also cached a null host view indefinitely; provider refresh now changes an explicit revision key so it retries creation after a provider/profile becomes available.
 - CI #191 failed one Robolectric interaction assertion after the app-pin target was moved below the icon. The test long-pressed the geometric center of the full tile; that center now correctly lands on the separate pin control, not the app icon. The renderer benchmark unit tests passed; 76 of 77 launcher tests passed.
@@ -115,7 +118,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order
 
-1. Run CI for the widget restore/recovery fix and verify the new per-record corruption test.
+1. Verify 48dp custom target bounds and widget recovery regressions in CI.
 2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
 3. Complete UX/TalkBack, widget, backup and feature-parity audits while preserving user data.
 4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.

@@ -1002,7 +1002,14 @@ class ExampleRobolectricTest {
     // 3. Searching & clicking jump-to-desk jumps cleanly back into 3D mode at that station
     composeTestRule.onNodeWithTag("easy_search_input").performTextInput("Field")
     composeTestRule.waitForIdle()
-    composeTestRule.onNodeWithTag("easy_jump_foundry_termux").assertIsDisplayed().performClick()
+    composeTestRule.onNodeWithTag("easy_jump_foundry_termux")
+      .assertIsDisplayed()
+      .also {
+        val bounds = it.getBoundsInRoot()
+        assertTrue("Jump target width must be at least 48dp", bounds.width >= 48f * composeTestRule.density.density)
+        assertTrue("Jump target height must be at least 48dp", bounds.height >= 48f * composeTestRule.density.density)
+      }
+      .performClick()
     composeTestRule.waitForIdle()
     assertEquals("foundry_termux", visitedStationId)
     assertEquals(HomeViewMode.SPATIAL_3D, uiState.viewMode)

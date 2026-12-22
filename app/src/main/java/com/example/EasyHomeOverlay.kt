@@ -848,7 +848,7 @@ private fun EasyAppIconCard(
       Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
-          .size(44.dp)
+          .size(48.dp)
           .align(Alignment.CenterHorizontally)
           .clickable(onClick = onJumpDesk)
           .testTag("easy_jump_${station.id}"),

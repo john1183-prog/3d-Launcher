@@ -1204,7 +1204,7 @@ private fun AppTileItem(
     }
     Box(
       modifier = Modifier
-        .size(44.dp)
+        .size(48.dp)
         .align(Alignment.CenterHorizontally)
         .clickable { onTogglePin() }
         .testTag("app_pin_${app.key}"),

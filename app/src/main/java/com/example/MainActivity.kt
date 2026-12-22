@@ -1286,7 +1286,12 @@ class MainActivity : ComponentActivity() {
       val providers = withContext(Dispatchers.IO) {
         widgetPosterStore.getInstalledWidgetProviders()
       }
-      uiState.update { it.copy(widgetProviders = providers) }
+      uiState.update {
+        it.copy(
+          widgetProviders = providers,
+          widgetHostRevision = it.widgetHostRevision + 1,
+        )
+      }
     }
   }
 

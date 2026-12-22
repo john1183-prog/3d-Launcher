@@ -118,6 +118,7 @@ fun EasyHomeOverlay(
   onResetSpawn: () -> Unit,
   onOpenNotificationAccess: () -> Unit,
   createHostView: (CustomWidgetItem) -> AppWidgetHostView? = { null },
+  widgetHostRevision: Int = 0,
   modifier: Modifier = Modifier,
 ) {
   var selectedZoneFilter by remember { mutableStateOf<String?>(null) }
@@ -515,7 +516,11 @@ fun EasyHomeOverlay(
                 color = SanctuarySage,
               )
               state.widgets.take(2).forEach { w ->
-                EasyEmbeddedWidgetCard(item = w, createHostView = createHostView)
+                EasyEmbeddedWidgetCard(
+                  item = w,
+                  createHostView = createHostView,
+                  hostRevision = widgetHostRevision,
+                )
               }
             }
           }
@@ -880,6 +885,7 @@ private fun EasyAppIconCard(
 private fun EasyEmbeddedWidgetCard(
   item: CustomWidgetItem,
   createHostView: (CustomWidgetItem) -> AppWidgetHostView?,
+  hostRevision: Int,
 ) {
   val borderTint = Color(item.frameStyle.borderColor)
   Surface(
@@ -898,7 +904,7 @@ private fun EasyEmbeddedWidgetCard(
       Spacer(modifier = Modifier.height(6.dp))
       when (item.kind) {
         WidgetKind.ANDROID_APP_WIDGET -> {
-          val hostView = remember(item.appWidgetId, item.span) { createHostView(item) }
+          val hostView = remember(item.appWidgetId, item.span, hostRevision) { createHostView(item) }
           if (hostView != null) {
             Box(
               modifier = Modifier

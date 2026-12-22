@@ -152,6 +152,7 @@ data class AtriumUiState(
   val activeAlertStationIds: Set<String> = emptySet(),
   val widgets: List<CustomWidgetItem> = emptyList(),
   val widgetProviders: List<AppWidgetProviderInfo> = emptyList(),
+  val widgetHostRevision: Int = 0,
   val wallPosters: Map<String, WallPosterConfig> = emptyMap(),
   val appPendingStationBind: LaunchableApp? = null,
   val stationPendingAppPick: StationProp? = null,
@@ -403,6 +404,7 @@ fun AtriumOverlay(
         onResetSpawn = onResetSpawn,
         onOpenNotificationAccess = onOpenNotificationAccess,
         createHostView = createHostView,
+        widgetHostRevision = state.widgetHostRevision,
       )
     }
 

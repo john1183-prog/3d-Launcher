@@ -94,7 +94,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | SEC-03 | Audit exported components, intent validation, PendingIntents and URI/file boundaries | IN PROGRESS | Poster IDs and photo filenames use an allowlist/strict generated-name pattern; content-URI-only import, 100 MP decode ceiling, canonical-path check and malformed-name tests added in `955f2cdfd6fc1044759f980cdc781989b65dd7f0` / `bb787f0f8c501e8e2e3bb3c661b213a0a5787ee4`; CI #188 passed. Dynamic package receiver is now non-exported |
 | SEC-04 | Replace placeholder backup policy with explicit allowlist and restore validation | QUEUED | No accidental backup of transient/sensitive state; migration/recovery tests |
 | REL-01 | Test package/profile changes, permission revocation and process recreation | QUEUED | No stale state/crash; graceful degradation |
-| REL-02 | Verify widget lifecycle, provider updates and memory limits | IN PROGRESS | Initial lifecycle inspection confirms host listening is tied to Activity start/stop; provider-unavailable state is retained rather than deleting persisted widget configuration. Full restore, provider-change and teardown audit remains open |
+| REL-02 | Verify widget lifecycle, provider updates and memory limits | IN PROGRESS | Host listening is tied to Activity start/stop; provider refresh now invalidates cached host-view creation attempts so a previously unavailable provider can recover. Widget JSON parsing now isolates malformed records; Robolectric regression added. Restore/provider-change/teardown audit remains open |
 | PARITY-01 | Build feature parity acceptance register | QUEUED | Every preserved feature has observable acceptance evidence |
 
 ## Phase E: measured optimization and release candidate
@@ -108,12 +108,14 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Latest CI regression and correction
 
+- CI #194 passed on `ca71cf3db2c958153d5b6bdcdd49eea78775d133`; all workflow steps completed and six artifacts were uploaded, including the launcher debug APK and four renderer-host APKs.
+- Widget restore audit found that one malformed widget JSON entry aborted parsing of every later entry. Parsing now isolates errors per record and has a Robolectric regression test. The embedded Easy Home widget card also cached a null host view indefinitely; provider refresh now changes an explicit revision key so it retries creation after a provider/profile becomes available.
 - CI #191 failed one Robolectric interaction assertion after the app-pin target was moved below the icon. The test long-pressed the geometric center of the full tile; that center now correctly lands on the separate pin control, not the app icon. The renderer benchmark unit tests passed; 76 of 77 launcher tests passed.
 - The first correction attempt failed at test compilation because it referenced an unscoped touch size and an unimported dp extension. Replaced that with a density-scaled point inside the icon's 52 dp region. This is test-only; the pin target remains separate. CI must verify the coordinates and interaction. This is a test-coordinate correction, not a rollback of the accessible pin target. The follow-up CI run must pass before this batch is accepted.
 
 ## Next execution order
 
-1. Verify the icon-target test correction and latest touch-target/broadcast-boundary batch in CI.
+1. Run CI for the widget restore/recovery fix and verify the new per-record corruption test.
 2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
 3. Complete UX/TalkBack, widget, backup and feature-parity audits while preserving user data.
 4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.

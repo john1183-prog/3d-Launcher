@@ -105,6 +105,22 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun malformedWidgetRecordDoesNotDiscardLaterValidWidgets() {
+    val context = ApplicationProvider.getApplicationContext<Context>()
+    val prefs = context.getSharedPreferences("test_widget_restore_prefs", Context.MODE_PRIVATE)
+    prefs.edit().clear()
+      .putString(
+        "custom_widgets_json",
+        """[{"id":"broken","kind":"UNKNOWN_KIND"},{"id":"valid_note","kind":"SMART_NOTE","frameStyle":"BRASS","span":"WIDE_2X1"}]""",
+      )
+      .commit()
+
+    val store = WidgetAndPosterStore(context, prefs)
+
+    assertEquals(listOf("valid_note"), store.getWidgets().map { it.id })
+  }
+
+  @Test
   fun `app name matches Atrium`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     assertEquals("Atrium", context.getString(R.string.app_name))

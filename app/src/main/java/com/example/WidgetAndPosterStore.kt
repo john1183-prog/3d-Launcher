@@ -486,9 +486,10 @@ class WidgetAndPosterStore(
       )
     }
     val list = mutableListOf<CustomWidgetItem>()
-    runCatching {
-      val arr = JSONArray(raw)
-      for (i in 0 until arr.length()) {
+    val arr = runCatching { JSONArray(raw) }.getOrNull() ?: return list
+    for (i in 0 until arr.length()) {
+      // A damaged or obsolete record must not hide every valid widget after it.
+      val item = runCatching {
         val o = arr.getJSONObject(i)
         val rawSlot = o.optString("wallSlot", WidgetWallSlot.NONE.name)
         val migratedSlot = when (rawSlot) {
@@ -496,23 +497,22 @@ class WidgetAndPosterStore(
           "STUDY_WALL" -> WidgetWallSlot.SANCTUARY_WALL
           else -> runCatching { WidgetWallSlot.valueOf(rawSlot) }.getOrDefault(WidgetWallSlot.NONE)
         }
-        list.add(
-          CustomWidgetItem(
-            id = o.getString("id"),
-            kind = WidgetKind.valueOf(o.optString("kind", WidgetKind.SMART_NOTE.name)),
-            appWidgetId = o.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID),
-            providerPackage = o.optString("providerPackage", "").ifEmpty { null },
-            providerClass = o.optString("providerClass", "").ifEmpty { null },
-            label = o.optString("label", "Widget"),
-            customHeader = o.optString("customHeader", ""),
-            customNote = o.optString("customNote", ""),
-            frameStyle = WidgetFrameStyle.valueOf(o.optString("frameStyle", WidgetFrameStyle.BRASS.name)),
-            span = WidgetSpan.valueOf(o.optString("span", WidgetSpan.WIDE_2X1.name)),
-            tintAlpha = o.optDouble("tintAlpha", 0.92).toFloat(),
-            wallSlot = migratedSlot,
-          )
+        CustomWidgetItem(
+          id = o.getString("id"),
+          kind = WidgetKind.valueOf(o.optString("kind", WidgetKind.SMART_NOTE.name)),
+          appWidgetId = o.optInt("appWidgetId", AppWidgetManager.INVALID_APPWIDGET_ID),
+          providerPackage = o.optString("providerPackage", "").ifEmpty { null },
+          providerClass = o.optString("providerClass", "").ifEmpty { null },
+          label = o.optString("label", "Widget"),
+          customHeader = o.optString("customHeader", ""),
+          customNote = o.optString("customNote", ""),
+          frameStyle = WidgetFrameStyle.valueOf(o.optString("frameStyle", WidgetFrameStyle.BRASS.name)),
+          span = WidgetSpan.valueOf(o.optString("span", WidgetSpan.WIDE_2X1.name)),
+          tintAlpha = o.optDouble("tintAlpha", 0.92).toFloat(),
+          wallSlot = migratedSlot,
         )
-      }
+      }.getOrNull()
+      if (item != null) list.add(item)
     }
     return list
   }

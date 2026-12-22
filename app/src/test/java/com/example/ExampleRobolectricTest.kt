@@ -299,7 +299,7 @@ class ExampleRobolectricTest {
     // The tile's geometric center is now the separate pin target below the icon.
     // Long-press within the 52 dp icon region to exercise app binding, not pinning.
     composeTestRule.onNodeWithTag("app_tile_com.example.notes")
-      .performTouchInput { longClick(androidx.compose.ui.geometry.Offset(size.width / 2f, 32.dp.toPx())) }
+      .performTouchInput { longClick(androidx.compose.ui.geometry.Offset(26f * composeTestRule.density.density, 26f * composeTestRule.density.density)) }
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("prop_binding_dialog").assertIsDisplayed()
     composeTestRule.onNodeWithTag("prop_binding_list")

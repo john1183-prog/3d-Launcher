@@ -109,7 +109,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 ## Latest CI regression and correction
 
 - CI #191 failed one Robolectric interaction assertion after the app-pin target was moved below the icon. The test long-pressed the geometric center of the full tile; that center now correctly lands on the separate pin control, not the app icon. The renderer benchmark unit tests passed; 76 of 77 launcher tests passed.
-- Corrected the test to long-press within the icon's actual 52 dp region rather than the full tile's geometric center, preserving separation between app launch/bind and pin interactions. This is a test-coordinate correction, not a rollback of the accessible pin target. The follow-up CI run must pass before this batch is accepted.
+- The first correction attempt failed at test compilation because it referenced an unscoped touch size and an unimported dp extension. Replaced that with a density-scaled point inside the icon's 52 dp region. This is test-only; the pin target remains separate. CI must verify the coordinates and interaction. This is a test-coordinate correction, not a rollback of the accessible pin target. The follow-up CI run must pass before this batch is accepted.
 
 ## Next execution order
 

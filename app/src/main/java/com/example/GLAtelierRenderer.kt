@@ -372,10 +372,7 @@ class GLAtelierRenderer(
     lastFrameNs = nowNs
     val elapsedSec = (((nowNs - startNs) / 1_000_000_000.0) % 628.3185).toFloat()
 
-    while (true) {
-      val task = glActions.poll() ?: break
-      task()
-    }
+    drainGlActions(glActions)
 
     // Static and dynamic mesh uploads share one frame budget. Separate budgets
     // here accidentally doubled the intended GL work when both queues were busy.

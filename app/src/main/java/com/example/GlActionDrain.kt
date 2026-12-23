@@ -28,8 +28,7 @@ internal fun drainGlActions(
     val action = queue.poll() ?: break
     action()
     drained++
-    if (drained == 1 || nowNs() - startNs < budgetNs) continue
-    break
+    if (drained >= maxActions || nowNs() - startNs >= budgetNs) break
   }
   return drained
 }

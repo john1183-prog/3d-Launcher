@@ -54,6 +54,6 @@ internal class LookDeltaCoalescer(
       cancelAutoStair = false
       drainQueued = false
     }
-    if (yaw != 0f || offset != 0f) consume(yaw, offset, min, max, shouldCancelAutoStair)
+    if (yaw != 0f || offset != 0f || min != -64f || max != 64f) {\n      consume(yaw, offset, min, max, shouldCancelAutoStair)\n    }
   }
 }

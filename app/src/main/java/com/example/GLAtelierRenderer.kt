@@ -357,6 +357,15 @@ class GLAtelierRenderer(
     Matrix.perspectiveM(projMatrix, 0, 62f, aspect, 0.08f, 48f)
   }
 
+  private inline fun traceTextureBatch(name: String, upload: () -> Unit) {
+    Trace.beginSection(name)
+    try {
+      upload()
+    } finally {
+      Trace.endSection()
+    }
+  }
+
   override fun onDrawFrame(gl: GL10?) {
     val nowNs = System.nanoTime()
     val dt = if (lastFrameNs == 0L) 0.016f else ((nowNs - lastFrameNs) / 1_000_000_000f).coerceIn(0.001f, 0.05f)
@@ -511,73 +520,89 @@ class GLAtelierRenderer(
       smoothedAudioLevel = 0f
     }
 
-    // Stagger dynamic Canvas-to-GL uploads (1 batch per frame) to avoid frame-sync hitches
+    // Event-driven texture batches are traced independently. This measures their
+    // complete CPU bitmap-generation + GL upload cost without adding a scheduler
+    // or changing ownership/ordering before device evidence justifies one.
     var uploadedBatchThisFrame = true
     when {
       pendingTelemetry != null -> {
         val t = pendingTelemetry!!
         pendingTelemetry = null
         currentHourOfDay = t.hourOfDay
-        textureAtlas.updateClockTexture(t.timeText, t.dateText)
-        textureAtlas.updateReactorTexture(
-          t.batteryPct,
-          t.isCharging,
-          t.thermalLabel,
-          t.storageUsedPct,
-          t.storageLabel,
-        )
+        traceTextureBatch("Atrium#tex:telemetry") {
+          textureAtlas.updateClockTexture(t.timeText, t.dateText)
+          textureAtlas.updateReactorTexture(
+            t.batteryPct,
+            t.isCharging,
+            t.thermalLabel,
+            t.storageUsedPct,
+            t.storageLabel,
+          )
+        }
       }
       pendingHaloSlots != null -> {
         val slots = pendingHaloSlots!!
         pendingHaloSlots = null
-        for (i in 0 until 4) {
-          val slot = slots.getOrNull(i)
-          textureAtlas.updateHaloSlotTexture(
-            slotIndex = i,
-            appName = slot?.appName,
-            iconBitmap = slot?.iconBitmap,
-            accentColor = slot?.accentColor ?: 0xFFE2A84B.toInt(),
-          )
+        traceTextureBatch("Atrium#tex:halo") {
+          for (i in 0 until 4) {
+            val slot = slots.getOrNull(i)
+            textureAtlas.updateHaloSlotTexture(
+              slotIndex = i,
+              appName = slot?.appName,
+              iconBitmap = slot?.iconBitmap,
+              accentColor = slot?.accentColor ?: 0xFFE2A84B.toInt(),
+            )
+          }
         }
       }
       pendingArrival != null -> {
         val arr = pendingArrival!!
         pendingArrival = null
-        textureAtlas.updateArrivalTrayTexture(arr.appName, arr.iconBitmap)
+        traceTextureBatch("Atrium#tex:arrival") {
+          textureAtlas.updateArrivalTrayTexture(arr.appName, arr.iconBitmap)
+        }
       }
       pendingAiCrystals != null -> {
         val crystals = pendingAiCrystals!!
         pendingAiCrystals = null
-        textureAtlas.updateAiCrystalTextures(crystals)
+        traceTextureBatch("Atrium#tex:ai-crystals") {
+          textureAtlas.updateAiCrystalTextures(crystals)
+        }
       }
       pendingDoorBadges != null -> {
         val badges = pendingDoorBadges!!
         pendingDoorBadges = null
-        textureAtlas.updateDoorBadgeTextures(badges)
+        traceTextureBatch("Atrium#tex:door-badges") {
+          textureAtlas.updateDoorBadgeTextures(badges)
+        }
       }
       pendingWallWidgets != null -> {
         val w = pendingWallWidgets!!
         pendingWallWidgets = null
-        try {
-          textureAtlas.updateWallWidgetTexture(TextureKind.BRIDGE_WIDGET, w.bridgeWidget, w.bridgeSnapshot)
-          textureAtlas.updateWallWidgetTexture(TextureKind.SANCTUARY_WIDGET, w.sanctuaryWidget, w.sanctuarySnapshot)
-        } finally {
-          listOfNotNull(w.bridgeSnapshot, w.sanctuarySnapshot)
-            .distinct()
-            .forEach { if (!it.isRecycled) it.recycle() }
+        traceTextureBatch("Atrium#tex:wall-widgets") {
+          try {
+            textureAtlas.updateWallWidgetTexture(TextureKind.BRIDGE_WIDGET, w.bridgeWidget, w.bridgeSnapshot)
+            textureAtlas.updateWallWidgetTexture(TextureKind.SANCTUARY_WIDGET, w.sanctuaryWidget, w.sanctuarySnapshot)
+          } finally {
+            listOfNotNull(w.bridgeSnapshot, w.sanctuarySnapshot)
+              .distinct()
+              .forEach { if (!it.isRecycled) it.recycle() }
+          }
         }
       }
       pendingWallPosters != null -> {
         val posters = pendingWallPosters!!
         pendingWallPosters = null
-        try {
-          for (item in posters) {
-            textureAtlas.updateWallPosterTexture(item.textureKind, item.config, item.photoBitmap)
+        traceTextureBatch("Atrium#tex:wall-posters") {
+          try {
+            for (item in posters) {
+              textureAtlas.updateWallPosterTexture(item.textureKind, item.config, item.photoBitmap)
+            }
+          } finally {
+            posters.mapNotNull { it.photoBitmap }
+              .distinct()
+              .forEach { if (!it.isRecycled) it.recycle() }
           }
-        } finally {
-          posters.mapNotNull { it.photoBitmap }
-            .distinct()
-            .forEach { if (!it.isRecycled) it.recycle() }
         }
       }
       else -> {

@@ -207,3 +207,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Both loops now consume one shared frame counter and one shared timer. The four-batch cap and 2 ms soft budget apply across both queues together; the first batch is still allowed to guarantee forward progress, but only once per frame across the combined workload.
 - Added deterministic unit coverage for first-batch progress, time-budget cutoff, combined batch cap and invalid counters. This validates scheduling policy, not actual GPU duration; hardware frame-time profiling remains required.
 - Implementation is awaiting CI verification.
+
+
+### Camera-look input queue coalescing
+
+- Source audit confirmed `addLookDelta` allocated and enqueued one closure for every touch delta, while `onDrawFrame` drained the queue without a per-frame cap. Other discrete GL actions remain individually queued because their ordering and payloads matter.
+- Camera-look deltas now accumulate behind one queued drain task per pending burst. The first event preserves the burst's position relative to other GL actions; subsequent pointer events add only two floats under a short lock and do not allocate additional queue entries.
+- The drain resets its queued flag while holding the same lock, so input arriving during consumption schedules a fresh task instead of being lost. Added tests for burst coalescing, accumulated rotation and subsequent scheduling.
+- This bounds look-input queue growth and closure allocation; it does not cap unrelated discrete actions or prove a measured frame-time improvement. CI verification is pending.

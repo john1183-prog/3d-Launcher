@@ -192,6 +192,13 @@ class GLAtelierRenderer(
   private val restingPitchDeg: Float = -4.0f
 
   private val glActions = ConcurrentLinkedQueue<() -> Unit>()
+  // Touch input can arrive faster than the GL thread consumes frames. Keep one
+  // queued drain task and accumulate deltas instead of allocating one closure
+  // per pointer event.
+  private val lookDeltaCoalescer = LookDeltaCoalescer(
+    enqueue = { task -> glActions.add(task) },
+    consume = ::applyLookDelta,
+  )
 
   private data class PreparedWorldGeometry(
     val generation: Long,
@@ -1000,18 +1007,20 @@ class GLAtelierRenderer(
 
   fun addLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
     markInteractionWake()
-    glActions.add {
-      autoAlignActive = false
-      pendingArrivalPose = null
-      focusGlideTarget = null
-      if (isAutoStairActive && (abs(deltaYawDeg) > 1.2f || abs(deltaPitchDeg) > 1.2f)) {
-        waypointQueue.clear()
-        clearAutoStairState(cooldownNs = 900_000_000L)
-      }
-      lastLookInputNs = System.nanoTime()
-      yawDeg = (yawDeg + deltaYawDeg) % 360f
-      pitchDeg = (pitchDeg + deltaPitchDeg).coerceIn(-64f, 64f)
+    lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
+  }
+
+  private fun applyLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
+    autoAlignActive = false
+    pendingArrivalPose = null
+    focusGlideTarget = null
+    if (isAutoStairActive && (abs(deltaYawDeg) > 1.2f || abs(deltaPitchDeg) > 1.2f)) {
+      waypointQueue.clear()
+      clearAutoStairState(cooldownNs = 900_000_000L)
     }
+    lastLookInputNs = System.nanoTime()
+    yawDeg = (yawDeg + deltaYawDeg) % 360f
+    pitchDeg = (pitchDeg + deltaPitchDeg).coerceIn(-64f, 64f)
   }
 
   fun restorePose(x: Float, z: Float, targetYawDeg: Float, targetPitchDeg: Float) {

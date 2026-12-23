@@ -218,3 +218,6 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 
 
 - Follow-up correctness refinement: the original auto-stair interruption rule triggers if **any individual** look event exceeds 1.2 degrees on either axis. Coalescing now preserves that event-level boolean instead of applying the threshold to the summed delta, so aggregation does not silently change the interruption behavior.
+
+
+- A second behavioral review found that summing pitch deltas and clamping only once would differ from the original per-event clamp when input briefly hit a pitch limit and then reversed. The coalescer now composes pitch clamping as an offset plus a bounded interval, preserving sequential clamp results; a regression test covers the limit-and-reverse case. The original per-event auto-stair interruption threshold is also preserved as an accumulated boolean.

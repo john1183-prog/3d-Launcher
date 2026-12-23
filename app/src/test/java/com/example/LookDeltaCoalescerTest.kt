@@ -12,9 +12,9 @@ class LookDeltaCoalescerTest {
     var consumedPitch = 0f
     val coalescer = LookDeltaCoalescer(
       enqueue = tasks::addLast,
-      consume = { yaw, pitch, _ ->
+      consume = { yaw, pitchOffset, _, _, _ ->
         consumedYaw += yaw
-        consumedPitch += pitch
+        consumedPitch += pitchOffset
       },
     )
 
@@ -35,7 +35,7 @@ class LookDeltaCoalescerTest {
     val consumed = mutableListOf<Pair<Float, Float>>()
     val coalescer = LookDeltaCoalescer(
       enqueue = tasks::addLast,
-      consume = { yaw, pitch, _ -> consumed.add(yaw to pitch) },
+      consume = { yaw, pitchOffset, _, _, _ -> consumed.add(yaw to pitchOffset) },
     )
 
     coalescer.add(2f, 1f)
@@ -45,5 +45,37 @@ class LookDeltaCoalescerTest {
     assertEquals(1, tasks.size)
     tasks.removeFirst().invoke()
     assertEquals(listOf(2f to 1f, 3f to -1f), consumed)
+  }
+
+  @Test
+  fun pitchClampCompositionMatchesSequentialEvents() {
+    val tasks = ArrayDeque<() -> Unit>()
+    var result = 60f
+    val coalescer = LookDeltaCoalescer(
+      enqueue = tasks::addLast,
+      consume = { _, offset, min, max, _ -> result = (result + offset).coerceIn(min, max) },
+    )
+
+    coalescer.add(0f, 10f)
+    coalescer.add(0f, -10f)
+    tasks.removeFirst().invoke()
+
+    assertEquals(54f, result, 0.0001f)
+  }
+
+  @Test
+  fun individualLargeLookEventStillRequestsAutoStairCancellation() {
+    val tasks = ArrayDeque<() -> Unit>()
+    var shouldCancel = false
+    val coalescer = LookDeltaCoalescer(
+      enqueue = tasks::addLast,
+      consume = { _, _, _, _, cancel -> shouldCancel = cancel },
+    )
+
+    coalescer.add(0.2f, 0.2f)
+    coalescer.add(1.3f, 0f)
+    tasks.removeFirst().invoke()
+
+    assertTrue(shouldCancel)
   }
 }

@@ -1010,7 +1010,7 @@ class GLAtelierRenderer(
     lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
   }
 
-  private fun applyLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float, cancelAutoStair: Boolean) {
+  private fun applyLookDelta(\n    deltaYawDeg: Float,\n    pitchOffset: Float,\n    pitchMin: Float,\n    pitchMax: Float,\n    cancelAutoStair: Boolean,\n  ) {
     autoAlignActive = false
     pendingArrivalPose = null
     focusGlideTarget = null
@@ -1020,7 +1020,7 @@ class GLAtelierRenderer(
     }
     lastLookInputNs = System.nanoTime()
     yawDeg = (yawDeg + deltaYawDeg) % 360f
-    pitchDeg = (pitchDeg + deltaPitchDeg).coerceIn(-64f, 64f)
+    pitchDeg = (pitchDeg + pitchOffset).coerceIn(pitchMin, pitchMax)
   }
 
   fun restorePose(x: Float, z: Float, targetYawDeg: Float, targetPitchDeg: Float) {

@@ -115,10 +115,11 @@ class DynamicTextureAtlas {
   }
 
   fun updateAudioVuTexture(audioLevel: Float, phaseSec: Float) {
-    val bmp = liveAudioVuBitmap?.takeIf {
+    val reusable = liveAudioVuBitmap?.takeIf {
       !it.isRecycled && it.width == 256 && it.height == 192
-    } ?: Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
-    val canvas = liveAudioVuCanvas ?: Canvas(bmp)
+    }
+    val bmp = reusable ?: Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
+    val canvas = if (reusable != null) liveAudioVuCanvas ?: Canvas(bmp) else Canvas(bmp)
     createAudioVuBitmap(
       audioLevel = audioLevel,
       phaseSec = phaseSec,

@@ -64,13 +64,6 @@ android {
       isShrinkResources = false
       matchingFallbacks += listOf("release")
     }
-    // Separate shrunk variant used only for the R8/resource-size comparison.
-    create("benchmarkR8") {
-      initWith(getByName("release"))
-      signingConfig = signingConfigs.getByName("debugConfig")
-      isDebuggable = false
-      matchingFallbacks += listOf("release")
-    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

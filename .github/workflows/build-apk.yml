@@ -115,9 +115,7 @@ jobs:
       - name: Build launcher APKs
         timeout-minutes: 20
         run: |
-          ./gradlew :app:assembleDebug :app:assembleBenchmark :app:assembleBenchmarkR8 :macrobenchmark:assembleBenchmark --max-workers=2 --console=plain
-          echo "APK byte sizes (benchmark is unshrunk; benchmarkR8 enables R8/resource shrinking):"
-          stat -c '%n %s bytes' app/build/outputs/apk/benchmark/app-benchmark.apk app/build/outputs/apk/benchmarkR8/app-benchmarkR8.apk app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark --max-workers=2 --console=plain
 
       - name: Upload unit test reports
         if: always()
@@ -136,12 +134,3 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Upload R8 size comparison APKs
-        uses: actions/upload-artifact@v4
-        with:
-          name: atrium-r8-size-comparison
-          path: |
-            app/build/outputs/apk/benchmark/app-benchmark.apk
-            app/build/outputs/apk/benchmarkR8/app-benchmarkR8.apk
-          if-no-files-found: error
-          retention-days: 14

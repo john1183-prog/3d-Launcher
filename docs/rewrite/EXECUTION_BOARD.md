@@ -183,3 +183,12 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Provider-consent state is now included in Activity saved state: allocated host ID, flattened provider component identity and target wall slot. On recreation, the provider is re-resolved from the installed-provider catalogue after the widget store is initialized; the non-Parcelable `AppWidgetProviderInfo` object itself is not serialized.
 - Consent completion now requires a successful result, a valid allocated ID and a successfully re-resolved provider. Cancellation, provider disappearance or failed restoration releases the allocated host ID rather than finalizing an incomplete widget. Launch failure clears pending state and deallocates the ID.
 - Provider-consent and system-picker flows are mutually exclusive to prevent concurrent pending IDs from overwriting one another. A deterministic helper test covers success, cancellation, missing provider and invalid ID. CI must verify this patch before it is accepted; Activity recreation still needs a platform/device exercise.
+
+
+### External Activity result state and CI #201
+
+- CI #201 passed on `e47fd98763b7d10f859b329badde1c7de9bbb7e3`: launcher and renderer-benchmark unit tests passed; the launcher debug APK and all four renderer-host prototype APKs built and uploaded. Debug APK artifact: 17,241,890 bytes. Artifacts expire January 6, 2027.
+- Saved the target wall slot for the system widget picker alongside its allocated host ID, so Activity recreation no longer relies on transient Compose UI state to decide placement. The picker result clears both pending values on success, cancellation or invalid result; launch failure also clears both.
+- Saved the target poster prop ID while the system photo picker is open. The result callback consumes and clears that target before processing the selected URI, including cancellation.
+- Removed `android:stateNotNeeded="true"` from MainActivity. This flag explicitly opts the Activity out of saved-state restoration and contradicted the pending external-flow recovery implemented for widgets and poster photos.
+- Provider-consent state restoration from `e47fd98` remains covered by CI #201. The new picker-slot/photo-target and manifest changes require the next CI run; system-driven Activity recreation and process death still need real-device acceptance.

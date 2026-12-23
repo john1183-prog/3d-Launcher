@@ -95,6 +95,7 @@ class MainActivity : ComponentActivity() {
   private var pendingBindProviderComponent: String? = null
   private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
   private var pendingSystemWidgetPickId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+  private var pendingSystemWidgetPickWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
   private var pendingPhotoPosterPropId: String? = null
   private var sceneIconLoadJob: Job? = null
   private var appsRefreshJob: Job? = null
@@ -130,8 +131,9 @@ class MainActivity : ComponentActivity() {
   private val pickPosterPhotoLauncher = registerForActivityResult(
     ActivityResultContracts.PickVisualMedia()
   ) { uri ->
-    val targetPropId = pendingPhotoPosterPropId ?: uiState.value.editingPosterPropId ?: return@registerForActivityResult
-    if (uri == null) return@registerForActivityResult
+    val targetPropId = pendingPhotoPosterPropId ?: uiState.value.editingPosterPropId
+    pendingPhotoPosterPropId = null
+    if (targetPropId == null || uri == null) return@registerForActivityResult
     lifecycleScope.launch {
       val fileName = withContext(Dispatchers.IO) {
         widgetPosterStore.savePosterPhotoFromUri(targetPropId, uri)
@@ -195,12 +197,15 @@ class MainActivity : ComponentActivity() {
     )
     if (acceptedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
       val info = widgetPosterStore.getProviderInfo(acceptedId)
-      finalizeBoundWidget(acceptedId, info, uiState.value.widgetFocusSlot ?: WidgetWallSlot.NONE)
+      val wallSlot = pendingSystemWidgetPickWallSlot
+      pendingSystemWidgetPickWallSlot = WidgetWallSlot.NONE
+      finalizeBoundWidget(acceptedId, info, wallSlot)
     } else if (allocatedId != AppWidgetManager.INVALID_APPWIDGET_ID) {
       // The system picker may return no Intent on cancellation. Always release the
       // ID allocated by this Activity, not only an ID echoed in result.data.
       widgetPosterStore.deallocateAppWidgetId(allocatedId)
     }
+    pendingSystemWidgetPickWallSlot = WidgetWallSlot.NONE
   }
 
   private val configureWidgetLauncher = registerForActivityResult(
@@ -277,6 +282,10 @@ class MainActivity : ComponentActivity() {
       "pending_system_widget_pick_id",
       AppWidgetManager.INVALID_APPWIDGET_ID,
     ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    pendingSystemWidgetPickWallSlot = savedInstanceState?.getString("pending_system_widget_pick_wall_slot")
+      ?.let { runCatching { WidgetWallSlot.valueOf(it) }.getOrDefault(WidgetWallSlot.NONE) }
+      ?: WidgetWallSlot.NONE
+    pendingPhotoPosterPropId = savedInstanceState?.getString("pending_photo_poster_prop_id")
     pendingBindAppWidgetId = savedInstanceState?.getInt(
       "pending_widget_bind_id",
       AppWidgetManager.INVALID_APPWIDGET_ID,
@@ -1108,6 +1117,8 @@ class MainActivity : ComponentActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putInt("pending_system_widget_pick_id", pendingSystemWidgetPickId)
+    outState.putString("pending_system_widget_pick_wall_slot", pendingSystemWidgetPickWallSlot.name)
+    outState.putString("pending_photo_poster_prop_id", pendingPhotoPosterPropId)
     outState.putInt("pending_widget_bind_id", pendingBindAppWidgetId)
     outState.putString("pending_widget_bind_provider", pendingBindProviderComponent)
     outState.putString("pending_widget_bind_wall_slot", pendingBindWallSlot.name)
@@ -1280,10 +1291,12 @@ class MainActivity : ComponentActivity() {
     val appWidgetId = widgetPosterStore.allocateAppWidgetId()
     if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
     pendingSystemWidgetPickId = appWidgetId
+    pendingSystemWidgetPickWallSlot = uiState.value.widgetFocusSlot ?: WidgetWallSlot.NONE
     runCatching {
       systemWidgetPickLauncher.launch(widgetPosterStore.createSystemPickIntent(appWidgetId))
     }.onFailure {
       pendingSystemWidgetPickId = AppWidgetManager.INVALID_APPWIDGET_ID
+      pendingSystemWidgetPickWallSlot = WidgetWallSlot.NONE
       widgetPosterStore.deallocateAppWidgetId(appWidgetId)
       Toast.makeText(this, "System widget picker unavailable", Toast.LENGTH_SHORT).show()
     }

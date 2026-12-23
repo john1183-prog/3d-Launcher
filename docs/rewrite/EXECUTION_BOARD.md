@@ -231,3 +231,4 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Camera-look coalescing and the shared static/dynamic mesh-upload budget remain covered by their earlier passing CI runs.
 - Static texture atlas initialization is now enclosed in an Android trace section, including bitmap generation and GL upload during context creation/recreation. This provides a measurable aggregate slice in Perfetto without changing threading or texture ownership. It does not yet separate CPU bitmap generation from GL upload; device trace capture is still required.
 - No startup, frame-time or memory improvement is claimed from these source changes without target-device measurements.
+- Follow-up CI #214 passed on `1052d0f3bc4db00a812d2425af91b2192cd1207a`; the trace instrumentation builds and all current launcher/renderer unit tests pass. This verifies instrumentation integration only, not a measured texture-init duration.

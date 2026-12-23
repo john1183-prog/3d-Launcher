@@ -30,8 +30,30 @@ class DynamicTextureAtlas {
   private val aiCrystalTextureIds = HashMap<String, Int>()
   private data class TextureSize(val width: Int, val height: Int)
   private val textureSizes = HashMap<Int, TextureSize>()
-  // Reused for the live audio meter to avoid allocating a 256x192 bitmap every refresh.
+  // Reuse the audio meter's CPU surface and drawing primitives between 75 ms updates.
   private var liveAudioVuBitmap: Bitmap? = null
+  private var liveAudioVuCanvas: Canvas? = null
+  private val audioVuRect = RectF()
+  private val audioVuBorderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    style = Paint.Style.STROKE
+    strokeWidth = 4f
+  }
+  private val audioVuBackgroundPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = 0xFF21262D.toInt()
+  }
+  private val audioVuBarPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+  private val audioVuCapPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = 0xFF4FD1C5.toInt()
+  }
+  private val audioVuHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    color = 0xFFF0ECE4.toInt()
+    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    textAlign = Paint.Align.CENTER
+  }
+  private val audioVuStatusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+    typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
+    textAlign = Paint.Align.CENTER
+  }
 
   fun initStaticTextures() {
     textureIds.clear()
@@ -93,12 +115,18 @@ class DynamicTextureAtlas {
   }
 
   fun updateAudioVuTexture(audioLevel: Float, phaseSec: Float) {
-    val bmp = createAudioVuBitmap(
+    val bmp = liveAudioVuBitmap?.takeIf {
+      !it.isRecycled && it.width == 256 && it.height == 192
+    } ?: Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
+    val canvas = liveAudioVuCanvas ?: Canvas(bmp)
+    createAudioVuBitmap(
       audioLevel = audioLevel,
       phaseSec = phaseSec,
-      reusable = liveAudioVuBitmap,
+      reusable = bmp,
+      reusableCanvas = canvas,
     )
     liveAudioVuBitmap = bmp
+    liveAudioVuCanvas = canvas
     uploadTexture(TextureKind.AUDIO_VU, bmp, repeat = false)
   }
 
@@ -1060,31 +1088,27 @@ class DynamicTextureAtlas {
     audioLevel: Float = 0f,
     phaseSec: Float = 0f,
     reusable: Bitmap? = null,
+    reusableCanvas: Canvas? = null,
   ): Bitmap {
     val bmp = reusable?.takeIf {
       !it.isRecycled && it.width == 256 && it.height == 192
     } ?: Bitmap.createBitmap(256, 192, Bitmap.Config.ARGB_8888)
-    val c = Canvas(bmp)
+    val c = reusableCanvas ?: Canvas(bmp)
     c.drawColor(0xFF14161A.toInt())
 
     val clampedLevel = audioLevel.coerceIn(0f, 1f)
     val isActive = clampedLevel > 0.02f
 
-    val border = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = if (isActive) 0xFFD98A4E.toInt() else 0xFF323842.toInt()
-      style = Paint.Style.STROKE
-      strokeWidth = 4f
-    }
-    c.drawRoundRect(RectF(6f, 6f, 250f, 186f), 12f, 12f, border)
+    audioVuBorderPaint.color = if (isActive) 0xFFD98A4E.toInt() else 0xFF323842.toInt()
+    audioVuRect.set(6f, 6f, 250f, 186f)
+    c.drawRoundRect(audioVuRect, 12f, 12f, audioVuBorderPaint)
 
     val baselineY = 164f
-    val barBg = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF21262D.toInt() }
-    val barPaint = Paint(Paint.ANTI_ALIAS_FLAG)
-    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFF4FD1C5.toInt() }
     val bandCount = 10
     for (i in 0 until bandCount) {
       val left = 20f + i * 22f
-      c.drawRoundRect(RectF(left, 62f, left + 15f, baselineY), 3f, 3f, barBg)
+      audioVuRect.set(left, 62f, left + 15f, baselineY)
+      c.drawRoundRect(audioVuRect, 3f, 3f, audioVuBackgroundPaint)
       val wave = if (isActive) {
         val raw = kotlin.math.sin(phaseSec * (4.2 + i * 0.55) + i * 0.85).toFloat() * 0.5f + 0.5f
         val harm = kotlin.math.cos(phaseSec * 2.9 - i * 0.6).toFloat() * 0.5f + 0.5f
@@ -1092,35 +1116,45 @@ class DynamicTextureAtlas {
       } else {
         0.07f
       }
-      barPaint.color = when {
+      audioVuBarPaint.color = when {
         !isActive -> 0xFF4A5360.toInt()
         i % 3 == 0 -> 0xFF4FD1C5.toInt()
         i % 2 == 0 -> 0xFFE8A65D.toInt()
         else -> 0xFFD98A4E.toInt()
       }
       val top = baselineY - wave * 96f
-      c.drawRoundRect(RectF(left, top, left + 15f, baselineY), 3f, 3f, barPaint)
+      audioVuRect.set(left, top, left + 15f, baselineY)
+      c.drawRoundRect(audioVuRect, 3f, 3f, audioVuBarPaint)
       if (isActive) {
-        c.drawRoundRect(RectF(left, (top - 6f).coerceAtLeast(58f), left + 15f, (top - 2f).coerceAtLeast(62f)), 2f, 2f, capPaint)
+        audioVuRect.set(
+          left,
+          (top - 6f).coerceAtLeast(58f),
+          left + 15f,
+          (top - 2f).coerceAtLeast(62f),
+        )
+        c.drawRoundRect(audioVuRect, 2f, 2f, audioVuCapPaint)
       }
     }
 
-    val hdr = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = 0xFFF0ECE4.toInt()
-      typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-      textAlign = Paint.Align.CENTER
-    }
-    hdr.textSize = fitTextSize(hdr, "ACOUSTICS DECK", maxWidth = 220f, maxSize = 18f, minSize = 12f)
-    c.drawText("ACOUSTICS DECK", 128f, 32f, hdr)
+    audioVuHeaderPaint.textSize = fitTextSize(
+      audioVuHeaderPaint,
+      "ACOUSTICS DECK",
+      maxWidth = 220f,
+      maxSize = 18f,
+      minSize = 12f,
+    )
+    c.drawText("ACOUSTICS DECK", 128f, 32f, audioVuHeaderPaint)
 
     val statusText = if (isActive) "LIVE AUDIO • SYNCED" else "STANDBY • FLAT IDLE"
-    val statusPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-      color = if (isActive) 0xFF4FD1C5.toInt() else 0xFF9AA3AE.toInt()
-      typeface = Typeface.create(Typeface.MONOSPACE, Typeface.BOLD)
-      textAlign = Paint.Align.CENTER
-    }
-    statusPaint.textSize = fitTextSize(statusPaint, statusText, maxWidth = 220f, maxSize = 12f, minSize = 9f)
-    c.drawText(statusText, 128f, 50f, statusPaint)
+    audioVuStatusPaint.color = if (isActive) 0xFF4FD1C5.toInt() else 0xFF9AA3AE.toInt()
+    audioVuStatusPaint.textSize = fitTextSize(
+      audioVuStatusPaint,
+      statusText,
+      maxWidth = 220f,
+      maxSize = 12f,
+      minSize = 9f,
+    )
+    c.drawText(statusText, 128f, 50f, audioVuStatusPaint)
     return bmp
   }
 

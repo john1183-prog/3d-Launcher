@@ -381,8 +381,6 @@ class GLAtelierRenderer(
       } else {
         Trace.beginSection("Atrium#uploadStaticMeshChunk")
         try {
-          val chunkStartNs = System.nanoTime()
-          var uploadedThisFrame = 0
           while (
             uploadState.nextBatchIndex < uploadState.prepared.batches.size &&
             shouldUploadMeshBatch(
@@ -393,7 +391,6 @@ class GLAtelierRenderer(
             val preparedBatch = uploadState.prepared.batches[uploadState.nextBatchIndex]
             uploadState.uploaded.add(ProceduralMeshBuilder.uploadPreparedBatch(preparedBatch))
             uploadState.nextBatchIndex++
-            uploadedThisFrame++
             meshBatchesUploadedThisFrame++
           }
         } catch (failure: Throwable) {
@@ -450,8 +447,6 @@ class GLAtelierRenderer(
       } else {
         Trace.beginSection("Atrium#uploadDynamicSocketMeshChunk")
         try {
-          val chunkStartNs = System.nanoTime()
-          var uploadedThisFrame = 0
           while (
             socketUpload.nextBatchIndex < socketUpload.prepared.batches.size &&
             shouldUploadMeshBatch(
@@ -465,7 +460,6 @@ class GLAtelierRenderer(
               )
             )
             socketUpload.nextBatchIndex++
-            uploadedThisFrame++
             meshBatchesUploadedThisFrame++
           }
         } catch (failure: Throwable) {

@@ -71,6 +71,28 @@ class ExampleRobolectricTest {
   }
 
   @Test
+  fun widgetConsentOnlyFinalizesSuccessfulResultWithRestoredProviderAndValidId() {
+    val allocated = 73
+    assertTrue(
+      shouldFinalizeWidgetConsentResult(Activity.RESULT_OK, Activity.RESULT_OK, allocated, true),
+    )
+    assertFalse(
+      shouldFinalizeWidgetConsentResult(Activity.RESULT_CANCELED, Activity.RESULT_OK, allocated, true),
+    )
+    assertFalse(
+      shouldFinalizeWidgetConsentResult(Activity.RESULT_OK, Activity.RESULT_OK, allocated, false),
+    )
+    assertFalse(
+      shouldFinalizeWidgetConsentResult(
+        Activity.RESULT_OK,
+        Activity.RESULT_OK,
+        AppWidgetManager.INVALID_APPWIDGET_ID,
+        true,
+      ),
+    )
+  }
+
+  @Test
   fun phoneQuickActionUsesSafeDialIntentWithoutCallPermission() {
     val intent = createPhoneDialIntent()
     assertEquals(Intent.ACTION_DIAL, intent.action)

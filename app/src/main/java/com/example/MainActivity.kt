@@ -92,6 +92,7 @@ class MainActivity : ComponentActivity() {
 
   private var pendingBindAppWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingBindProvider: AppWidgetProviderInfo? = null
+  private var pendingBindProviderComponent: String? = null
   private var pendingBindWallSlot: WidgetWallSlot = WidgetWallSlot.NONE
   private var pendingSystemWidgetPickId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
   private var pendingPhotoPosterPropId: String? = null
@@ -161,11 +162,18 @@ class MainActivity : ComponentActivity() {
     val appWidgetId = pendingBindAppWidgetId
     val provider = pendingBindProvider
     val wallSlot = pendingBindWallSlot
-    pendingBindAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
-    pendingBindProvider = null
-    if (result.resultCode == RESULT_OK && appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+    clearPendingWidgetBind()
+    if (shouldFinalizeWidgetConsentResult(
+        resultCode = result.resultCode,
+        resultOk = RESULT_OK,
+        allocatedAppWidgetId = appWidgetId,
+        providerAvailable = provider != null,
+      ) && provider != null
+    ) {
       finalizeBoundWidget(appWidgetId, provider, wallSlot)
     } else if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      // A canceled consent flow or a provider removed during recreation must not
+      // leave an allocated AppWidgetHost ID behind.
       widgetPosterStore.deallocateAppWidgetId(appWidgetId)
     }
   }
@@ -269,6 +277,14 @@ class MainActivity : ComponentActivity() {
       "pending_system_widget_pick_id",
       AppWidgetManager.INVALID_APPWIDGET_ID,
     ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    pendingBindAppWidgetId = savedInstanceState?.getInt(
+      "pending_widget_bind_id",
+      AppWidgetManager.INVALID_APPWIDGET_ID,
+    ) ?: AppWidgetManager.INVALID_APPWIDGET_ID
+    pendingBindProviderComponent = savedInstanceState?.getString("pending_widget_bind_provider")
+    pendingBindWallSlot = savedInstanceState?.getString("pending_widget_bind_wall_slot")
+      ?.let { runCatching { WidgetWallSlot.valueOf(it) }.getOrDefault(WidgetWallSlot.NONE) }
+      ?: WidgetWallSlot.NONE
     enableEdgeToEdge()
 
     Trace.beginSection("Atrium#parseMetadata")
@@ -279,6 +295,15 @@ class MainActivity : ComponentActivity() {
     }
     router = AppRouterAndStorage(this)
     widgetPosterStore = WidgetAndPosterStore(this)
+    pendingBindProvider = if (pendingBindAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+      pendingBindProviderComponent?.let { flattenedProvider ->
+        widgetPosterStore.getInstalledWidgetProviders().firstOrNull {
+          it.provider.flattenToString() == flattenedProvider
+        }
+      }
+    } else {
+      null
+    }
     customizationStore = RoomCustomizationStore(this)
     val initialCustomizations = customizationStore.getRoomCustomizations()
     val initialSkyMood = customizationStore.getSkyMoodPreset()
@@ -1083,6 +1108,9 @@ class MainActivity : ComponentActivity() {
 
   override fun onSaveInstanceState(outState: Bundle) {
     outState.putInt("pending_system_widget_pick_id", pendingSystemWidgetPickId)
+    outState.putInt("pending_widget_bind_id", pendingBindAppWidgetId)
+    outState.putString("pending_widget_bind_provider", pendingBindProviderComponent)
+    outState.putString("pending_widget_bind_wall_slot", pendingBindWallSlot.name)
     super.onSaveInstanceState(outState)
   }
 
@@ -1212,7 +1240,17 @@ class MainActivity : ComponentActivity() {
     launchAppAndRefresh(app)
   }
 
+  private fun clearPendingWidgetBind() {
+    pendingBindAppWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID
+    pendingBindProvider = null
+    pendingBindProviderComponent = null
+    pendingBindWallSlot = WidgetWallSlot.NONE
+  }
+
   private fun bindWidgetProvider(info: AppWidgetProviderInfo, wallSlot: WidgetWallSlot) {
+    if (pendingBindAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+      pendingSystemWidgetPickId != AppWidgetManager.INVALID_APPWIDGET_ID
+    ) return
     val appWidgetId = widgetPosterStore.allocateAppWidgetId()
     if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
       Toast.makeText(this, "Unable to allocate widget slot", Toast.LENGTH_SHORT).show()
@@ -1223,10 +1261,12 @@ class MainActivity : ComponentActivity() {
     } else {
       pendingBindAppWidgetId = appWidgetId
       pendingBindProvider = info
+      pendingBindProviderComponent = info.provider.flattenToString()
       pendingBindWallSlot = wallSlot
       runCatching {
         bindWidgetConsentLauncher.launch(widgetPosterStore.createBindIntent(appWidgetId, info.provider))
       }.onFailure {
+        clearPendingWidgetBind()
         widgetPosterStore.deallocateAppWidgetId(appWidgetId)
         Toast.makeText(this, "Widget permission unavailable", Toast.LENGTH_SHORT).show()
       }
@@ -1234,7 +1274,9 @@ class MainActivity : ComponentActivity() {
   }
 
   private fun launchSystemWidgetPicker() {
-    if (pendingSystemWidgetPickId != AppWidgetManager.INVALID_APPWIDGET_ID) return
+    if (pendingSystemWidgetPickId != AppWidgetManager.INVALID_APPWIDGET_ID ||
+      pendingBindAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+    ) return
     val appWidgetId = widgetPosterStore.allocateAppWidgetId()
     if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
     pendingSystemWidgetPickId = appWidgetId

@@ -175,3 +175,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Manifest review: HOME and launcher entry points are exported by design; notification listener export is constrained by the platform `BIND_NOTIFICATION_LISTENER_SERVICE` permission. Package visibility uses specific intent queries rather than `QUERY_ALL_PACKAGES`; dynamic package/telemetry receivers are non-exported. User notification access remains opt-in through Android settings.
 - Interaction audit confirms the Easy Home app tile uses a combined click/long-click action (launch/bind), with a separate 48dp desk-jump target and 48dp pin target; dock actions and close controls use Material minimum interactive sizing. Remaining work is TalkBack traversal/announcement testing and a complete feature-by-feature 2D/3D parity pass; source inspection is not acceptance evidence for those behaviors.
 - No new source defect was confirmed in this pass. Do not mark UX-01/UX-02, REL-03, PERF-01/02 or RELEASE-01 complete on the basis of CI alone.
+
+
+### Widget consent recovery and CI #200
+
+- CI #200 passed on `ae28525d4cc7ff5bf0b9734a7586cf824b73c12b`: launcher and renderer unit tests passed; the Atrium debug APK and all four renderer-host prototypes built and uploaded. This verifies the system-picker cancellation cleanup from the preceding change.
+- Provider-consent state is now included in Activity saved state: allocated host ID, flattened provider component identity and target wall slot. On recreation, the provider is re-resolved from the installed-provider catalogue after the widget store is initialized; the non-Parcelable `AppWidgetProviderInfo` object itself is not serialized.
+- Consent completion now requires a successful result, a valid allocated ID and a successfully re-resolved provider. Cancellation, provider disappearance or failed restoration releases the allocated host ID rather than finalizing an incomplete widget. Launch failure clears pending state and deallocates the ID.
+- Provider-consent and system-picker flows are mutually exclusive to prevent concurrent pending IDs from overwriting one another. A deterministic helper test covers success, cancellation, missing provider and invalid ID. CI must verify this patch before it is accepted; Activity recreation still needs a platform/device exercise.

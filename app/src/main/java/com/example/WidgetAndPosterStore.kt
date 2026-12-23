@@ -61,6 +61,17 @@ enum class WidgetKind {
   SMART_FOCUS,
 }
 
+internal fun shouldFinalizeWidgetConsentResult(
+  resultCode: Int,
+  resultOk: Int,
+  allocatedAppWidgetId: Int,
+  providerAvailable: Boolean,
+): Boolean {
+  return resultCode == resultOk &&
+    allocatedAppWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID &&
+    providerAvailable
+}
+
 internal fun resolveSystemWidgetPickResultId(
   resultCode: Int,
   resultOk: Int,

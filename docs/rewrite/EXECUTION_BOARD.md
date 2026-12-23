@@ -232,3 +232,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Static texture atlas initialization is now enclosed in an Android trace section, including bitmap generation and GL upload during context creation/recreation. This provides a measurable aggregate slice in Perfetto without changing threading or texture ownership. It does not yet separate CPU bitmap generation from GL upload; device trace capture is still required.
 - No startup, frame-time or memory improvement is claimed from these source changes without target-device measurements.
 - Follow-up CI #214 passed on `1052d0f3bc4db00a812d2425af91b2192cd1207a`; the trace instrumentation builds and all current launcher/renderer unit tests pass. This verifies instrumentation integration only, not a measured texture-init duration.
+
+
+### GL lifecycle and accessibility source audit (2026-12-23)
+
+- Re-reviewed the custom EGL render-thread shutdown path. EGLSurface/context teardown remains owned by the render thread in its `finally` block; surface destruction is acknowledged before deferred SurfaceTexture release; a detached thread that outlives the bounded join is not replaced until its EGL teardown completes. This is source review, not device stress verification.
+- Activity pause requests renderer pause before returning; Activity destruction invalidates renderer build generations and shuts down both bounded CPU geometry executors. Repeated background/foreground, Activity recreation, context loss and detach/reattach still require target-device stress tests.
+- Audited all `IconButton` instances in the Easy Home, drawer/HUD and navigation HUD source files. Each currently has a non-empty spoken content description. This does not certify every clickable parent, TalkBack traversal order, switch access or contrast; the broader accessibility acceptance task remains open.
+- Backup rules intentionally include shared preferences and app files to preserve user settings and imported poster artwork. No credential or authentication-token store was identified in the inspected router/storage paths; validate any future sensitive-data feature before expanding backup scope.

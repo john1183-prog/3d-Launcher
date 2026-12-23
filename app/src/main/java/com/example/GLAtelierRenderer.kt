@@ -1010,11 +1010,11 @@ class GLAtelierRenderer(
     lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
   }
 
-  private fun applyLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
+  private fun applyLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float, cancelAutoStair: Boolean) {
     autoAlignActive = false
     pendingArrivalPose = null
     focusGlideTarget = null
-    if (isAutoStairActive && (abs(deltaYawDeg) > 1.2f || abs(deltaPitchDeg) > 1.2f)) {
+    if (isAutoStairActive && cancelAutoStair) {
       waypointQueue.clear()
       clearAutoStairState(cooldownNs = 900_000_000L)
     }

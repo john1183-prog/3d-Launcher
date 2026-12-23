@@ -215,3 +215,6 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Camera-look deltas now accumulate behind one queued drain task per pending burst. The first event preserves the burst's position relative to other GL actions; subsequent pointer events add only two floats under a short lock and do not allocate additional queue entries.
 - The drain resets its queued flag while holding the same lock, so input arriving during consumption schedules a fresh task instead of being lost. Added tests for burst coalescing, accumulated rotation and subsequent scheduling.
 - This bounds look-input queue growth and closure allocation; it does not cap unrelated discrete actions or prove a measured frame-time improvement. CI verification is pending.
+
+
+- Follow-up correctness refinement: the original auto-stair interruption rule triggers if **any individual** look event exceeds 1.2 degrees on either axis. Coalescing now preserves that event-level boolean instead of applying the threshold to the summed delta, so aggregation does not silently change the interruption behavior.

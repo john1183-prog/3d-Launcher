@@ -12,7 +12,7 @@ class LookDeltaCoalescerTest {
     var consumedPitch = 0f
     val coalescer = LookDeltaCoalescer(
       enqueue = tasks::addLast,
-      consume = { yaw, pitch ->
+      consume = { yaw, pitch, _ ->
         consumedYaw += yaw
         consumedPitch += pitch
       },
@@ -35,7 +35,7 @@ class LookDeltaCoalescerTest {
     val consumed = mutableListOf<Pair<Float, Float>>()
     val coalescer = LookDeltaCoalescer(
       enqueue = tasks::addLast,
-      consume = { yaw, pitch -> consumed.add(yaw to pitch) },
+      consume = { yaw, pitch, _ -> consumed.add(yaw to pitch) },
     )
 
     coalescer.add(2f, 1f)

@@ -8,7 +8,6 @@ on:
       - ".github/workflows/build-apk.yml"
       - "app/**"
       - "macrobenchmark/**"
-      - "renderer-bench/**"
       - "gradle/**"
       - "build.gradle"
       - "build.gradle.kts"
@@ -26,7 +25,6 @@ on:
       - ".github/workflows/build-apk.yml"
       - "app/**"
       - "macrobenchmark/**"
-      - "renderer-bench/**"
       - "gradle/**"
       - "build.gradle"
       - "build.gradle.kts"
@@ -110,13 +108,13 @@ jobs:
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Run launcher and renderer-benchmark unit tests
+      - name: Run launcher unit tests
         timeout-minutes: 20
-        run: ./gradlew :app:testDebugUnitTest :renderer-bench:testGlesSurfaceviewDebugUnitTest --max-workers=2 --console=plain
+        run: ./gradlew :app:testDebugUnitTest --max-workers=2 --console=plain
 
-      - name: Build launcher and renderer-host prototypes
+      - name: Build launcher APKs
         timeout-minutes: 20
-        run: ./gradlew :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark :renderer-bench:assembleGlesSurfaceviewDebug :renderer-bench:assembleGlesTextureviewDebug :renderer-bench:assembleFilamentSurfaceviewDebug :renderer-bench:assembleFilamentTextureviewDebug --max-workers=2 --console=plain
+        run: ./gradlew :app:assembleDebug :app:assembleBenchmark :macrobenchmark:assembleBenchmark --max-workers=2 --console=plain
 
       - name: Upload unit test reports
         if: always()
@@ -132,37 +130,5 @@ jobs:
         with:
           name: atrium-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload GLES SurfaceView prototype
-        uses: actions/upload-artifact@v4
-        with:
-          name: atrium-gles-surfaceview-prototype
-          path: renderer-bench/build/outputs/apk/glesSurfaceview/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload GLES TextureView prototype
-        uses: actions/upload-artifact@v4
-        with:
-          name: atrium-gles-textureview-prototype
-          path: renderer-bench/build/outputs/apk/glesTextureview/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Filament SurfaceView prototype
-        uses: actions/upload-artifact@v4
-        with:
-          name: atrium-filament-surfaceview-prototype
-          path: renderer-bench/build/outputs/apk/filamentSurfaceview/debug/*.apk
-          if-no-files-found: error
-          retention-days: 14
-
-      - name: Upload Filament TextureView prototype
-        uses: actions/upload-artifact@v4
-        with:
-          name: atrium-filament-textureview-prototype
-          path: renderer-bench/build/outputs/apk/filamentTextureview/debug/*.apk
           if-no-files-found: error
           retention-days: 14

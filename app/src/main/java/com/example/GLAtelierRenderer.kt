@@ -1010,7 +1010,13 @@ class GLAtelierRenderer(
     lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
   }
 
-  private fun applyLookDelta(\n    deltaYawDeg: Float,\n    pitchOffset: Float,\n    pitchMin: Float,\n    pitchMax: Float,\n    cancelAutoStair: Boolean,\n  ) {
+  private fun applyLookDelta(
+    deltaYawDeg: Float,
+    pitchOffset: Float,
+    pitchMin: Float,
+    pitchMax: Float,
+    cancelAutoStair: Boolean,
+  ) {
     autoAlignActive = false
     pendingArrivalPose = null
     focusGlideTarget = null

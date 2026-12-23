@@ -837,7 +837,7 @@ private fun EasyAppIconCard(
         ) {
           Icon(
             imageVector = Icons.Filled.Lock,
-            contentDescription = "Biometric Vault Safe",
+            contentDescription = "Biometric confirmation required for ${app.displayName}",
             tint = AmberGlow,
             modifier = Modifier.size(11.dp),
           )

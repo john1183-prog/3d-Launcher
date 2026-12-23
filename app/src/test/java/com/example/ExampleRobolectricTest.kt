@@ -14,6 +14,7 @@ import androidx.compose.ui.test.getBoundsInRoot
 import androidx.compose.ui.test.hasTestTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.longClick
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
@@ -361,6 +362,7 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("drawer_search_input").performTextInput("Notes")
     composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("app_tile_com.example.notes").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Pin Field Notes to Hot-Desk Halo").assertExists()
     // The tile's geometric center is now the separate pin target below the icon.
     // Long-press within the 52 dp icon region to exercise app binding, not pinning.
     composeTestRule.onNodeWithTag("app_tile_com.example.notes")

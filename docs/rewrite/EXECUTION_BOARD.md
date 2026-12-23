@@ -192,3 +192,10 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Saved the target poster prop ID while the system photo picker is open. The result callback consumes and clears that target before processing the selected URI, including cancellation.
 - Removed `android:stateNotNeeded="true"` from MainActivity. This flag explicitly opts the Activity out of saved-state restoration and contradicted the pending external-flow recovery implemented for widgets and poster photos.
 - Provider-consent state restoration from `e47fd98` remains covered by CI #201. The new picker-slot/photo-target and manifest changes require the next CI run; system-driven Activity recreation and process death still need real-device acceptance.
+
+
+### Accessibility label correction
+
+- Source review found a stale Easy Home lock-icon announcement ("Biometric Vault Safe") left over from the earlier security wording correction. It now announces that biometric confirmation is required for the specific shortcut, without implying vault or app-lock protection.
+- App-drawer pin actions now include the app's display name in their TalkBack description ("Pin [app] to Hot-Desk Halo" / "Unpin [app]"), instead of the ambiguous generic "Pin app".
+- Added a Compose semantics regression assertion for the named pin action. This test and the preceding external Activity saved-state patch are awaiting CI verification.

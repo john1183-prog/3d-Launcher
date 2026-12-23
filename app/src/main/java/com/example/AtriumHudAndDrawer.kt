@@ -1219,7 +1219,7 @@ private fun AppTileItem(
       ) {
         Icon(
           imageVector = if (pinned) Icons.Filled.PushPin else Icons.Outlined.PushPin,
-          contentDescription = if (pinned) "Unpin app" else "Pin to Hot-Desk Halo",
+          contentDescription = if (pinned) "Unpin ${app.displayName}" else "Pin ${app.displayName} to Hot-Desk Halo",
           tint = TitaniumInk,
           modifier = Modifier.size(13.dp),
         )

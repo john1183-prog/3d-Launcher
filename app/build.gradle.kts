@@ -43,7 +43,8 @@ android {
   buildTypes {
     release {
       isCrunchPngs = false
-      isMinifyEnabled = false
+      isMinifyEnabled = true
+      isShrinkResources = true
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -58,6 +59,15 @@ android {
       initWith(getByName("release"))
       signingConfig = signingConfigs.getByName("debugConfig")
       isDebuggable = false
+      matchingFallbacks += listOf("release")
+    }
+    // Temporary apples-to-apples size baseline for the R8/resource-shrinking change.
+    create("benchmarkBaseline") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      isDebuggable = false
+      isMinifyEnabled = false
+      isShrinkResources = false
       matchingFallbacks += listOf("release")
     }
   }

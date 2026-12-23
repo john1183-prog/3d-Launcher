@@ -615,12 +615,16 @@ class GLAtelierRenderer(
         if (nowNs - lastVuUploadNs >= 75_000_000L) {
           lastVuUploadNs = nowNs
           vuUploadedActive = true
-          textureAtlas.updateAudioVuTexture(smoothedAudioLevel, elapsedSec)
+          traceTextureBatch("Atrium#tex:audio-vu") {
+            textureAtlas.updateAudioVuTexture(smoothedAudioLevel, elapsedSec)
+          }
         }
       } else if (vuUploadedActive) {
         vuUploadedActive = false
         lastVuUploadNs = nowNs
-        textureAtlas.updateAudioVuTexture(0f, 0f)
+        traceTextureBatch("Atrium#tex:audio-vu") {
+          textureAtlas.updateAudioVuTexture(0f, 0f)
+        }
       }
     }
 
@@ -1409,7 +1413,10 @@ class GLAtelierRenderer(
   }
 
   fun setAudioPlaying(playing: Boolean) {
+    if (isAudioPlaying == playing) return
     isAudioPlaying = playing
+    // Audio playback can begin while the renderer is indefinitely idle.
+    renderWakeCallback?.invoke()
   }
 
   private fun computeWeatherMode(hour: Float, preset: SkyMoodPreset): Int {

@@ -919,8 +919,8 @@ class HouseAndPhysicsTest {
       GLFramePacer.decide(isAnimating = false, isPowerSave = true, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false).action,
     )
     val idleNormal = GLFramePacer.decide(isAnimating = false, isPowerSave = false, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false)
-    assertEquals(FramePacingAction.SLEEP_MS, idleNormal.action)
-    assertEquals(350L, idleNormal.delayMs)
+    assertEquals(FramePacingAction.SLEEP_INDEFINITE, idleNormal.action)
+    assertEquals(-1L, idleNormal.delayMs)
 
     val ecoActive = GLFramePacer.decide(isAnimating = true, isPowerSave = true, isThermalThrottled = false, isReducedBackdrop = false, isOpaqueCovered = false)
     assertEquals(FramePacingAction.ACTIVE_INTERVAL_MS, ecoActive.action)

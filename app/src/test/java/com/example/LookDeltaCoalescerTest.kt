@@ -64,6 +64,22 @@ class LookDeltaCoalescerTest {
   }
 
   @Test
+  fun multipleSmallEventsDoNotTripPerEventCancellationThreshold() {
+    val tasks = ArrayDeque<() -> Unit>()
+    var shouldCancel = false
+    val coalescer = LookDeltaCoalescer(
+      enqueue = tasks::addLast,
+      consume = { _, _, _, _, cancel -> shouldCancel = cancel },
+    )
+
+    coalescer.add(0.8f, 0f)
+    coalescer.add(0.8f, 0f)
+    tasks.removeFirst().invoke()
+
+    assertTrue(!shouldCancel)
+  }
+
+  @Test
   fun individualLargeLookEventStillRequestsAutoStairCancellation() {
     val tasks = ArrayDeque<() -> Unit>()
     var shouldCancel = false

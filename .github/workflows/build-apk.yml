@@ -115,9 +115,9 @@ jobs:
       - name: Build launcher APKs
         timeout-minutes: 20
         run: |
-          ./gradlew :app:assembleDebug :app:assembleBenchmark :app:assembleBenchmarkBaseline :macrobenchmark:assembleBenchmark --max-workers=2 --console=plain
-          echo "APK byte sizes (same source/build config; benchmarkBaseline is unshrunk):"
-          stat -c '%n %s bytes' app/build/outputs/apk/benchmark/app-benchmark.apk app/build/outputs/apk/benchmarkBaseline/app-benchmarkBaseline.apk app/build/outputs/apk/debug/app-debug.apk
+          ./gradlew :app:assembleDebug :app:assembleBenchmark :app:assembleBenchmarkR8 :macrobenchmark:assembleBenchmark --max-workers=2 --console=plain
+          echo "APK byte sizes (benchmark is unshrunk; benchmarkR8 enables R8/resource shrinking):"
+          stat -c '%n %s bytes' app/build/outputs/apk/benchmark/app-benchmark.apk app/build/outputs/apk/benchmarkR8/app-benchmarkR8.apk app/build/outputs/apk/debug/app-debug.apk
 
       - name: Upload unit test reports
         if: always()
@@ -142,6 +142,6 @@ jobs:
           name: atrium-r8-size-comparison
           path: |
             app/build/outputs/apk/benchmark/app-benchmark.apk
-            app/build/outputs/apk/benchmarkBaseline/app-benchmarkBaseline.apk
+            app/build/outputs/apk/benchmarkR8/app-benchmarkR8.apk
           if-no-files-found: error
           retention-days: 14

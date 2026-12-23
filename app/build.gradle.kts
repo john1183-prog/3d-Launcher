@@ -55,19 +55,20 @@ android {
       // AI Studio.
       signingConfig = signingConfigs.getByName("debugConfig")
     }
+    // Macrobenchmark must target an unobfuscated app so its test runner can inspect it.
     create("benchmark") {
-      initWith(getByName("release"))
-      signingConfig = signingConfigs.getByName("debugConfig")
-      isDebuggable = false
-      matchingFallbacks += listOf("release")
-    }
-    // Temporary apples-to-apples size baseline for the R8/resource-shrinking change.
-    create("benchmarkBaseline") {
       initWith(getByName("release"))
       signingConfig = signingConfigs.getByName("debugConfig")
       isDebuggable = false
       isMinifyEnabled = false
       isShrinkResources = false
+      matchingFallbacks += listOf("release")
+    }
+    // Separate shrunk variant used only for the R8/resource-size comparison.
+    create("benchmarkR8") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      isDebuggable = false
       matchingFallbacks += listOf("release")
     }
   }

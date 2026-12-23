@@ -2,7 +2,7 @@
 
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Strategic plan:** [ROADMAP.md](ROADMAP.md)  
-**Last reconciled:** 2026-12-22
+**Last reconciled:** 2026-12-23
 
 This board records evidence, not optimism. A task is complete only when its acceptance checks pass and commit/CI evidence is recorded.
 
@@ -77,6 +77,7 @@ This board records evidence, not optimism. A task is complete only when its acce
 | RENDER-05 | Benchmark equivalent GLES/Filament host variants | BLOCKED-DEVICE | Same workload, device/build metadata, repeated frame-time and memory samples |
 | RENDER-06 | Make static world mesh replacement latest-wins and context-safe | DONE | Generation guards, synchronized publication, stale-result rejection, atomic batch swap, latest requested world retained across EGL recreation, worker release on Activity destruction; CI #175 passed |
 | RENDER-07 | Move dynamic socket CPU mesh preparation off GL thread | DONE | `46566787b1e16de8352805e183277b3bca993bd1`; dedicated bounded latest-wins worker, direct-buffer CPU batches, 4-batch/2 ms GL upload chunks, existing transactional texture replacement retained; CI #176 passed |
+| RENDER-08 | Instrument static texture atlas initialization | DONE | `Atrium#initStaticTextures` trace section now spans CPU bitmap creation and GL texture upload during initial context creation/recreation; CI #214 passed; duration not yet measured on device |
 
 ## Phase C: architecture and interaction
 
@@ -221,3 +222,12 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 
 
 - A second behavioral review found that summing pitch deltas and clamping only once would differ from the original per-event clamp when input briefly hit a pitch limit and then reversed. The coalescer now composes pitch clamping as an offset plus a bounded interval, preserving sequential clamp results; a regression test covers the limit-and-reverse case. The original per-event auto-stair interruption threshold is also preserved as an accumulated boolean.
+
+
+### Static texture initialization trace and CI #213
+
+- CI #213 passed on `39d5da0da6f000a17938cbf5bf01b04d29b3bb29`: launcher and renderer-benchmark unit tests passed; the Atrium debug APK and all four renderer-host prototype APKs built; test reports and APK artifacts uploaded.
+- The audio VU update now reuses its 256×192 bitmap, canvas, paints and drawing rectangle across active 75 ms updates. The canvas is recreated whenever its backing bitmap changes, preserving the required bitmap/canvas ownership relationship.
+- Camera-look coalescing and the shared static/dynamic mesh-upload budget remain covered by their earlier passing CI runs.
+- Static texture atlas initialization is now enclosed in an Android trace section, including bitmap generation and GL upload during context creation/recreation. This provides a measurable aggregate slice in Perfetto without changing threading or texture ownership. It does not yet separate CPU bitmap generation from GL upload; device trace capture is still required.
+- No startup, frame-time or memory improvement is claimed from these source changes without target-device measurements.

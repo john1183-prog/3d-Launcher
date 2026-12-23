@@ -333,7 +333,12 @@ class GLAtelierRenderer(
     pendingWorldUpload = null
     pendingDynamicSocketUpload = null
     pendingDynamicSocketGeometry.set(null)
-    textureAtlas.initStaticTextures()
+    Trace.beginSection("Atrium#initStaticTextures")
+    try {
+      textureAtlas.initStaticTextures()
+    } finally {
+      Trace.endSection()
+    }
     lastAiCrystalSlots?.let { pendingAiCrystals = it }
     lastDoorBadges?.let { pendingDoorBadges = it }
     scheduleDynamicSocketBuild(requestedDynamicSockets)

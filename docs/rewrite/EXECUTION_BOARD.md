@@ -199,3 +199,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Source review found a stale Easy Home lock-icon announcement ("Biometric Vault Safe") left over from the earlier security wording correction. It now announces that biometric confirmation is required for the specific shortcut, without implying vault or app-lock protection.
 - App-drawer pin actions now include the app's display name in their TalkBack description ("Pin [app] to Hot-Desk Halo" / "Unpin [app]"), instead of the ambiguous generic "Pin app".
 - Added a Compose semantics regression assertion for the named pin action. This test and the preceding external Activity saved-state patch are awaiting CI verification.
+
+
+### Shared renderer upload budget correction
+
+- Source audit found static-world and dynamic-socket mesh upload loops each owned an independent four-batch / 2 ms allowance. When both queues were active, the renderer could spend nearly twice the documented per-frame mesh-upload budget.
+- Both loops now consume one shared frame counter and one shared timer. The four-batch cap and 2 ms soft budget apply across both queues together; the first batch is still allowed to guarantee forward progress, but only once per frame across the combined workload.
+- Added deterministic unit coverage for first-batch progress, time-budget cutoff, combined batch cap and invalid counters. This validates scheduling policy, not actual GPU duration; hardware frame-time profiling remains required.
+- Implementation is awaiting CI verification.

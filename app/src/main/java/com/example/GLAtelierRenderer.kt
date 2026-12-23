@@ -23,6 +23,18 @@ import kotlin.math.hypot
 import kotlin.math.sin
 import kotlin.math.sqrt
 
+internal const val MAX_MESH_UPLOAD_BATCHES_PER_FRAME = 4
+internal const val MESH_UPLOAD_BUDGET_NS = 2_000_000L
+
+internal fun shouldUploadMeshBatch(uploadedBatchCount: Int, elapsedNs: Long): Boolean {
+  if (uploadedBatchCount < 0 || uploadedBatchCount >= MAX_MESH_UPLOAD_BATCHES_PER_FRAME) {
+    return false
+  }
+  // Always make progress with one batch, but share that first-batch allowance
+  // across static and dynamic geometry rather than granting it to each queue.
+  return uploadedBatchCount == 0 || elapsedNs < MESH_UPLOAD_BUDGET_NS
+}
+
 data class WallWidgetRenderPayload(
   val bridgeWidget: CustomWidgetItem?,
   val sanctuaryWidget: CustomWidgetItem?,
@@ -344,6 +356,11 @@ class GLAtelierRenderer(
       task()
     }
 
+    // Static and dynamic mesh uploads share one frame budget. Separate budgets
+    // here accidentally doubled the intended GL work when both queues were busy.
+    val meshUploadBudgetStartNs = System.nanoTime()
+    var meshBatchesUploadedThisFrame = 0
+
     // Adopt only the newest CPU-prepared scene. Any partially uploaded older
     // replacement is discarded on this GL thread, leaving the visible scene intact.
     val newlyPreparedWorld = pendingWorldGeometry.getAndSet(null)
@@ -368,13 +385,16 @@ class GLAtelierRenderer(
           var uploadedThisFrame = 0
           while (
             uploadState.nextBatchIndex < uploadState.prepared.batches.size &&
-            uploadedThisFrame < MAX_STATIC_BATCHES_PER_FRAME &&
-            (uploadedThisFrame == 0 || System.nanoTime() - chunkStartNs < MAX_STATIC_UPLOAD_BUDGET_NS)
+            shouldUploadMeshBatch(
+              meshBatchesUploadedThisFrame,
+              System.nanoTime() - meshUploadBudgetStartNs,
+            )
           ) {
             val preparedBatch = uploadState.prepared.batches[uploadState.nextBatchIndex]
             uploadState.uploaded.add(ProceduralMeshBuilder.uploadPreparedBatch(preparedBatch))
             uploadState.nextBatchIndex++
             uploadedThisFrame++
+            meshBatchesUploadedThisFrame++
           }
         } catch (failure: Throwable) {
           ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
@@ -434,8 +454,10 @@ class GLAtelierRenderer(
           var uploadedThisFrame = 0
           while (
             socketUpload.nextBatchIndex < socketUpload.prepared.batches.size &&
-            uploadedThisFrame < MAX_STATIC_BATCHES_PER_FRAME &&
-            (uploadedThisFrame == 0 || System.nanoTime() - chunkStartNs < MAX_STATIC_UPLOAD_BUDGET_NS)
+            shouldUploadMeshBatch(
+              meshBatchesUploadedThisFrame,
+              System.nanoTime() - meshUploadBudgetStartNs,
+            )
           ) {
             socketUpload.uploaded.add(
               ProceduralMeshBuilder.uploadPreparedBatch(
@@ -444,6 +466,7 @@ class GLAtelierRenderer(
             )
             socketUpload.nextBatchIndex++
             uploadedThisFrame++
+            meshBatchesUploadedThisFrame++
           }
         } catch (failure: Throwable) {
           ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
@@ -1431,8 +1454,6 @@ class GLAtelierRenderer(
   }
 
   companion object {
-    private const val MAX_STATIC_BATCHES_PER_FRAME = 4
-    private const val MAX_STATIC_UPLOAD_BUDGET_NS = 2_000_000L
 
     /**
      * Scopes live music conduit & accent illumination strictly to Acoustics Studio and Ship Deck.

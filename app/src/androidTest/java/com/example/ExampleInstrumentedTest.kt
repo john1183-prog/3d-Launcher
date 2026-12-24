@@ -1,5 +1,7 @@
 package com.example
 
+import android.content.Intent
+import android.content.pm.PackageManager
 import android.view.ViewGroup
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
@@ -72,10 +74,17 @@ class ExampleInstrumentedTest {
     }
 
     @Test
-    fun launcherHomeIntentResolvesToApplication() {
+    fun homeIntentFilterIsRegisteredByApplication() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)
-        assertNotNull("Launcher entry point must be resolvable", intent)
-        assertEquals("Launch intent must target the installed launcher package", context.packageName, intent!!.component?.packageName)
+        val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)
+        val matchingActivities = context.packageManager.queryIntentActivities(
+            homeIntent,
+            PackageManager.MATCH_DEFAULT_ONLY,
+        )
+
+        assertTrue(
+            "The application must register an eligible Android HOME activity",
+            matchingActivities.any { it.activityInfo.packageName == context.packageName },
+        )
     }
 }

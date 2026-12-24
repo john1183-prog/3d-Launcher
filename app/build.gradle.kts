@@ -72,6 +72,7 @@ android {
       isDebuggable = false
       matchingFallbacks += listOf("release")
       // Keep compiler-only annotation references out of the Android test APK shrinker warnings.
+      // Keep test-only R8 suppressions isolated from the production release rules.
       testProguardFiles("proguard-test-rules.pro")
     }
   }

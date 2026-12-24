@@ -18,6 +18,10 @@ android {
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
   }
 
+  // Android Gradle Plugin creates instrumentation variants for the selected test build type.
+  // Run the instrumentation suite against the R8-shrunk release-equivalent variant in CI.
+  testBuildType = "releaseVerification"
+
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,
   // and updating Android apps in AI Studio.
   signingConfigs {

@@ -60,6 +60,14 @@ android {
       isShrinkResources = false
       matchingFallbacks += listOf("release")
     }
+    // CI-only variant: exercise the actual release R8/resource-shrinking pipeline
+    // with a disposable debug key, without changing production release signing.
+    create("releaseVerification") {
+      initWith(getByName("release"))
+      signingConfig = signingConfigs.getByName("debugConfig")
+      isDebuggable = false
+      matchingFallbacks += listOf("release")
+    }
   }
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11

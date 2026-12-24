@@ -120,12 +120,18 @@ jobs:
       - name: Run lifecycle instrumentation tests on Android 15
         uses: reactivecircus/android-emulator-runner@v2
         timeout-minutes: 18
+        env:
+          # GitHub's Linux runners lack KVM. Explicitly opt into QEMU TCG instead
+          # of letting the emulator exit immediately with "-accel off".
+          ANDROID_I_WANT_MY_TCG: "yes"
         with:
           api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_2
           disable-animations: true
+          emulator-boot-timeout: 600
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
           script: ./gradlew :app:connectedDebugAndroidTest --max-workers=2 --console=plain
 
       - name: Upload unit test reports
@@ -149,9 +155,10 @@ jobs:
           retention-days: 14
 
       - name: Upload Atrium Debug APK
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: atrium-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
-          if-no-files-found: error
+          if-no-files-found: ignore
           retention-days: 14

@@ -17,7 +17,8 @@ class ExampleInstrumentedTest {
     @Test
     fun applicationContextMatchesInstalledPackage() {
         val appContext = InstrumentationRegistry.getInstrumentation().targetContext
-        assertEquals(BuildConfig.APPLICATION_ID, appContext.packageName)
+        // BuildConfig generation is intentionally disabled in this lightweight app.
+        assertEquals("com.aistudio.atrium.vkmqrx", appContext.packageName)
     }
 
     @Test
@@ -43,7 +44,6 @@ class ExampleInstrumentedTest {
     @Test
     fun rendererSurvivesStopStartAndActivityRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            // Exercise the lifecycle transitions that pause and wake the GL render thread.
             scenario.moveToState(Lifecycle.State.CREATED)
             scenario.moveToState(Lifecycle.State.RESUMED)
 
@@ -52,8 +52,6 @@ class ExampleInstrumentedTest {
                 assertAttachedLauncherLayers(activity)
             }
 
-            // Recreate the Activity to force the old view/thread to detach and a new
-            // renderer surface to attach. This catches stale-thread and lost-surface bugs.
             scenario.recreate()
 
             scenario.onActivity { activity ->

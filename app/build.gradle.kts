@@ -71,6 +71,7 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
       isDebuggable = false
       matchingFallbacks += listOf("release")
+      // Keep compiler-only annotation references out of the Android test APK shrinker warnings.
       testProguardFiles("proguard-test-rules.pro")
     }
   }

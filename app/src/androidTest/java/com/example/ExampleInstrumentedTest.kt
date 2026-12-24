@@ -41,6 +41,39 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun rendererSurvivesStopStartAndActivityRecreation() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            // Exercise the lifecycle transitions that pause and wake the GL render thread.
+            scenario.moveToState(Lifecycle.State.CREATED)
+            scenario.moveToState(Lifecycle.State.RESUMED)
+
+            scenario.onActivity { activity ->
+                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
+                assertAttachedLauncherLayers(activity)
+            }
+
+            // Recreate the Activity to force the old view/thread to detach and a new
+            // renderer surface to attach. This catches stale-thread and lost-surface bugs.
+            scenario.recreate()
+
+            scenario.onActivity { activity ->
+                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
+                assertAttachedLauncherLayers(activity)
+            }
+        }
+    }
+
+    private fun assertAttachedLauncherLayers(activity: MainActivity) {
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        assertNotNull("Activity content root must exist after lifecycle transition", content)
+        val root = content.getChildAt(0) as? ViewGroup
+        assertNotNull("Launcher root must remain attached after lifecycle transition", root)
+        assertEquals("Both rendering and interaction layers must survive lifecycle transitions", 2, root!!.childCount)
+        assertTrue("OpenGL texture surface must remain attached", root.getChildAt(0) is GLTextureView)
+        assertTrue("Compose interaction layer must remain attached", root.getChildAt(1) is ComposeView)
+    }
+
+    @Test
     fun launcherHomeIntentResolvesToApplication() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val intent = context.packageManager.getLaunchIntentForPackage(context.packageName)

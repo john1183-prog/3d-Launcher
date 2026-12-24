@@ -71,6 +71,7 @@ android {
       signingConfig = signingConfigs.getByName("debugConfig")
       isDebuggable = false
       matchingFallbacks += listOf("release")
+      testProguardFiles("proguard-test-rules.pro")
     }
   }
   compileOptions {

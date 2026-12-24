@@ -141,7 +141,7 @@ dependencies {
   androidTestImplementation(libs.androidx.runner)
   // Compose's host Activity must be present in every build variant used by Compose/Robolectric tests.
   debugImplementation(libs.androidx.compose.ui.test.manifest)
-  releaseVerificationImplementation(libs.androidx.compose.ui.test.manifest)
+  add("releaseVerificationImplementation", libs.androidx.compose.ui.test.manifest)
   debugImplementation(libs.androidx.compose.ui.tooling)
   // "ksp"(libs.androidx.room.compiler)
   // "ksp"(libs.moshi.kotlin.codegen)

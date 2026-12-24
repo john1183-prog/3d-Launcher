@@ -24,28 +24,13 @@ class ExampleInstrumentedTest {
     }
 
     @Test
-    fun mainActivityResumesWithBothRenderingAndComposeLayersAttached() {
+    fun rendererSurvivesStopStartAndActivityRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.onActivity { activity ->
                 assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
-
-                val content = activity.findViewById<ViewGroup>(android.R.id.content)
-                assertNotNull("Activity content root must exist", content)
-                assertTrue("Activity must attach its root container", content.childCount > 0)
-
-                val root = content.getChildAt(0) as? ViewGroup
-                assertNotNull("Launcher root container must be a ViewGroup", root)
-                assertEquals("Launcher must attach the GL scene and Compose overlay", 2, root!!.childCount)
-                assertTrue("First layer must be the OpenGL texture surface", root.getChildAt(0) is GLTextureView)
-                assertTrue("Second layer must be the Compose interaction layer", root.getChildAt(1) is ComposeView)
-                assertTrue("Launcher root must be visible", root.isShown)
+                assertAttachedLauncherLayers(activity)
             }
-        }
-    }
 
-    @Test
-    fun rendererSurvivesStopStartAndActivityRecreation() {
-        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             scenario.moveToState(Lifecycle.State.CREATED)
             scenario.moveToState(Lifecycle.State.RESUMED)
 
@@ -65,12 +50,15 @@ class ExampleInstrumentedTest {
 
     private fun assertAttachedLauncherLayers(activity: MainActivity) {
         val content = activity.findViewById<ViewGroup>(android.R.id.content)
-        assertNotNull("Activity content root must exist after lifecycle transition", content)
+        assertNotNull("Activity content root must exist", content)
+        assertTrue("Activity must attach its root container", content.childCount > 0)
+
         val root = content.getChildAt(0) as? ViewGroup
-        assertNotNull("Launcher root must remain attached after lifecycle transition", root)
-        assertEquals("Both rendering and interaction layers must survive lifecycle transitions", 2, root!!.childCount)
-        assertTrue("OpenGL texture surface must remain attached", root.getChildAt(0) is GLTextureView)
-        assertTrue("Compose interaction layer must remain attached", root.getChildAt(1) is ComposeView)
+        assertNotNull("Launcher root container must be a ViewGroup", root)
+        assertEquals("Launcher must attach the GL scene and Compose overlay", 2, root!!.childCount)
+        assertTrue("First layer must be the OpenGL texture surface", root.getChildAt(0) is GLTextureView)
+        assertTrue("Second layer must be the Compose interaction layer", root.getChildAt(1) is ComposeView)
+        assertTrue("Launcher root must be visible", root.isShown)
     }
 
     @Test

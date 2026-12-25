@@ -142,6 +142,8 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  // AndroidX Test's monitor invokes tracing during instrumentation startup.
+  androidTestImplementation(libs.androidx.tracing)
   // Compose's host Activity must be present in every build variant used by Compose/Robolectric tests.
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   add("releaseVerificationImplementation", libs.androidx.compose.ui.test.manifest)

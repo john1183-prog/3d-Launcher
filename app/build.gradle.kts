@@ -149,6 +149,8 @@ dependencies {
   // AndroidX Test monitor starts inside the target app process and needs tracing there.
   // Scope it to CI verification so production APKs do not gain a test-only dependency.
   add("releaseVerificationImplementation", libs.androidx.tracing)
+  // AndroidX Test monitor uses Kotlin LazyKt from the target process during runner startup.
+  add("releaseVerificationImplementation", "org.jetbrains.kotlin:kotlin-stdlib:${libs.versions.kotlin.get()}")
   // Compose's host Activity must be present in every build variant used by Compose/Robolectric tests.
   debugImplementation(libs.androidx.compose.ui.test.manifest)
   add("releaseVerificationImplementation", libs.androidx.compose.ui.test.manifest)

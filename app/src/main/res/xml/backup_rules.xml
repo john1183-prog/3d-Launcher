@@ -1,7 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Preserve user preferences and imported poster artwork across cloud backup
-     and device transfer. Cache and no_backup domains remain excluded by Android. -->
-<full-backup-content>
-    <include domain="sharedpref" path="." />
-    <include domain="file" path="." />
-</full-backup-content>

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The app's durable user state lives in shared preferences and filesDir/posters.
+     Keep both through cloud backup and device-to-device transfer. Widget host IDs
+     may be invalid after restore; the app retains their configuration and degrades
+     to a placeholder until the provider is available again. -->
+<data-extraction-rules>
+    <cloud-backup>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="." />
+    </cloud-backup>
+    <device-transfer>
+        <include domain="sharedpref" path="." />
+        <include domain="file" path="." />
+    </device-transfer>
+</data-extraction-rules>

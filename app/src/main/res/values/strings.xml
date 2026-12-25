@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Atrium</string>
+    <string name="hud_camera_cd">Open Camera</string>
+    <string name="hud_home_cd">Snap to Command Bridge</string>
+    <string name="hud_drawer_cd">Open App Drawer</string>
+    <string name="drawer_search_hint">Search apps…</string>
+    <string name="drawer_frequent_title">Frequent &amp; Pinned</string>
+    <string name="drawer_all_apps_title">All Apps</string>
+    <string name="drawer_bind_hint">Long-press any app to assign it to a 3D station or socket</string>
+</resources>

@@ -1,0 +1,6 @@
+{
+  "name": "Atrium",
+  "description": "Lightweight cyber-industrial 7-zone 3D Android home launcher rendered in OpenGL ES 3.0.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

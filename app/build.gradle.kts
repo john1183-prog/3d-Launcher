@@ -142,6 +142,8 @@ dependencies {
   androidTestImplementation(libs.androidx.espresso.core)
   androidTestImplementation(libs.androidx.junit)
   androidTestImplementation(libs.androidx.runner)
+  // The instrumentation runner and AndroidX Test monitor both resolve tracing at runtime.
+  androidTestImplementation(libs.androidx.tracing)
   // AndroidX Test monitor starts inside the target app process and needs tracing there.
   // Scope it to CI verification so production APKs do not gain a test-only dependency.
   add("releaseVerificationImplementation", libs.androidx.tracing)

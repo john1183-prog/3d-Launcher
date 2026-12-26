@@ -53,6 +53,11 @@ import kotlinx.coroutines.withContext
 import java.util.Locale
 
 class MainActivity : ComponentActivity() {
+  private companion object {
+    const val SCENE_READY_TRACE_NAME = "Atrium#3dReady"
+    const val SCENE_READY_TRACE_COOKIE = 1
+  }
+
 
   @Volatile private var hasCreatedGlContext = false
   private var sceneReady = false
@@ -104,6 +109,21 @@ class MainActivity : ComponentActivity() {
   private val widgetProvidersRefreshGate = CatalogRefreshGate()
   private var hasReportedInitialShellDraw = false
   private var sceneIconLoadGeneration = 0L
+  private var isSceneReadyTraceOpen = false
+
+  private fun beginSceneReadyTrace() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isSceneReadyTraceOpen) {
+      Trace.beginAsyncSection(SCENE_READY_TRACE_NAME, SCENE_READY_TRACE_COOKIE)
+      isSceneReadyTraceOpen = true
+    }
+  }
+
+  private fun endSceneReadyTrace() {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && isSceneReadyTraceOpen) {
+      Trace.endAsyncSection(SCENE_READY_TRACE_NAME, SCENE_READY_TRACE_COOKIE)
+      isSceneReadyTraceOpen = false
+    }
+  }
 
   private val wallWidgetSnapshots = mutableMapOf<String, Bitmap>()
   private val mainHandler by lazy { Handler(Looper.getMainLooper()) }
@@ -428,6 +448,8 @@ class MainActivity : ComponentActivity() {
           requestedViewMode = HomeViewMode.EASY_HOME
           router.setHomeViewMode(HomeViewMode.EASY_HOME)
           glTextureView.visibility = View.GONE
+          glTextureView.contentDescription = "3D environment unavailable"
+          endSceneReadyTrace()
           uiState.update {
             it.copy(
               viewMode = HomeViewMode.EASY_HOME,
@@ -465,11 +487,15 @@ class MainActivity : ComponentActivity() {
         }
       },
     ).apply {
+      contentDescription = "3D environment loading"
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_YES
       renderer.setRenderWakeCallback { requestWake() }
       renderer.setWorldGeometryReadyCallback {
         runOnUiThread {
           if (isFinishing || isDestroyed || !spatialRendererAvailable) return@runOnUiThread
           sceneReady = true
+          glTextureView.contentDescription = "3D environment ready"
+          endSceneReadyTrace()
           val targetMode = requestedViewMode
           uiState.update {
             it.copy(
@@ -973,6 +999,8 @@ class MainActivity : ComponentActivity() {
 
     // Only navigation metadata is needed to compose the 2D launcher. Build the
     // room architecture, stations and collision indexes off the UI thread.
+    // This async slice ends only after the final static mesh batch reaches the GPU.
+    beginSceneReadyTrace()
     lifecycleScope.launch {
       val completedBaseWorld = withContext(Dispatchers.Default) {
         Trace.beginSection("Atrium#completeScene")
@@ -1126,6 +1154,7 @@ class MainActivity : ComponentActivity() {
   }
 
   override fun onDestroy() {
+    endSceneReadyTrace()
     if (::renderer.isInitialized) renderer.release()
     super.onDestroy()
   }

@@ -26,4 +26,5 @@ android {
 dependencies {
   implementation(libs.androidx.benchmark.macro)
   implementation(libs.androidx.junit)
+  implementation("androidx.test.uiautomator:uiautomator:2.3.0")
 }

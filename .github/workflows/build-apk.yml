@@ -154,7 +154,12 @@ jobs:
           disable-animations: true
           emulator-boot-timeout: 600
           emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim
-          script: ./gradlew :app:connectedReleaseVerificationAndroidTest --max-workers=2 --console=plain
+          script: |
+            ./gradlew :app:connectedReleaseVerificationAndroidTest --max-workers=2 --console=plain
+            # Run the actual Macrobenchmark suite, not merely compile its APK.
+            # QEMU timings are diagnostic only; target-device performance still
+            # requires a physical Tecno Spark 30C measurement.
+            ./gradlew :macrobenchmark:connectedBenchmarkAndroidTest --max-workers=2 --console=plain
 
       - name: Upload unit test reports
         if: always()
@@ -173,6 +178,17 @@ jobs:
           path: |
             app/build/reports/androidTests/connected/
             app/build/outputs/androidTest-results/connected/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Upload macrobenchmark reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: atrium-macrobenchmark-reports
+          path: |
+            macrobenchmark/build/reports/androidTests/connected/
+            macrobenchmark/build/outputs/connected_android_test_additional_output/
           if-no-files-found: ignore
           retention-days: 14
 

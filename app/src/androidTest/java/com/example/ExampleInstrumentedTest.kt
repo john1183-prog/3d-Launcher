@@ -26,23 +26,24 @@ class ExampleInstrumentedTest {
     @Test
     fun rendererSurvivesStopStartAndActivityRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
             scenario.onActivity { activity ->
-                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
                 assertAttachedLauncherLayers(activity)
             }
 
             scenario.moveToState(Lifecycle.State.CREATED)
+            assertEquals(Lifecycle.State.CREATED, scenario.state)
             scenario.moveToState(Lifecycle.State.RESUMED)
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
 
             scenario.onActivity { activity ->
-                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
                 assertAttachedLauncherLayers(activity)
             }
 
             scenario.recreate()
+            assertEquals(Lifecycle.State.RESUMED, scenario.state)
 
             scenario.onActivity { activity ->
-                assertEquals(Lifecycle.State.RESUMED, activity.lifecycle.currentState)
                 assertAttachedLauncherLayers(activity)
             }
         }

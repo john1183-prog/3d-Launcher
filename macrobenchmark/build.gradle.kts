@@ -14,10 +14,21 @@ android {
 
   targetProjectPath = ":app"
 
+  signingConfigs {
+    // The macrobenchmark APK must share the target app signature or Android
+    // refuses to launch its instrumentation process against the app.
+    create("debugConfig") {
+      storeFile = rootProject.file("debug.keystore")
+      storePassword = "android"
+      keyAlias = "androiddebugkey"
+      keyPassword = "android"
+    }
+  }
+
   buildTypes {
     create("benchmark") {
       isDebuggable = true
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.getByName("debugConfig")
       matchingFallbacks += listOf("release")
     }
   }

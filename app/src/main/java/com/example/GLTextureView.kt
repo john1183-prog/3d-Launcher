@@ -46,6 +46,7 @@ class GLTextureView(
   private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
 
   @Volatile private var rendererUnavailable = false
+  internal val isPermanentlyStopped: Boolean get() = rendererUnavailable
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
   @Volatile private var reducedBackdrop = false

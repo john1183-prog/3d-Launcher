@@ -217,6 +217,7 @@ class GLAtelierRenderer(
     val prepared: PreparedDynamicSocketGeometry,
     val uploaded: ArrayList<MeshBatch> = ArrayList(prepared.batches.size),
     var nextBatchIndex: Int = 0,
+    var textureUpdate: DynamicTextureAtlas.DynamicSocketTextureUpdate? = null,
   )
 
   private class PendingWorldUpload(
@@ -456,7 +457,10 @@ class GLAtelierRenderer(
       !rendererReleased.get() &&
       newlyPreparedSockets.generation == dynamicSocketBuildGeneration.get()
     ) {
-      pendingDynamicSocketUpload?.let { ProceduralMeshBuilder.deleteBatches(it.uploaded) }
+      pendingDynamicSocketUpload?.let { previous ->
+        previous.textureUpdate?.let(textureAtlas::abortDynamicSocketTextureUpdate)
+        ProceduralMeshBuilder.deleteBatches(previous.uploaded)
+      }
       pendingDynamicSocketUpload = PendingDynamicSocketUpload(newlyPreparedSockets)
     }
 
@@ -464,6 +468,7 @@ class GLAtelierRenderer(
     if (socketUpload != null) {
       val generation = socketUpload.prepared.generation
       if (rendererReleased.get() || generation != dynamicSocketBuildGeneration.get()) {
+        socketUpload.textureUpdate?.let(textureAtlas::abortDynamicSocketTextureUpdate)
         ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
         pendingDynamicSocketUpload = null
       } else {
@@ -496,18 +501,45 @@ class GLAtelierRenderer(
           socketUpload.nextBatchIndex >= socketUpload.prepared.batches.size
         ) {
           try {
-            // This API stages all replacement textures and only swaps its map
-            // after every texture upload succeeds.
-            textureAtlas.updateDynamicSocketTextures(socketUpload.prepared.visuals)
-            val previous = dynamicSocketBatches
-            dynamicSocketBatches = socketUpload.uploaded
-            dynamicSockets = socketUpload.prepared.sockets
-            mergedStations = currentWorld.stations + dynamicSockets
-            ProceduralMeshBuilder.deleteBatches(previous)
+            val update = socketUpload.textureUpdate
+              ?: textureAtlas.beginDynamicSocketTextureUpdate(socketUpload.prepared.visuals)
+                .also { socketUpload.textureUpdate = it }
+
+            Trace.beginSection("Atrium#uploadDynamicSocketTextureChunk")
+            try {
+              while (
+                !update.finished &&
+                update.nextSlotIndex < update.slots.size &&
+                shouldUploadMeshBatch(
+                  meshBatchesUploadedThisFrame,
+                  System.nanoTime() - meshUploadBudgetStartNs,
+                )
+              ) {
+                textureAtlas.uploadNextDynamicSocketTexture(update)
+                meshBatchesUploadedThisFrame++
+              }
+            } finally {
+              Trace.endSection()
+            }
+
+            if (update.nextSlotIndex >= update.slots.size) {
+              if (generation == dynamicSocketBuildGeneration.get() && !rendererReleased.get()) {
+                textureAtlas.commitDynamicSocketTextureUpdate(update)
+                val previous = dynamicSocketBatches
+                dynamicSocketBatches = socketUpload.uploaded
+                dynamicSockets = socketUpload.prepared.sockets
+                mergedStations = currentWorld.stations + dynamicSockets
+                ProceduralMeshBuilder.deleteBatches(previous)
+              } else {
+                textureAtlas.abortDynamicSocketTextureUpdate(update)
+                ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
+              }
+              pendingDynamicSocketUpload = null
+            }
           } catch (failure: Throwable) {
+            socketUpload.textureUpdate?.let(textureAtlas::abortDynamicSocketTextureUpdate)
             ProceduralMeshBuilder.deleteBatches(socketUpload.uploaded)
             Log.e("AtriumRenderer", "Dynamic socket texture transaction failed", failure)
-          } finally {
             pendingDynamicSocketUpload = null
           }
         }

@@ -249,3 +249,14 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Telemetry is event-driven (power/thermal broadcasts, initial resume/context setup), not a per-frame timer. Therefore its two-texture update is not currently a reason to add a scheduler or persistent bitmap pool. Avoid that complexity unless traces show meaningful cost.
 - Audio VU remains the only confirmed recurring Canvas upload (75 ms while audio is active); its bitmap, Canvas, Paints and RectF are reused. Other dynamic texture generators allocate owned bitmaps only when their corresponding state changes.
 - Priority: measure the dynamic texture upload section with trace slices and frame-time data first. If one branch is consistently over budget, introduce a small resumable upload cursor for that branch rather than a general-purpose texture job framework.
+
+
+
+### Renderer failure containment and CI #262 (2026-12-27)
+
+- CI #261 passed after an emulator ADB-offline retry on commit `a0ff30f5f2b0d7fc6d6af04b3798950008e5665a`. Unit tests, launcher/instrumentation APK builds, Android 15 lifecycle instrumentation and artifact uploads all completed successfully.
+- Static world CPU preparation, executor rejection and static GPU upload failures now reach a renderer failure callback. The Activity routes failures to a single Easy Home fallback path; cancellation is rethrown rather than misclassified as a renderer fault.
+- The fallback permanently stops the GL view before hiding it. EGL teardown remains on the GL thread. The render-thread reference is cleared after permanent shutdown, while normal detach/reattach retains its restart behavior.
+- CI #262 passed on `2918ce1da4c6c49d58f26cf609e8403706d9393a`: launcher unit tests, launcher and instrumentation APK builds, Android 15 lifecycle instrumentation and artifact uploads all succeeded.
+- Test boundary: CI #262 verifies the existing lifecycle suite, not injected CPU/GPU scene failure or the permanent fallback path itself. Do not mark failure-recovery instrumentation complete until that path has a deterministic test.
+- No target-device crash rate, startup, frame-time, memory or battery claim is made. Physical-device acceptance remains blocked.

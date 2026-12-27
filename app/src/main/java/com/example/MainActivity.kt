@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.example.ui.theme.AtriumTheme
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -1002,39 +1003,63 @@ class MainActivity : ComponentActivity() {
     // This async slice ends only after the final static mesh batch reaches the GPU.
     beginSceneReadyTrace()
     lifecycleScope.launch {
-      val completedBaseWorld = withContext(Dispatchers.Default) {
-        Trace.beginSection("Atrium#completeScene")
-        try {
-          AtelierWorldConfig.completeScene(baseWorld)
-        } finally {
-          Trace.endSection()
+      try {
+        val completedBaseWorld = withContext(Dispatchers.Default) {
+          Trace.beginSection("Atrium#completeScene")
+          try {
+            AtelierWorldConfig.completeScene(baseWorld)
+          } finally {
+            Trace.endSection()
+          }
+        }
+        if (isFinishing || isDestroyed) return@launch
+
+        baseWorld = completedBaseWorld
+        // Read customizations at completion time so edits made while loading are retained.
+        world = baseWorld.applyCustomizations(customizationStore.getRoomCustomizations())
+        val latestState = uiState.value
+        val activeStations = world.stations + latestState.activeStations.filter { it.isDynamicSocket }
+        val updatedCurrentZone = world.zones.firstOrNull { it.id == latestState.currentZone?.id }
+          ?: world.zones.firstOrNull()
+        uiState.update {
+          it.copy(
+            viewMode = HomeViewMode.EASY_HOME,
+            currentZone = updatedCurrentZone,
+            activeStations = activeStations,
+            appToStationMap = computeAppToStationMap(activeStations, it.installedApps),
+            zoneAppCounts = computeZoneAppCounts(activeStations, it.installedApps),
+          )
+        }
+        if (spatialRendererAvailable) renderer.updateWorldGeometry(world)
+        glTextureView.setPowerSaveOrThermal(
+          isPowerSave = uiState.value.powerSaveActive,
+          isThermalThrottled = uiState.value.thermalWarningLabel != null,
+          isReducedBackdrop = requestedViewMode == HomeViewMode.EASY_HOME,
+        )
+        glTextureView.requestWake()
+      } catch (cancelled: CancellationException) {
+        throw cancelled
+      } catch (error: Exception) {
+        if (isFinishing || isDestroyed) return@launch
+        android.util.Log.e("Atrium", "3D scene preparation failed; retaining the 2D home", error)
+        spatialRendererAvailable = false
+        sceneReady = false
+        requestedViewMode = HomeViewMode.EASY_HOME
+        router.setHomeViewMode(HomeViewMode.EASY_HOME)
+        glTextureView.visibility = View.GONE
+        glTextureView.contentDescription = "3D environment unavailable"
+        endSceneReadyTrace()
+        renderer.release()
+        uiState.update {
+          it.copy(
+            viewMode = HomeViewMode.EASY_HOME,
+            isRoomDockOpen = false,
+            isMoreToolsOpen = false,
+            isEyeLevelPanelOpen = false,
+            statusBanner = "3D scene could not be prepared. 2D home is active.",
+          )
         }
       }
-      if (isFinishing || isDestroyed) return@launch
-
-      baseWorld = completedBaseWorld
-      // Read customizations at completion time so edits made while loading are retained.
-      world = baseWorld.applyCustomizations(customizationStore.getRoomCustomizations())
-      val latestState = uiState.value
-      val activeStations = world.stations + latestState.activeStations.filter { it.isDynamicSocket }
-      val updatedCurrentZone = world.zones.firstOrNull { it.id == latestState.currentZone?.id }
-        ?: world.zones.firstOrNull()
-      uiState.update {
-        it.copy(
-          viewMode = HomeViewMode.EASY_HOME,
-          currentZone = updatedCurrentZone,
-          activeStations = activeStations,
-          appToStationMap = computeAppToStationMap(activeStations, it.installedApps),
-          zoneAppCounts = computeZoneAppCounts(activeStations, it.installedApps),
-        )
-      }
-      if (spatialRendererAvailable) renderer.updateWorldGeometry(world)
-      glTextureView.setPowerSaveOrThermal(
-        isPowerSave = uiState.value.powerSaveActive,
-        isThermalThrottled = uiState.value.thermalWarningLabel != null,
-        isReducedBackdrop = requestedViewMode == HomeViewMode.EASY_HOME,
-      )
-      glTextureView.requestWake()
     }
   }
 

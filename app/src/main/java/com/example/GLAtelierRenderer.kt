@@ -260,6 +260,7 @@ class GLAtelierRenderer(
   private var pendingDynamicSocketUpload: PendingDynamicSocketUpload? = null // GL-thread owned
   @Volatile private var renderWakeCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
+  @Volatile private var worldGeometryFailureCallback: ((Throwable) -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
 
   private var lastReportedPropId: String? = "__init__"
@@ -415,6 +416,9 @@ class GLAtelierRenderer(
           ProceduralMeshBuilder.deleteBatches(uploadState.uploaded)
           pendingWorldUpload = null
           Log.e("AtriumRenderer", "Static scene GPU upload failed", failure)
+          if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
+            worldGeometryFailureCallback?.invoke(failure)
+          }
         } finally {
           Trace.endSection()
         }
@@ -1249,6 +1253,10 @@ class GLAtelierRenderer(
     worldGeometryReadyCallback = callback
   }
 
+  fun setWorldGeometryFailureCallback(callback: ((Throwable) -> Unit)?) {
+    worldGeometryFailureCallback = callback
+  }
+
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
     requestedWorld = updatedWorld
     scheduleStaticWorldBuild(updatedWorld)
@@ -1273,6 +1281,9 @@ class GLAtelierRenderer(
           }
         }.onFailure {
           Log.e("AtriumRenderer", "Static scene CPU preparation failed", it)
+          if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
+            worldGeometryFailureCallback?.invoke(it)
+          }
         }.getOrNull() ?: return@execute
         val published = synchronized(worldBuildLock) {
           if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
@@ -1283,6 +1294,11 @@ class GLAtelierRenderer(
           }
         }
         if (published) renderWakeCallback?.invoke()
+      }
+    }.onFailure {
+      if (!rendererReleased.get() && generation == worldBuildGeneration.get()) {
+        Log.e("AtriumRenderer", "Unable to schedule static scene preparation", it)
+        worldGeometryFailureCallback?.invoke(it)
       }
     }
   }

@@ -112,6 +112,29 @@ class MainActivity : ComponentActivity() {
   private var sceneIconLoadGeneration = 0L
   private var isSceneReadyTraceOpen = false
 
+  private fun fallBackToEasyHome(reason: String) {
+    if (isFinishing || isDestroyed) return
+    spatialRendererAvailable = false
+    sceneReady = false
+    requestedViewMode = HomeViewMode.EASY_HOME
+    router.setHomeViewMode(HomeViewMode.EASY_HOME)
+    if (::glTextureView.isInitialized) {
+      glTextureView.visibility = View.GONE
+      glTextureView.contentDescription = "3D environment unavailable"
+    }
+    endSceneReadyTrace()
+    if (::renderer.isInitialized) renderer.release()
+    uiState.update {
+      it.copy(
+        viewMode = HomeViewMode.EASY_HOME,
+        isRoomDockOpen = false,
+        isMoreToolsOpen = false,
+        isEyeLevelPanelOpen = false,
+        statusBanner = reason,
+      )
+    }
+  }
+
   private fun beginSceneReadyTrace() {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !isSceneReadyTraceOpen) {
       Trace.beginAsyncSection(SCENE_READY_TRACE_NAME, SCENE_READY_TRACE_COOKIE)
@@ -443,23 +466,8 @@ class MainActivity : ComponentActivity() {
       context = this,
       renderer = renderer,
       onRendererUnavailable = { reason ->
-        spatialRendererAvailable = false
         runOnUiThread {
-          if (isFinishing || isDestroyed) return@runOnUiThread
-          requestedViewMode = HomeViewMode.EASY_HOME
-          router.setHomeViewMode(HomeViewMode.EASY_HOME)
-          glTextureView.visibility = View.GONE
-          glTextureView.contentDescription = "3D environment unavailable"
-          endSceneReadyTrace()
-          uiState.update {
-            it.copy(
-              viewMode = HomeViewMode.EASY_HOME,
-              isRoomDockOpen = false,
-              isMoreToolsOpen = false,
-              isEyeLevelPanelOpen = false,
-              statusBanner = "3D mode unavailable. 2D home is active. $reason",
-            )
-          }
+          fallBackToEasyHome("3D mode unavailable. 2D home is active. $reason")
         }
       },
       onGlContextCreated = {
@@ -510,6 +518,14 @@ class MainActivity : ComponentActivity() {
             isReducedBackdrop = targetMode == HomeViewMode.EASY_HOME,
           )
           requestWake()
+        }
+      }
+      renderer.setWorldGeometryFailureCallback { failure ->
+        runOnUiThread {
+          if (!isFinishing && !isDestroyed && spatialRendererAvailable) {
+            android.util.Log.e("Atrium", "Static 3D scene generation failed", failure)
+            fallBackToEasyHome("3D scene could not be prepared. 2D home is active.")
+          }
         }
       }
       setActivityChecker { spatialRendererAvailable && renderer.isRenderAnimationActive() }
@@ -1042,23 +1058,7 @@ class MainActivity : ComponentActivity() {
       } catch (error: Exception) {
         if (isFinishing || isDestroyed) return@launch
         android.util.Log.e("Atrium", "3D scene preparation failed; retaining the 2D home", error)
-        spatialRendererAvailable = false
-        sceneReady = false
-        requestedViewMode = HomeViewMode.EASY_HOME
-        router.setHomeViewMode(HomeViewMode.EASY_HOME)
-        glTextureView.visibility = View.GONE
-        glTextureView.contentDescription = "3D environment unavailable"
-        endSceneReadyTrace()
-        renderer.release()
-        uiState.update {
-          it.copy(
-            viewMode = HomeViewMode.EASY_HOME,
-            isRoomDockOpen = false,
-            isMoreToolsOpen = false,
-            isEyeLevelPanelOpen = false,
-            statusBanner = "3D scene could not be prepared. 2D home is active.",
-          )
-        }
+        fallBackToEasyHome("3D scene could not be prepared. 2D home is active.")
       }
     }
   }

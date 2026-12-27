@@ -10,6 +10,7 @@ import android.opengl.EGLSurface
 import android.opengl.GLSurfaceView
 import android.util.Log
 import android.view.TextureView
+import androidx.annotation.Keep
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.locks.ReentrantLock
 import kotlin.concurrent.withLock
@@ -46,6 +47,7 @@ class GLTextureView(
   private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
 
   @Volatile private var rendererUnavailable = false
+  @Keep
   internal val isPermanentlyStopped: Boolean get() = rendererUnavailable
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
@@ -142,6 +144,7 @@ class GLTextureView(
    * Permanently stops this view after a renderer failure or an intentional 2D fallback.
    * Visibility alone does not guarantee that a TextureView releases its SurfaceTexture.
    */
+  @Keep
   fun stopRendering() {
     lock.withLock {
       rendererUnavailable = true

@@ -63,6 +63,25 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun permanentRendererStopCannotBeUndoneByResume() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            scenario.onActivity { activity ->
+                val content = activity.findViewById<ViewGroup>(android.R.id.content)
+                val root = content.getChildAt(0) as ViewGroup
+                val glView = root.getChildAt(0) as GLTextureView
+
+                glView.stopRendering()
+                glView.onResume()
+
+                assertTrue(
+                    "A permanent 2D fallback must not restart rendering on resume",
+                    glView.isPermanentlyStopped,
+                )
+            }
+        }
+    }
+
+    @Test
     fun homeIntentFilterIsRegisteredByApplication() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

@@ -440,7 +440,7 @@ class GLTextureView(
               renderThread = it
               it.start()
             }
-          } else if (!isAttachedToWindow && renderThread === this) {
+          } else if ((!isAttachedToWindow || rendererUnavailable) && renderThread === this) {
             renderThread = null
           }
         }

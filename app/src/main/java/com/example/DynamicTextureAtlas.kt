@@ -28,6 +28,19 @@ class DynamicTextureAtlas {
   private val textureIds = EnumMap<TextureKind, Int>(TextureKind::class.java)
   private val socketTextureIds = HashMap<String, Int>()
   private val aiCrystalTextureIds = HashMap<String, Int>()
+
+  /**
+   * A GL-thread-owned replacement transaction. Staged texture IDs are invisible
+   * to socketTextureId() until commit, so the previous complete set stays usable.
+   */
+  class DynamicSocketTextureUpdate internal constructor(
+    internal val slots: List<SocketVisualSlot>,
+  ) {
+    internal val replacementIds = HashMap<String, Int>(slots.size)
+    internal val allocatedIds = ArrayList<Int>(slots.size)
+    internal var nextSlotIndex = 0
+    internal var finished = false
+  }
   private data class TextureSize(val width: Int, val height: Int)
   private val textureSizes = HashMap<Int, TextureSize>()
   // Reuse the audio meter's CPU surface and drawing primitives between 75 ms updates.
@@ -283,49 +296,93 @@ class DynamicTextureAtlas {
     uploadOwnedTexture(kind, bmp, repeat = false)
   }
 
-  fun updateDynamicSocketTextures(slots: List<SocketVisualSlot>) {
-    // Upload a complete replacement set before touching the currently visible textures.
-    // This is an infrequent topology update, so temporary duplicate texture storage is
-    // preferable to leaving sockets half-updated when one bitmap upload fails.
-    val replacementIds = HashMap<String, Int>(slots.size)
-    val allocatedIds = ArrayList<Int>(slots.size)
+  fun beginDynamicSocketTextureUpdate(
+    slots: List<SocketVisualSlot>,
+  ): DynamicSocketTextureUpdate {
+    val seen = HashSet<String>(slots.size)
+    slots.forEach { slot ->
+      check(seen.add(slot.socketPropId)) {
+        "Duplicate dynamic socket texture id: ${slot.socketPropId}"
+      }
+    }
+    return DynamicSocketTextureUpdate(slots.toList())
+  }
+
+  /**
+   * Generates and uploads at most one socket texture. Callers can spread a
+   * large replacement across frames without exposing a partially updated set.
+   */
+  fun uploadNextDynamicSocketTexture(update: DynamicSocketTextureUpdate): Boolean {
+    check(!update.finished) { "Dynamic socket texture update is already finished" }
+    if (update.nextSlotIndex >= update.slots.size) return true
+
+    val slot = update.slots[update.nextSlotIndex]
+    val bmp = renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
     try {
-      for (slot in slots) {
-        check(!replacementIds.containsKey(slot.socketPropId)) {
-          "Duplicate dynamic socket texture id: ${slot.socketPropId}"
-        }
-        val bmp = renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
-        try {
-          val ids = IntArray(1)
-          GLES30.glGenTextures(1, ids, 0)
-          check(ids[0] != 0) {
-            "Unable to allocate GLES texture for socket ${slot.socketPropId}"
-          }
-          allocatedIds += ids[0]
-          uploadBitmapToId(ids[0], bmp, repeat = false)
-          replacementIds[slot.socketPropId] = ids[0]
-        } finally {
-          bmp.recycle()
-        }
+      val ids = IntArray(1)
+      GLES30.glGenTextures(1, ids, 0)
+      check(ids[0] != 0) {
+        "Unable to allocate GLES texture for socket ${slot.socketPropId}"
       }
+      // Track ownership before upload: even a partially failed GL upload must
+      // be reclaimed by abortDynamicSocketTextureUpdate().
+      update.allocatedIds += ids[0]
+      uploadBitmapToId(ids[0], bmp, repeat = false)
+      update.replacementIds[slot.socketPropId] = ids[0]
+      update.nextSlotIndex++
+      return update.nextSlotIndex >= update.slots.size
     } catch (failure: Throwable) {
-      if (allocatedIds.isNotEmpty()) {
-        val ids = allocatedIds.toIntArray()
-        GLES30.glDeleteTextures(ids.size, ids, 0)
-        allocatedIds.forEach(textureSizes::remove)
-      }
+      abortDynamicSocketTextureUpdate(update)
       throw failure
+    } finally {
+      if (!bmp.isRecycled) bmp.recycle()
+    }
+  }
+
+  /** Atomically publishes the fully uploaded replacement and retires old IDs. */
+  fun commitDynamicSocketTextureUpdate(update: DynamicSocketTextureUpdate) {
+    check(!update.finished) { "Dynamic socket texture update is already finished" }
+    check(update.nextSlotIndex == update.slots.size) {
+      "Cannot commit an incomplete dynamic socket texture update"
     }
 
     val previousIds = socketTextureIds.values.filter { it != 0 }
     socketTextureIds.clear()
-    socketTextureIds.putAll(replacementIds)
+    socketTextureIds.putAll(update.replacementIds)
+    update.finished = true
 
-    val retiredIds = previousIds.filter { it !in replacementIds.values }
+    val retiredIds = previousIds.filter { it !in update.replacementIds.values }
     if (retiredIds.isNotEmpty()) {
       val ids = retiredIds.toIntArray()
       GLES30.glDeleteTextures(ids.size, ids, 0)
       retiredIds.forEach(textureSizes::remove)
+    }
+    update.allocatedIds.clear()
+  }
+
+  /** Idempotently deletes every staged texture without touching the visible set. */
+  fun abortDynamicSocketTextureUpdate(update: DynamicSocketTextureUpdate) {
+    if (update.finished) return
+    if (update.allocatedIds.isNotEmpty()) {
+      val ids = update.allocatedIds.toIntArray()
+      GLES30.glDeleteTextures(ids.size, ids, 0)
+      update.allocatedIds.forEach(textureSizes::remove)
+      update.allocatedIds.clear()
+    }
+    update.replacementIds.clear()
+    update.finished = true
+  }
+
+  fun updateDynamicSocketTextures(slots: List<SocketVisualSlot>) {
+    val update = beginDynamicSocketTextureUpdate(slots)
+    try {
+      while (!uploadNextDynamicSocketTexture(update)) {
+        // Compatibility path for callers that require a synchronous transaction.
+      }
+      commitDynamicSocketTextureUpdate(update)
+    } catch (failure: Throwable) {
+      abortDynamicSocketTextureUpdate(update)
+      throw failure
     }
   }
 

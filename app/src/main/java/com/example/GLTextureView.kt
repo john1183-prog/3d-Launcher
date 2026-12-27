@@ -156,6 +156,7 @@ class GLTextureView(
     }
   }
 
+  @Keep
   fun onResume() {
     if (rendererUnavailable) return
     qualityMonitorResetRequested.set(true)

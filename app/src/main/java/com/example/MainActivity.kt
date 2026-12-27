@@ -119,6 +119,9 @@ class MainActivity : ComponentActivity() {
     requestedViewMode = HomeViewMode.EASY_HOME
     router.setHomeViewMode(HomeViewMode.EASY_HOME)
     if (::glTextureView.isInitialized) {
+      // A GONE TextureView can remain attached with its SurfaceTexture alive.
+      // Stop EGL explicitly so a failed 3D scene cannot keep rendering invisibly.
+      glTextureView.stopRendering()
       glTextureView.visibility = View.GONE
       glTextureView.contentDescription = "3D environment unavailable"
     }

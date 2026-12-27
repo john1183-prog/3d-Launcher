@@ -137,6 +137,21 @@ class GLTextureView(
     super.onDetachedFromWindow()
   }
 
+  /**
+   * Permanently stops this view after a renderer failure or an intentional 2D fallback.
+   * Visibility alone does not guarantee that a TextureView releases its SurfaceTexture.
+   */
+  fun stopRendering() {
+    lock.withLock {
+      rendererUnavailable = true
+      paused = true
+      shouldExit = true
+      hasSurface = false
+      surfaceTexture = null
+      condition.signalAll()
+    }
+  }
+
   fun onResume() {
     if (rendererUnavailable) return
     qualityMonitorResetRequested.set(true)

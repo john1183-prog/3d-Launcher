@@ -281,3 +281,14 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - This establishes the tested emulator lifecycle paths for this commit, including a real presented-frame precondition before permanent stop. It does not establish physical-device behavior, GPU performance, idle power, memory footprint or frame pacing on budget hardware. The presentation counter is a test/readiness signal, not a performance metric.
 - The CI emulator log contains substantial skipped-frame warnings during instrumentation and Activity setup. These are not valid Atrium target-device frame-time measurements and must not be presented as such.
 - No merge or release was performed. Physical-device acceptance and broader stress testing (surface detach/reattach, repeated context loss, background/foreground cycling and injected scene-preparation failure) remain open.
+
+
+### SurfaceTexture identity ownership and repeated recreation stress (CI #281, 2026-12-28)
+
+- CI #281 passed on the rewrite branch after the render-thread surface ownership change and repeated Activity recreation test were added. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52333912691.
+- The instrumentation artifact was downloaded and its XML inspected directly: 4 tests, 0 failures, 0 errors, 0 skipped. The test log ends with `OK (4 tests)`.
+- Passing tests: `applicationContextMatchesInstalledPackage`, `permanentRendererStopCannotBeUndoneByResume`, `rendererSurvivesStopStartAndActivityRecreation`, and `homeIntentFilterIsRegisteredByApplication`. The recreation test now performs two consecutive Activity recreations and waits for a successful EGL presentation after each replacement.
+- The renderer tracks the exact `SurfaceTexture` currently owned by the GL thread instead of relying on a shared release acknowledgement. Destruction callbacks only wait for/defer the exact surface still owned by EGL; an old callback cannot clear a newer active surface. Deferred releases are filtered by object identity, and the old render thread clears only its own ownership during teardown.
+- This closes the stale-acknowledgement race identified during source review for the tested lifecycle path. It is CI emulator evidence, not proof against every vendor EGL/TextureView race or physical-device lifecycle behavior.
+- The CI log contains emulator-side ADB/storage cleanup warnings after instrumentation, but the test runner completed all four tests and Gradle reported BUILD SUCCESSFUL. These warnings did not fail the run.
+- No FPS, battery, startup, GPU-memory or physical-device stability claim is made. Repeated context loss, rapid detach/reattach and long-session low-memory soak testing remain open. No merge or release was performed.

@@ -329,7 +329,9 @@ class GLTextureView(
             val destroyedTexture = lock.withLock { renderThreadSurfaceTexture }
             destroySurface()
             lock.withLock {
-              if (isCurrentSurfaceCallback(renderThreadSurfaceTexture, destroyedTexture!!)) {
+              if (destroyedTexture != null &&
+                isCurrentSurfaceCallback(renderThreadSurfaceTexture, destroyedTexture)
+              ) {
                 renderThreadSurfaceTexture = null
               }
               surfaceDestroyRequested = false

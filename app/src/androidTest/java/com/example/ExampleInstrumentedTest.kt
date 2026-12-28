@@ -27,26 +27,49 @@ class ExampleInstrumentedTest {
     fun rendererSurvivesStopStartAndActivityRecreation() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            lateinit var initialGlView: GLTextureView
             scenario.onActivity { activity ->
                 assertAttachedLauncherLayers(activity)
+                initialGlView = launcherGlView(activity)
             }
+            waitForPresentedFrame(initialGlView, 1L, "initial Activity launch")
+            val firstPresentation = initialGlView.presentedFrameCount
 
             scenario.moveToState(Lifecycle.State.CREATED)
             assertEquals(Lifecycle.State.CREATED, scenario.state)
             scenario.moveToState(Lifecycle.State.RESUMED)
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
-
-            scenario.onActivity { activity ->
-                assertAttachedLauncherLayers(activity)
-            }
+            waitForPresentedFrame(initialGlView, firstPresentation + 1L, "stop/start cycle")
 
             scenario.recreate()
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
 
+            lateinit var recreatedGlView: GLTextureView
             scenario.onActivity { activity ->
                 assertAttachedLauncherLayers(activity)
+                recreatedGlView = launcherGlView(activity)
             }
+            waitForPresentedFrame(recreatedGlView, 1L, "Activity recreation")
         }
+    }
+
+    private fun launcherGlView(activity: MainActivity): GLTextureView {
+        val content = activity.findViewById<ViewGroup>(android.R.id.content)
+        val root = content.getChildAt(0) as ViewGroup
+        return root.getChildAt(0) as GLTextureView
+    }
+
+    private fun waitForPresentedFrame(view: GLTextureView, minimumCount: Long, phase: String) {
+        val deadline = android.os.SystemClock.uptimeMillis() + 30_000L
+        while (view.presentedFrameCount < minimumCount &&
+            android.os.SystemClock.uptimeMillis() < deadline
+        ) {
+            android.os.SystemClock.sleep(10L)
+        }
+        assertTrue(
+            "The renderer must present a frame after $phase (count=${view.presentedFrameCount}, live=${view.hasLiveRenderThread})",
+            view.presentedFrameCount >= minimumCount,
+        )
     }
 
     private fun assertAttachedLauncherLayers(activity: MainActivity) {
@@ -66,26 +89,10 @@ class ExampleInstrumentedTest {
     fun permanentRendererStopCannotBeUndoneByResume() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
             lateinit var glView: GLTextureView
-
             scenario.onActivity { activity ->
-                val content = activity.findViewById<ViewGroup>(android.R.id.content)
-                val root = content.getChildAt(0) as ViewGroup
-                glView = root.getChildAt(0) as GLTextureView
+                glView = launcherGlView(activity)
             }
-
-            // Thread creation is not renderer readiness. Wait until EGL has
-            // successfully presented a frame before testing permanent shutdown.
-            val readyDeadline = android.os.SystemClock.uptimeMillis() + 30_000L
-            while (glView.presentedFrameCount == 0L &&
-                glView.hasLiveRenderThread &&
-                android.os.SystemClock.uptimeMillis() < readyDeadline
-            ) {
-                android.os.SystemClock.sleep(10L)
-            }
-            assertTrue(
-                "The renderer must present a frame before permanent stop is tested",
-                glView.presentedFrameCount > 0L,
-            )
+            waitForPresentedFrame(glView, 1L, "permanent-stop test startup")
 
             scenario.onActivity {
                 glView.stopRendering()

@@ -70,12 +70,34 @@ class ExampleInstrumentedTest {
                 val root = content.getChildAt(0) as ViewGroup
                 val glView = root.getChildAt(0) as GLTextureView
 
+                val startDeadline = android.os.SystemClock.uptimeMillis() + 2_000L
+                while (!glView.hasLiveRenderThread &&
+                    android.os.SystemClock.uptimeMillis() < startDeadline
+                ) {
+                    android.os.SystemClock.sleep(10L)
+                }
+                assertTrue(
+                    "The GL render thread must be running before permanent stop is tested",
+                    glView.hasLiveRenderThread,
+                )
+
                 glView.stopRendering()
                 glView.onResume()
 
                 assertTrue(
                     "A permanent 2D fallback must not restart rendering on resume",
                     glView.isPermanentlyStopped,
+                )
+
+                val stopDeadline = android.os.SystemClock.uptimeMillis() + 2_000L
+                while (glView.hasLiveRenderThread &&
+                    android.os.SystemClock.uptimeMillis() < stopDeadline
+                ) {
+                    android.os.SystemClock.sleep(10L)
+                }
+                assertTrue(
+                    "The GL render thread must terminate after permanent stop",
+                    !glView.hasLiveRenderThread,
                 )
             }
         }

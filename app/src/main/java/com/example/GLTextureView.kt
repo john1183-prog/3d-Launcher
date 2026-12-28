@@ -49,6 +49,8 @@ class GLTextureView(
   @Volatile private var rendererUnavailable = false
   @get:Keep
   internal val isPermanentlyStopped: Boolean get() = rendererUnavailable
+  @get:Keep
+  internal val hasLiveRenderThread: Boolean get() = lock.withLock { renderThread?.isAlive == true }
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
   @Volatile private var reducedBackdrop = false

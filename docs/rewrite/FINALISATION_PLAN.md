@@ -41,6 +41,8 @@ Exit criteria:
 
 **Status: IN PROGRESS**
 
+Initial source audit (2026-12-29): `GLTextureView` surface state is lock-guarded and EGL handles are GL-thread-confined in the reviewed implementation. A shared identity predicate now backs the stale-size, stale-destroy and deferred-release comparisons; dedicated unit coverage is running in CI #285. The current Activity instrumentation still does not inject stale callbacks directly. Remaining stress work includes detach/reattach during EGL retry, overlapping old/new surface handoff, repeated context loss and slow callback/pause behavior. The 250 ms EGL retry, 500 ms detach join, 300 ms destroy wait and 300 ms pause acknowledgement are bounded, but bounded waits alone do not prove prompt or complete teardown under a stalled renderer/driver.
+
 Scope:
 - Review GL thread ownership, EGLSurface/context teardown, SurfaceTexture identity and deferred release.
 - Exercise repeated detach/attach, rapid replacement, resize callbacks, pause/resume, context recreation and permanent stop.

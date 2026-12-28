@@ -299,3 +299,9 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Follow-up review of the identity-based surface handoff found that `onSurfaceTextureSizeChanged` accepted callbacks without checking which `SurfaceTexture` emitted them. A late size callback from a retiring surface could overwrite the dimensions already recorded for its replacement and produce a stale viewport/aspect ratio.
 - Commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` now ignores size callbacks unless the callback's SurfaceTexture is the currently advertised object. This keeps viewport updates aligned with the same identity rule already used for destruction callbacks.
 - This is a source-level race fix. CI #281 predates this commit and does not verify it. No newer run was visible immediately after the commit; do not mark this correction verified until a build and lifecycle run covers the new head.
+
+### Stale surface callback guard: CI dependency retry (2026-12-28)
+
+- CI run #282 on `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` did not reach APK or instrumentation builds. The launcher unit-test task was blocked while Maven Central returned HTTP 429 for `org.robolectric:nativeruntime-dist-compat:1.0.18` across all three retries.
+- This is an external dependency rate-limit failure, not a Kotlin compilation or test assertion failure. The run produced no unit-test report and therefore provides no verification of the stale `onSurfaceTextureSizeChanged` callback guard.
+- The failed job was re-queued for retry. Keep the guard unverified until a run completes unit tests, APK builds and Android 15 lifecycle instrumentation. CI #281 remains the last fully passing lifecycle evidence and predates this guard.

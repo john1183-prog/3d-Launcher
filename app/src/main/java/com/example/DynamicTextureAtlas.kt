@@ -317,7 +317,12 @@ class DynamicTextureAtlas {
     if (update.nextSlotIndex >= update.slots.size) return true
 
     val slot = update.slots[update.nextSlotIndex]
-    val bmp = renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
+    val bmp = try {
+      renderAppCartridgeBitmap(slot.appName, slot.iconBitmap, slot.accentColor)
+    } catch (failure: Throwable) {
+      abortDynamicSocketTextureUpdate(update)
+      throw failure
+    }
     try {
       val ids = IntArray(1)
       GLES30.glGenTextures(1, ids, 0)

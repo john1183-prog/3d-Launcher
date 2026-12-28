@@ -51,6 +51,9 @@ class GLTextureView(
   internal val isPermanentlyStopped: Boolean get() = rendererUnavailable
   @get:Keep
   internal val hasLiveRenderThread: Boolean get() = lock.withLock { renderThread?.isAlive == true }
+  @get:Keep
+  internal val presentedFrameCount: Long get() = framesPresented
+  @Volatile private var framesPresented = 0L
   @Volatile private var powerSaveActive = false
   @Volatile private var thermalThrottled = false
   @Volatile private var reducedBackdrop = false
@@ -390,6 +393,9 @@ class GLTextureView(
             continue
           }
           consecutiveEglFailures = 0
+          // Count only frames successfully handed to EGL's window surface.
+          // Lifecycle tests use this as a readiness signal, not thread existence.
+          framesPresented++
 
           val isWarmup = lock.withLock {
             if (warmupFramesRemaining > 0) {

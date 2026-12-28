@@ -292,3 +292,10 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - This closes the stale-acknowledgement race identified during source review for the tested lifecycle path. It is CI emulator evidence, not proof against every vendor EGL/TextureView race or physical-device lifecycle behavior.
 - The CI log contains emulator-side ADB/storage cleanup warnings after instrumentation, but the test runner completed all four tests and Gradle reported BUILD SUCCESSFUL. These warnings did not fail the run.
 - No FPS, battery, startup, GPU-memory or physical-device stability claim is made. Repeated context loss, rapid detach/reattach and long-session low-memory soak testing remain open. No merge or release was performed.
+
+
+### Stale TextureView size callback guard (awaiting CI)
+
+- Follow-up review of the identity-based surface handoff found that `onSurfaceTextureSizeChanged` accepted callbacks without checking which `SurfaceTexture` emitted them. A late size callback from a retiring surface could overwrite the dimensions already recorded for its replacement and produce a stale viewport/aspect ratio.
+- Commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` now ignores size callbacks unless the callback's SurfaceTexture is the currently advertised object. This keeps viewport updates aligned with the same identity rule already used for destruction callbacks.
+- This is a source-level race fix. CI #281 predates this commit and does not verify it. No newer run was visible immediately after the commit; do not mark this correction verified until a build and lifecycle run covers the new head.

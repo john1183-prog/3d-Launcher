@@ -3,7 +3,7 @@
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Strategic plan:** [ROADMAP.md](ROADMAP.md)  
 **Finalisation gates:** [FINALISATION_PLAN.md](FINALISATION_PLAN.md)  
-**Last reconciled:** 2026-12-23
+**Last reconciled:** 2026-12-29
 
 This board records evidence, not optimism. A task is complete only when its acceptance checks pass and commit/CI evidence is recorded.
 
@@ -120,8 +120,8 @@ This board records evidence, not optimism. A task is complete only when its acce
 
 ## Next execution order (governed by FINALISATION_PLAN.md)
 
-1. **Gate 1 — Build integrity:** complete CI #282 retry on the stale size-callback guard commit; inspect unit-test output, APK builds and actual Android 15 instrumentation XML. Do not close Gate 1 until all pass on the guarded code.
-2. **Gate 2 — Renderer correctness:** finish detach/reattach, resize, context-loss, shutdown and failure-recovery review; add deterministic tests for uncovered races and rerun CI.
+1. **Gate 1 — Build integrity: DONE.** CI #282 attempt 2 passed on `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879`; unit tests, launcher/instrumentation APK builds and Android 15 lifecycle instrumentation all succeeded. The downloaded XML was inspected: 4 tests, 0 failures, 0 errors, 0 skipped. The test source confirms two consecutive Activity recreations, each followed by a successful EGL presentation. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52381764162.
+2. **Gate 2 — Renderer correctness: IN PROGRESS.** Audit detach/reattach, resize, context-loss, shutdown and failure recovery; add deterministic tests for uncovered races and rerun CI. CI #282 establishes the existing lifecycle suite on the stale size-callback guard, but does not directly inject an obsolete size callback or stress rapid surface replacement.
 3. **Gate 3 — Feature and UX parity:** build a source-grounded feature acceptance register, then close navigation, launch, gestures, widgets, settings, 2D fallback and accessibility checks.
 4. **Gate 4 — Reliability/security:** close exported-component, intent, backup/restore, process-death, permission-revocation, provider-recovery and low-memory gaps with tests.
 5. **Gate 5 — Performance evidence:** finish source audit, then measure startup, frame pacing, memory, idle activity and thermal behavior on target hardware. Remains BLOCKED-DEVICE until performed.
@@ -299,14 +299,17 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - No FPS, battery, startup, GPU-memory or physical-device stability claim is made. Repeated context loss, rapid detach/reattach and long-session low-memory soak testing remain open. No merge or release was performed.
 
 
-### Stale TextureView size callback guard (awaiting CI)
+### Stale TextureView size callback guard (verified by CI #282)
 
 - Follow-up review of the identity-based surface handoff found that `onSurfaceTextureSizeChanged` accepted callbacks without checking which `SurfaceTexture` emitted them. A late size callback from a retiring surface could overwrite the dimensions already recorded for its replacement and produce a stale viewport/aspect ratio.
 - Commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` now ignores size callbacks unless the callback's SurfaceTexture is the currently advertised object. This keeps viewport updates aligned with the same identity rule already used for destruction callbacks.
-- This is a source-level race fix. CI #281 predates this commit and does not verify it. No newer run was visible immediately after the commit; do not mark this correction verified until a build and lifecycle run covers the new head.
+- CI #282 attempt 2 verifies this guard on the exact commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879`. Workflow run #282 passed unit tests, launcher and instrumentation APK builds, and Android 15 lifecycle instrumentation. The actual instrumentation XML was downloaded and inspected: 4 tests, 0 failures, 0 errors, 0 skipped. The test source confirms two consecutive Activity recreations and waits for a presented frame after each. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52381764162.
+- This validates the guard-containing build and existing lifecycle suite; it does not directly simulate a stale `onSurfaceTextureSizeChanged` callback arriving after replacement. Add a deterministic callback-identity regression test in Gate 2 if the callback can be driven without relying on nondeterministic device timing.
 
-### Stale surface callback guard: CI dependency retry (2026-12-28)
+### Stale surface callback guard: CI #282 retry completed (2026-12-29)
 
-- CI run #282 on `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` did not reach APK or instrumentation builds. The launcher unit-test task was blocked while Maven Central returned HTTP 429 for `org.robolectric:nativeruntime-dist-compat:1.0.18` across all three retries.
-- This is an external dependency rate-limit failure, not a Kotlin compilation or test assertion failure. The run produced no unit-test report and therefore provides no verification of the stale `onSurfaceTextureSizeChanged` callback guard.
-- The failed job was re-queued for retry. Keep the guard unverified until a run completes unit tests, APK builds and Android 15 lifecycle instrumentation. CI #281 remains the last fully passing lifecycle evidence and predates this guard.
+- CI #282 attempt 1 was blocked before APK/instrumentation by Maven Central HTTP 429 resolving `org.robolectric:nativeruntime-dist-compat:1.0.18`; this was an external dependency failure, not a source/test regression.
+- CI #282 attempt 2 completed successfully on `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879`: launcher unit tests passed, launcher and instrumentation APKs built, Android 15 release-verification lifecycle instrumentation passed, and reports/APK artifacts uploaded.
+- The downloaded instrumentation XML was inspected directly: 4 tests, 0 failures, 0 errors, 0 skipped. Test log ends `OK (4 tests)`. Covered cases: application context/package identity, permanent renderer stop cannot be undone by resume, stop/start plus two consecutive Activity recreations with successful EGL presentation after each, and HOME intent registration.
+- The test log and emulator log include skipped-frame / long-frame warnings during emulator setup and Activity recreation. They are not target-device performance evidence and do not change Gate 5's BLOCKED-DEVICE status.
+- This closes Gate 1 for the guard-containing commit. Gate 2 begins with additional renderer ownership and race coverage. It does not prove physical-device behavior or directly force a late stale resize callback.

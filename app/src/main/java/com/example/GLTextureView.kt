@@ -41,7 +41,9 @@ class GLTextureView(
   private var paused = true
   private var shouldExit = false
   private var isPausedAck = true
-  private var surfaceReleasedAck = true
+  // Surface ownership is tracked by identity, not a shared boolean: an old
+  // render thread must never acknowledge a newer TextureView surface.
+  private var renderThreadSurfaceTexture: SurfaceTexture? = null
   // GL must destroy the EGLSurface before any deferred SurfaceTexture is released.
   private var surfaceDestroyRequested = false
   private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
@@ -198,7 +200,6 @@ class GLTextureView(
       surfaceHeight = height
       hasSurface = true
       sizeChanged = true
-      surfaceReleasedAck = false
       warmupFramesRemaining = maxOf(warmupFramesRemaining, 4)
       wakeRequested = true
       condition.signalAll()
@@ -217,38 +218,47 @@ class GLTextureView(
   }
 
   override fun onSurfaceTextureDestroyed(surface: SurfaceTexture): Boolean {
-    var frameworkMayRelease = true
     lock.withLock {
-      hasSurface = false
-      surfaceTexture = null
+      // A callback for an older surface must not clear a newer surface that has
+      // already been delivered by TextureView.
+      if (surfaceTexture === surface) {
+        hasSurface = false
+        surfaceTexture = null
+      }
+
+      // If the GL thread never acquired this exact object, it cannot be using it.
+      // Surface identity also prevents an older thread from acknowledging a newer one.
+      if (renderThreadSurfaceTexture !== surface) return true
+
       surfaceDestroyRequested = true
       condition.signalAll()
       val deadline = System.nanoTime() + 300_000_000L
-      // A stop request makes shouldExit true, but that does not mean EGL has
-      // finished releasing its window surface. Wait for the GL-thread acknowledgement
-      // regardless of why the thread is exiting; on timeout, retain release ownership.
-      while (!surfaceReleasedAck && renderThread?.isAlive == true) {
+      while (renderThreadSurfaceTexture === surface && renderThread?.isAlive == true) {
         val rem = deadline - System.nanoTime()
         if (rem <= 0L) break
         runCatching { condition.awaitNanos(rem) }
       }
 
-      // Returning false transfers release ownership to us. The GL thread may still be
-      // using this SurfaceTexture if the bounded wait expires.
-      if (!surfaceReleasedAck && renderThread?.isAlive == true) {
+      // Returning false transfers release ownership to us until the GL thread has
+      // destroyed the EGLSurface that references this exact SurfaceTexture.
+      if (renderThreadSurfaceTexture === surface && renderThread?.isAlive == true) {
         deferredSurfaceTextureReleases.add(surface)
-        frameworkMayRelease = false
+        return false
       }
+      return true
     }
-    return frameworkMayRelease
   }
 
   private fun releaseDeferredSurfaceTexturesIfReady() {
     val surfaces = lock.withLock {
-      if (!surfaceReleasedAck || deferredSurfaceTextureReleases.isEmpty()) {
+      if (deferredSurfaceTextureReleases.isEmpty()) {
         emptyList()
       } else {
-        deferredSurfaceTextureReleases.toList().also { deferredSurfaceTextureReleases.clear() }
+        // A deferred older surface can be released while a newer surface is active.
+        // Only the exact object currently owned by EGL must remain retained.
+        val releasable = deferredSurfaceTextureReleases.filter { it !== renderThreadSurfaceTexture }
+        deferredSurfaceTextureReleases.removeAll(releasable.toSet())
+        releasable
       }
     }
     surfaces.forEach { surface ->
@@ -282,7 +292,7 @@ class GLTextureView(
               if (shouldExit) {
                 return
               }
-              if (surfaceDestroyRequested) {
+              if (surfaceDestroyRequested && renderThreadSurfaceTexture != null) {
                 shouldDestroySurface = true
                 break
               }
@@ -291,6 +301,7 @@ class GLTextureView(
               if (canDrawNow) {
                 isPausedAck = false
                 st = surfaceTexture
+                renderThreadSurfaceTexture = st
                 w = surfaceWidth
                 h = surfaceHeight
                 needResize = sizeChanged
@@ -310,10 +321,13 @@ class GLTextureView(
           }
 
           if (shouldDestroySurface) {
+            val destroyedTexture = lock.withLock { renderThreadSurfaceTexture }
             destroySurface()
             lock.withLock {
+              if (renderThreadSurfaceTexture === destroyedTexture) {
+                renderThreadSurfaceTexture = null
+              }
               surfaceDestroyRequested = false
-              surfaceReleasedAck = true
               condition.signalAll()
             }
             releaseDeferredSurfaceTexturesIfReady()
@@ -444,7 +458,10 @@ class GLTextureView(
         destroyEgl()
         lock.withLock {
           isPausedAck = true
-          surfaceReleasedAck = true
+          // destroyEgl() above released every EGL reference owned by this thread.
+          // A replacement surface may already be waiting for the next thread.
+          renderThreadSurfaceTexture = null
+          surfaceDestroyRequested = false
           condition.signalAll()
         }
         releaseDeferredSurfaceTexturesIfReady()

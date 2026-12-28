@@ -208,6 +208,9 @@ class GLTextureView(
 
   override fun onSurfaceTextureSizeChanged(surface: SurfaceTexture, width: Int, height: Int) {
     lock.withLock {
+      // TextureView can deliver a late callback for a surface being retired.
+      // Never let its dimensions overwrite the replacement surface's viewport.
+      if (surfaceTexture !== surface) return
       surfaceWidth = width
       surfaceHeight = height
       sizeChanged = true

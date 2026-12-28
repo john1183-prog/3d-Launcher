@@ -65,41 +65,50 @@ class ExampleInstrumentedTest {
     @Test
     fun permanentRendererStopCannotBeUndoneByResume() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            lateinit var glView: GLTextureView
+
             scenario.onActivity { activity ->
                 val content = activity.findViewById<ViewGroup>(android.R.id.content)
                 val root = content.getChildAt(0) as ViewGroup
-                val glView = root.getChildAt(0) as GLTextureView
+                glView = root.getChildAt(0) as GLTextureView
+            }
 
-                val startDeadline = android.os.SystemClock.uptimeMillis() + 2_000L
-                while (!glView.hasLiveRenderThread &&
-                    android.os.SystemClock.uptimeMillis() < startDeadline
-                ) {
-                    android.os.SystemClock.sleep(10L)
+            // Keep the main thread free while startup and TextureView callbacks run.
+            val readyDeadline = android.os.SystemClock.uptimeMillis() + 15_000L
+            var sceneReady = false
+            while (!sceneReady && android.os.SystemClock.uptimeMillis() < readyDeadline) {
+                scenario.onActivity {
+                    sceneReady = glView.contentDescription == "3D environment ready"
                 }
+                if (!sceneReady) android.os.SystemClock.sleep(25L)
+            }
+            assertTrue("The 3D scene must become ready before shutdown is tested", sceneReady)
+
+            scenario.onActivity {
                 assertTrue(
                     "The GL render thread must be running before permanent stop is tested",
                     glView.hasLiveRenderThread,
                 )
-
                 glView.stopRendering()
                 glView.onResume()
-
                 assertTrue(
                     "A permanent 2D fallback must not restart rendering on resume",
                     glView.isPermanentlyStopped,
                 )
-
-                val stopDeadline = android.os.SystemClock.uptimeMillis() + 2_000L
-                while (glView.hasLiveRenderThread &&
-                    android.os.SystemClock.uptimeMillis() < stopDeadline
-                ) {
-                    android.os.SystemClock.sleep(10L)
-                }
-                assertTrue(
-                    "The GL render thread must terminate after permanent stop",
-                    !glView.hasLiveRenderThread,
-                )
             }
+
+            // Wait on the instrumentation thread, not the UI thread. Blocking the
+            // main thread here can starve TextureView lifecycle callbacks.
+            val stopDeadline = android.os.SystemClock.uptimeMillis() + 5_000L
+            while (glView.hasLiveRenderThread &&
+                android.os.SystemClock.uptimeMillis() < stopDeadline
+            ) {
+                android.os.SystemClock.sleep(10L)
+            }
+            assertTrue(
+                "The GL render thread must terminate after permanent stop",
+                !glView.hasLiveRenderThread,
+            )
         }
     }
 

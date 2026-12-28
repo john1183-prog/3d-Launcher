@@ -221,7 +221,10 @@ class GLTextureView(
       surfaceDestroyRequested = true
       condition.signalAll()
       val deadline = System.nanoTime() + 300_000_000L
-      while (!shouldExit && !surfaceReleasedAck && renderThread?.isAlive == true) {
+      // A stop request makes shouldExit true, but that does not mean EGL has
+      // finished releasing its window surface. Wait for the GL-thread acknowledgement
+      // regardless of why the thread is exiting; on timeout, retain release ownership.
+      while (!surfaceReleasedAck && renderThread?.isAlive == true) {
         val rem = deadline - System.nanoTime()
         if (rem <= 0L) break
         runCatching { condition.awaitNanos(rem) }

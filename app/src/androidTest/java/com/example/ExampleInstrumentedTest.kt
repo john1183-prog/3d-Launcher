@@ -73,17 +73,18 @@ class ExampleInstrumentedTest {
                 glView = root.getChildAt(0) as GLTextureView
             }
 
-            // Wait for the renderer itself, not a UI description that may differ
-            // between debug and release-verification builds.
-            val readyDeadline = android.os.SystemClock.uptimeMillis() + 15_000L
-            while (!glView.hasLiveRenderThread &&
+            // Thread creation is not renderer readiness. Wait until EGL has
+            // successfully presented a frame before testing permanent shutdown.
+            val readyDeadline = android.os.SystemClock.uptimeMillis() + 30_000L
+            while (glView.presentedFrameCount == 0L &&
+                glView.hasLiveRenderThread &&
                 android.os.SystemClock.uptimeMillis() < readyDeadline
             ) {
                 android.os.SystemClock.sleep(10L)
             }
             assertTrue(
-                "The GL render thread must start before permanent stop is tested",
-                glView.hasLiveRenderThread,
+                "The renderer must present a frame before permanent stop is tested",
+                glView.presentedFrameCount > 0L,
             )
 
             scenario.onActivity {

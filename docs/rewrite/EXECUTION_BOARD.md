@@ -260,3 +260,13 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #262 passed on `2918ce1da4c6c49d58f26cf609e8403706d9393a`: launcher unit tests, launcher and instrumentation APK builds, Android 15 lifecycle instrumentation and artifact uploads all succeeded.
 - Test boundary: CI #262 verifies the existing lifecycle suite, not injected CPU/GPU scene failure or the permanent fallback path itself. Do not mark failure-recovery instrumentation complete until that path has a deterministic test.
 - No target-device crash rate, startup, frame-time, memory or battery claim is made. Physical-device acceptance remains blocked.
+
+
+### Permanent GL shutdown verification follow-up (2026-12-28)
+
+- CI #270 on `db476d75b098af3774866c1cffbee47371174eee` passed launcher unit tests and both APK builds, but Android 15 instrumentation failed in `permanentRendererStopCannotBeUndoneByResume`: the GL render thread remained alive after the test's 2-second deadline.
+- This is a real failed assertion, not an R8 retention failure. The other three lifecycle instrumentation tests completed. The logs do not establish whether the thread was still processing first-frame work or blocked in teardown.
+- Source review found that the test waited for thread liveness and then performed its shutdown polling inside `ActivityScenario.onActivity`, sleeping on the main thread. That can starve main-thread TextureView callbacks while the GL thread is unwinding, so the test did not isolate renderer shutdown from UI-thread starvation.
+- Commit `b54d118dca5cef9cbdba14f7d5572c271e20a6cd` moves the polling to the instrumentation thread and waits for the scene-ready accessibility state before requesting permanent stop. The stop deadline is now 5 seconds to accommodate an in-flight frame while still bounding the test.
+- This is a test-isolation correction, not proof that the renderer now terminates correctly. Re-run Android 15 release-verification instrumentation and inspect the exact XML testcase result before marking permanent shutdown verified.
+- No device-level shutdown, frame-time, memory or battery claim is made.

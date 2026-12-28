@@ -2,6 +2,7 @@
 
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Strategic plan:** [ROADMAP.md](ROADMAP.md)  
+**Finalisation gates:** [FINALISATION_PLAN.md](FINALISATION_PLAN.md)  
 **Last reconciled:** 2026-12-23
 
 This board records evidence, not optimism. A task is complete only when its acceptance checks pass and commit/CI evidence is recorded.
@@ -117,12 +118,16 @@ This board records evidence, not optimism. A task is complete only when its acce
 - CI #191 failed one Robolectric interaction assertion after the app-pin target was moved below the icon. The test long-pressed the geometric center of the full tile; that center now correctly lands on the separate pin control, not the app icon. The renderer benchmark unit tests passed; 76 of 77 launcher tests passed.
 - The first correction attempt failed at test compilation because it referenced an unscoped touch size and an unimported dp extension. Replaced that with a density-scaled point inside the icon's 52 dp region. This is test-only; the pin target remains separate. CI must verify the coordinates and interaction. This is a test-coordinate correction, not a rollback of the accessible pin target. The follow-up CI run must pass before this batch is accepted.
 
-## Next execution order
+## Next execution order (governed by FINALISATION_PLAN.md)
 
-1. Verify 48dp custom target bounds and widget recovery regressions in CI.
-2. Finish renderer hot-path, texture ownership and EGL lifecycle audits with deterministic host tests.
-3. Complete UX/TalkBack, widget, backup and feature-parity audits while preserving user data.
-4. Produce a signed/reproducible release candidate only after software gates pass; perform cold/warm Macrobenchmark and thermal validation on target hardware.
+1. **Gate 1 — Build integrity:** complete CI #282 retry on the stale size-callback guard commit; inspect unit-test output, APK builds and actual Android 15 instrumentation XML. Do not close Gate 1 until all pass on the guarded code.
+2. **Gate 2 — Renderer correctness:** finish detach/reattach, resize, context-loss, shutdown and failure-recovery review; add deterministic tests for uncovered races and rerun CI.
+3. **Gate 3 — Feature and UX parity:** build a source-grounded feature acceptance register, then close navigation, launch, gestures, widgets, settings, 2D fallback and accessibility checks.
+4. **Gate 4 — Reliability/security:** close exported-component, intent, backup/restore, process-death, permission-revocation, provider-recovery and low-memory gaps with tests.
+5. **Gate 5 — Performance evidence:** finish source audit, then measure startup, frame pacing, memory, idle activity and thermal behavior on target hardware. Remains BLOCKED-DEVICE until performed.
+6. **Gate 6 — Release candidate:** full regression, final diff/security/accessibility review and reproducible update-compatible signing. Requires explicit user approval before merge/release.
+
+Do not work ahead into later gates except for independent source inspection that does not supersede an active CI run. Reorder only when new evidence justifies it, and record the reason in both plan and board.
 
 ## Device-validation boundary
 

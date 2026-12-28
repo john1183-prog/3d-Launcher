@@ -73,22 +73,20 @@ class ExampleInstrumentedTest {
                 glView = root.getChildAt(0) as GLTextureView
             }
 
-            // Keep the main thread free while startup and TextureView callbacks run.
+            // Wait for the renderer itself, not a UI description that may differ
+            // between debug and release-verification builds.
             val readyDeadline = android.os.SystemClock.uptimeMillis() + 15_000L
-            var sceneReady = false
-            while (!sceneReady && android.os.SystemClock.uptimeMillis() < readyDeadline) {
-                scenario.onActivity {
-                    sceneReady = glView.contentDescription == "3D environment ready"
-                }
-                if (!sceneReady) android.os.SystemClock.sleep(25L)
+            while (!glView.hasLiveRenderThread &&
+                android.os.SystemClock.uptimeMillis() < readyDeadline
+            ) {
+                android.os.SystemClock.sleep(10L)
             }
-            assertTrue("The 3D scene must become ready before shutdown is tested", sceneReady)
+            assertTrue(
+                "The GL render thread must start before permanent stop is tested",
+                glView.hasLiveRenderThread,
+            )
 
             scenario.onActivity {
-                assertTrue(
-                    "The GL render thread must be running before permanent stop is tested",
-                    glView.hasLiveRenderThread,
-                )
                 glView.stopRendering()
                 glView.onResume()
                 assertTrue(
@@ -97,8 +95,7 @@ class ExampleInstrumentedTest {
                 )
             }
 
-            // Wait on the instrumentation thread, not the UI thread. Blocking the
-            // main thread here can starve TextureView lifecycle callbacks.
+            // Poll from the instrumentation thread so UI callbacks remain runnable.
             val stopDeadline = android.os.SystemClock.uptimeMillis() + 5_000L
             while (glView.hasLiveRenderThread &&
                 android.os.SystemClock.uptimeMillis() < stopDeadline

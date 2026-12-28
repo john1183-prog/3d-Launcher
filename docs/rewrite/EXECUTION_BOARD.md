@@ -313,3 +313,13 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - The downloaded instrumentation XML was inspected directly: 4 tests, 0 failures, 0 errors, 0 skipped. Test log ends `OK (4 tests)`. Covered cases: application context/package identity, permanent renderer stop cannot be undone by resume, stop/start plus two consecutive Activity recreations with successful EGL presentation after each, and HOME intent registration.
 - The test log and emulator log include skipped-frame / long-frame warnings during emulator setup and Activity recreation. They are not target-device performance evidence and do not change Gate 5's BLOCKED-DEVICE status.
 - This closes Gate 1 for the guard-containing commit. Gate 2 begins with additional renderer ownership and race coverage. It does not prove physical-device behavior or directly force a late stale resize callback.
+
+
+### Gate 2 initial renderer ownership audit (2026-12-29)
+
+- Read the complete current `GLTextureView.kt` and its Android 15 lifecycle instrumentation source. Surface state (`surfaceTexture`, dimensions, flags and render-thread ownership) is read/written under the view's `ReentrantLock`; EGL display/context/surface handles are confined to `GLRenderThread`.
+- The destroy callback only asks the GL thread to tear down the exact `SurfaceTexture` it owns. Deferred release excludes the exact currently EGL-owned object. A stale destroy callback cannot clear the replacement surface. The size callback now applies the same identity policy.
+- Existing instrumentation exercises stop/start, permanent stop and two Activity recreations, but does not directly inject a late size callback or stale destroy callback. A small shared identity predicate now backs the callback guards and has a dedicated unit test for same-instance acceptance, equal-but-distinct rejection and null-current rejection. CI #285 is running on `a77c1980a4417039095bab1d9b361ff70b4f8c29`; do not count the new test as verified until that run completes.
+- Current source review has not established an EGL thread-ownership violation. Remaining stress cases: rapid detach/reattach while EGL retry is sleeping, replacement arriving during old-surface teardown, repeated context loss, and pause/detach while renderer callbacks are slow.
+- EGL retry sleeps are bounded at 250 ms; detach join is bounded at 500 ms and surface-destroy callback wait at 300 ms. These bounds avoid indefinite UI waits but do not prove prompt teardown under a stalled driver. The pause acknowledgement wait is also bounded at 300 ms and can return without an acknowledgement if rendering/callback work is slow. These paths need explicit stress evidence before Gate 2 closes.
+- No target-device stability or performance claim is made.

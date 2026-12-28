@@ -20,6 +20,9 @@ import kotlin.concurrent.withLock
  * Avoids SurfaceView / BLASTBufferQueue SurfaceSyncGroup timeouts on Android 14-16
  * while rendering directly into the window's hardware-accelerated DisplayList.
  */
+internal fun <T : Any> isCurrentSurfaceCallback(current: T?, callback: T): Boolean =
+  current === callback
+
 class GLTextureView(
   context: Context,
   private val renderer: GLSurfaceView.Renderer,
@@ -210,7 +213,7 @@ class GLTextureView(
     lock.withLock {
       // TextureView can deliver a late callback for a surface being retired.
       // Never let its dimensions overwrite the replacement surface's viewport.
-      if (surfaceTexture !== surface) return
+      if (!isCurrentSurfaceCallback(surfaceTexture, surface)) return
       surfaceWidth = width
       surfaceHeight = height
       sizeChanged = true
@@ -224,19 +227,19 @@ class GLTextureView(
     lock.withLock {
       // A callback for an older surface must not clear a newer surface that has
       // already been delivered by TextureView.
-      if (surfaceTexture === surface) {
+      if (isCurrentSurfaceCallback(surfaceTexture, surface)) {
         hasSurface = false
         surfaceTexture = null
       }
 
       // If the GL thread never acquired this exact object, it cannot be using it.
       // Surface identity also prevents an older thread from acknowledging a newer one.
-      if (renderThreadSurfaceTexture !== surface) return true
+      if (!isCurrentSurfaceCallback(renderThreadSurfaceTexture, surface)) return true
 
       surfaceDestroyRequested = true
       condition.signalAll()
       val deadline = System.nanoTime() + 300_000_000L
-      while (renderThreadSurfaceTexture === surface && renderThread?.isAlive == true) {
+      while (isCurrentSurfaceCallback(renderThreadSurfaceTexture, surface) && renderThread?.isAlive == true) {
         val rem = deadline - System.nanoTime()
         if (rem <= 0L) break
         runCatching { condition.awaitNanos(rem) }
@@ -244,7 +247,7 @@ class GLTextureView(
 
       // Returning false transfers release ownership to us until the GL thread has
       // destroyed the EGLSurface that references this exact SurfaceTexture.
-      if (renderThreadSurfaceTexture === surface && renderThread?.isAlive == true) {
+      if (isCurrentSurfaceCallback(renderThreadSurfaceTexture, surface) && renderThread?.isAlive == true) {
         deferredSurfaceTextureReleases.add(surface)
         return false
       }
@@ -259,7 +262,9 @@ class GLTextureView(
       } else {
         // A deferred older surface can be released while a newer surface is active.
         // Only the exact object currently owned by EGL must remain retained.
-        val releasable = deferredSurfaceTextureReleases.filter { it !== renderThreadSurfaceTexture }
+        val releasable = deferredSurfaceTextureReleases.filter {
+          !isCurrentSurfaceCallback(renderThreadSurfaceTexture, it)
+        }
         deferredSurfaceTextureReleases.removeAll(releasable.toSet())
         releasable
       }
@@ -324,7 +329,7 @@ class GLTextureView(
             val destroyedTexture = lock.withLock { renderThreadSurfaceTexture }
             destroySurface()
             lock.withLock {
-              if (renderThreadSurfaceTexture === destroyedTexture) {
+              if (isCurrentSurfaceCallback(renderThreadSurfaceTexture, destroyedTexture!!)) {
                 renderThreadSurfaceTexture = null
               }
               surfaceDestroyRequested = false

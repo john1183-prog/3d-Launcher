@@ -23,7 +23,7 @@ Target hardware includes the user's Tecno Spark 30C (Android 14) and the broader
 
 ## Gate 1 — Build integrity and current lifecycle patch
 
-**Status: IN PROGRESS**
+**Status: DONE**
 
 Scope:
 - Verify the stale `onSurfaceTextureSizeChanged` identity guard.
@@ -39,7 +39,7 @@ Exit criteria:
 
 ## Gate 2 — Renderer correctness and resource ownership
 
-**Status: QUEUED after Gate 1**
+**Status: IN PROGRESS**
 
 Scope:
 - Review GL thread ownership, EGLSurface/context teardown, SurfaceTexture identity and deferred release.
@@ -130,8 +130,10 @@ Exit criteria:
 ## Current known evidence and limitations
 
 - CI #281 passed on the earlier identity-based SurfaceTexture ownership implementation. The inspected instrumentation report contained 4 tests, 0 failures, 0 errors and 0 skipped; the Activity recreation test performs two recreations.
-- The later stale size-callback guard commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` was not covered by CI #281.
-- CI #282 was blocked before APK/instrumentation stages by Maven Central HTTP 429 while resolving a Robolectric dependency. The failed job was re-queued; it must complete successfully before Gate 1 closes.
+- **Gate 1 closed:** CI #282 attempt 2 passed on the exact stale size-callback guard commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879`. Unit tests, launcher APK and instrumentation APK builds, and Android 15 lifecycle instrumentation all passed. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52381764162.
+- The downloaded instrumentation XML was inspected directly: 4 tests, 0 failures, 0 errors, 0 skipped; the test log ends `OK (4 tests)`. Covered cases include permanent renderer shutdown, normal stop/start, two consecutive Activity recreations with a successful EGL presentation after each, package identity and HOME intent registration.
+- CI #282 attempt 1 was blocked before APK/instrumentation by Maven Central HTTP 429 resolving a Robolectric dependency. Attempt 2 recovered and completed successfully without a source change. This was an external dependency failure, not a source regression.
+- Gate 1 verifies the existing lifecycle suite on the guard-containing commit. It does not directly inject a late stale size callback or prove every vendor TextureView/EGL race; those remain Gate 2 test/review targets.
 - APK shrinking previously reduced the benchmark APK from 11.87 MB to 2.05 MB (82.7% file-size reduction). This is not installed-size, RAM, startup or battery evidence.
 - Zero-frame idle waiting, bounded GL upload work, camera-input coalescing and dynamic texture staging are implemented at source level. Their target-device power/frame-time benefits remain unmeasured.
 - No physical Tecno validation has been performed. No merge or release has been performed.

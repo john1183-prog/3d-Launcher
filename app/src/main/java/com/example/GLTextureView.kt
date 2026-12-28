@@ -312,9 +312,6 @@ class GLTextureView(
               if (paused || opaqueOverlayCovered) {
                 isPausedAck = paused
               }
-              if (!hasSurface) {
-                surfaceReleasedAck = true
-              }
               condition.signalAll()
               runCatching { condition.await() }
             }

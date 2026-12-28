@@ -41,15 +41,23 @@ class ExampleInstrumentedTest {
             assertEquals(Lifecycle.State.RESUMED, scenario.state)
             waitForPresentedFrame(initialGlView, firstPresentation + 1L, "stop/start cycle")
 
-            scenario.recreate()
-            assertEquals(Lifecycle.State.RESUMED, scenario.state)
+            // Repeat recreation to exercise the handoff where a replacement
+            // SurfaceTexture can arrive before the previous GL thread has exited.
+            repeat(2) { recreation ->
+                scenario.recreate()
+                assertEquals(Lifecycle.State.RESUMED, scenario.state)
 
-            lateinit var recreatedGlView: GLTextureView
-            scenario.onActivity { activity ->
-                assertAttachedLauncherLayers(activity)
-                recreatedGlView = launcherGlView(activity)
+                lateinit var recreatedGlView: GLTextureView
+                scenario.onActivity { activity ->
+                    assertAttachedLauncherLayers(activity)
+                    recreatedGlView = launcherGlView(activity)
+                }
+                waitForPresentedFrame(
+                    recreatedGlView,
+                    1L,
+                    "Activity recreation ${recreation + 1}",
+                )
             }
-            waitForPresentedFrame(recreatedGlView, 1L, "Activity recreation")
         }
     }
 

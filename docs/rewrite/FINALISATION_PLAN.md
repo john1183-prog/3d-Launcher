@@ -1,0 +1,141 @@
+# Atrium finalisation plan
+
+**Working branch:** `rewrite/atrium-lightweight-v2`  
+**Created:** 2026-12-28  
+**Authority:** This is the ordered execution plan for the remaining rewrite. The execution board records evidence and current status. Do not skip gates because a later task is more interesting.
+
+## Product acceptance target
+
+Atrium is a capable 3D Android launcher that remains stable and responsive on constrained devices. The DOOM Principle is a design constraint, not permission to remove features: bounded CPU/GPU work, compact data, predictable memory use, lifecycle-correct resource ownership, low idle activity and graceful fallback must coexist with the intended spatial experience.
+
+Target hardware includes the user's Tecno Spark 30C (Android 14) and the broader budget-device class. The repository and GitHub Actions can establish source correctness and emulator behavior, but cannot establish target-device frame pacing, battery use, thermal behavior or vendor EGL reliability.
+
+## Execution rules
+
+1. Work only on `rewrite/atrium-lightweight-v2`. Do not merge, publish a release, change the application identity or replace signing credentials without explicit approval.
+2. One coherent implementation batch at a time. Inspect relevant code, call sites and ownership before editing.
+3. Every batch needs a stated failure hypothesis, acceptance criteria, focused tests and a full diff review.
+4. Wait for CI to finish before pushing another code batch on the same ref. Documentation-only changes are acceptable only when they do not supersede an active code verification run.
+5. A CI failure must be classified from logs: source/test failure, infrastructure/dependency failure, emulator instability or test-harness defect. Retry external failures; do not label them code regressions or passes.
+6. Keep an explicit distinction between source-reviewed, unit-tested, emulator-tested and physically device-tested.
+7. Do not claim measured performance without target-device measurements. Do not treat emulator SwiftShader/gfxinfo output as hardware performance.
+8. Do not merge or release until all software gates pass and device-dependent gates are either completed or explicitly accepted as release limitations by the user.
+
+## Gate 1 — Build integrity and current lifecycle patch
+
+**Status: IN PROGRESS**
+
+Scope:
+- Verify the stale `onSurfaceTextureSizeChanged` identity guard.
+- Complete launcher unit tests, debug/verification APK builds and Android 15 lifecycle instrumentation.
+- Inspect the actual instrumentation XML and test log, not only the workflow summary.
+- Confirm permanent shutdown, normal stop/start and two consecutive Activity recreations still pass.
+- Classify Maven Central HTTP 429 failures as infrastructure and retry without changing source.
+
+Exit criteria:
+- All required build/test jobs pass on a commit containing the latest lifecycle patch.
+- Instrumentation report shows zero failures/errors/skips for the required suite.
+- Exact commit SHA and CI run are recorded in the execution board.
+
+## Gate 2 — Renderer correctness and resource ownership
+
+**Status: QUEUED after Gate 1**
+
+Scope:
+- Review GL thread ownership, EGLSurface/context teardown, SurfaceTexture identity and deferred release.
+- Exercise repeated detach/attach, rapid replacement, resize callbacks, pause/resume, context recreation and permanent stop.
+- Review stale generation handling and latest-wins CPU preparation for static world and dynamic sockets.
+- Verify transactional mesh/texture replacement, cleanup on every failure path, executor shutdown and fallback behavior.
+- Inspect texture upload work separately from mesh upload work; do not invent a general scheduler unless evidence supports it.
+
+Exit criteria:
+- Each identified race/failure mode has a deterministic test where practical, or a documented device-only test.
+- No stale surface can clear or resize a replacement surface.
+- No EGL object is used or destroyed from the wrong thread.
+- No unbounded queue, retained obsolete generation or leaked staged GL resource is found in reviewed paths.
+- CI passes after the batch.
+
+## Gate 3 — Feature and UX parity
+
+**Status: QUEUED**
+
+Scope:
+- Create an explicit inventory of user-visible launcher capabilities from the actual code and product intent.
+- Verify first-run, Home/default-launcher flow, app catalogue, profile-aware app launch, search, dock, navigation, room/zone movement, gestures, app sockets, widgets, posters, audio/visual states, saved views, settings and Easy Home fallback.
+- Audit 2D and 3D mode parity: fallback must remain usable and must not silently lose user actions or settings.
+- Audit touch target sizes, TalkBack labels/traversal, keyboard/switch access where supported, focus order, contrast and permission prompts.
+- Test empty states, denied permissions, missing providers, removed apps and work-profile changes.
+
+Exit criteria:
+- Every preserved feature has an observable acceptance check and status.
+- Critical launch/navigation flows work with and without 3D readiness.
+- Accessibility issues are fixed or explicitly documented with rationale.
+- No feature is marked complete solely from source presence or APK compilation.
+- CI passes after changes.
+
+## Gate 4 — Reliability, privacy and recovery
+
+**Status: QUEUED**
+
+Scope:
+- Audit exported Activities/services/receivers/providers, intent validation, PendingIntent mutability and URI/file boundaries.
+- Review notification listener and widget binding permissions and user-consent flows.
+- Review backup/restore allowlists and migration behavior; preserve user preferences and imported poster artwork without backing up transient or inappropriate state.
+- Test Activity recreation, process death/recovery, package/profile updates, permission revocation, widget-provider disappearance and malformed stored records.
+- Review low-memory behavior, worker cancellation, lifecycle leaks and long-session cleanup.
+- Add failure-injection tests for scene preparation, GL upload and optional providers where feasible.
+
+Exit criteria:
+- No known high-severity security or data-loss defect remains.
+- Recovery paths have regression tests or documented device acceptance procedures.
+- Long-running work is bounded/cancellable and owned by the correct lifecycle.
+- CI passes after changes.
+
+## Gate 5 — Performance evidence
+
+**Status: BLOCKED-DEVICE for physical measurements; source audit can proceed**
+
+Scope:
+- Source audit per-frame allocations, draw/state churn, texture uploads, bitmap lifetimes, queue bounds and idle wakeups.
+- Ensure animation and audio-driven work stop when inactive; verify lifecycle pause and idle waits.
+- Prepare a repeatable target-device protocol: build SHA, Android version, thermal state, battery state, app count, scene complexity, cold/warm starts and repeat count.
+- Measure cold/warm startup, time to usable shell, time to first presented 3D frame, frame-time percentiles/jank, PSS/native/GPU memory where available, idle CPU/GPU/wakeups, battery and thermal response.
+- Test realistic and stress workloads: app catalogue size, dynamic sockets, widgets, poster artwork and long sessions.
+- Record raw evidence and methodology. Do not infer 60 FPS from a configured target or an emulator.
+
+Exit criteria:
+- Source-level budget audit is complete.
+- Target-device measurements are reproducible and tied to exact build/device metadata, or remain explicitly blocked.
+- Any claimed improvement is supported by before/after comparable measurements.
+- No unresolved stability regression under the agreed workload.
+
+## Gate 6 — Release candidate and approval
+
+**Status: QUEUED**
+
+Scope:
+- Run the full regression suite on the final candidate commit.
+- Review complete diff, dependency changes, manifest, backup rules, app identity and versioning.
+- Verify release signing using the owner's existing compatible credentials; never generate a replacement key as a shortcut.
+- Produce a reproducible candidate and document checksum, source SHA, CI run, known limitations and test evidence.
+- Complete device acceptance and accessibility checks.
+- Ask for explicit approval before merge, publication or release.
+
+Exit criteria:
+- All software gates pass.
+- Device-dependent evidence is complete or the user explicitly accepts clearly stated limitations.
+- Signed candidate is reproducible and update-compatible.
+- User approves release. Until then, remain on the rewrite branch.
+
+## Current known evidence and limitations
+
+- CI #281 passed on the earlier identity-based SurfaceTexture ownership implementation. The inspected instrumentation report contained 4 tests, 0 failures, 0 errors and 0 skipped; the Activity recreation test performs two recreations.
+- The later stale size-callback guard commit `a1ad7e9fbae7216eb6b00e3c5d40d7806ed32879` was not covered by CI #281.
+- CI #282 was blocked before APK/instrumentation stages by Maven Central HTTP 429 while resolving a Robolectric dependency. The failed job was re-queued; it must complete successfully before Gate 1 closes.
+- APK shrinking previously reduced the benchmark APK from 11.87 MB to 2.05 MB (82.7% file-size reduction). This is not installed-size, RAM, startup or battery evidence.
+- Zero-frame idle waiting, bounded GL upload work, camera-input coalescing and dynamic texture staging are implemented at source level. Their target-device power/frame-time benefits remain unmeasured.
+- No physical Tecno validation has been performed. No merge or release has been performed.
+
+## Change control
+
+If new evidence changes task order, update this plan and the execution board together and explain why. Do not silently skip or downgrade an acceptance criterion. A task may be marked DONE only with its evidence recorded; blocked tasks remain blocked rather than being declared complete.

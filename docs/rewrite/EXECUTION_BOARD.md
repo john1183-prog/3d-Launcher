@@ -331,3 +331,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - The downloaded unit-test report was inspected: **101 tests, 0 failures, 0 skipped**. The new `SurfaceTextureCallbackIdentityTest` contributed 2 passing tests, covering exact-instance acceptance, equal-but-distinct rejection, and null-current rejection.
 - The downloaded Android 15 instrumentation report was inspected: **4 tests, 0 failures, 0 errors, 0 skipped**; instrumentation log ends `OK (4 tests)`. Existing lifecycle coverage still verifies permanent stop, stop/start, two consecutive Activity recreations and successful EGL frame presentation.
 - This verifies the identity helper and existing lifecycle suite. It is not a deterministic test that invokes the actual TextureView callbacks out of order, and does not yet close Gate 2.
+
+
+### Gate 2 stale callback instrumentation and CI #286 (2026-12-29)
+
+- Commit `7ca7877375b57e0f36b43e1d01f0ffbad3d87120` adds an Android instrumentation test that directly invokes `onSurfaceTextureAvailable`, then delivers size-change and destroy callbacks from the retired surface after a replacement is current. It asserts that the stale destroy callback does not clear the replacement and that its dimensions remain unchanged.
+- CI #286 unit tests and APK builds passed. Its first Android 15 emulator attempt did not complete the instrumentation suite: only the first of five tests was reported, then the emulator became unavailable. The artifact XML records one failed/incomplete test and the platform error `device 'emulator-5554' not found`; logcat also records emulator service instability and a Bluetooth process SIGABRT. There is no completed assertion result for the new stale-callback test. Classify this attempt as emulator instability / incomplete instrumentation, not a source regression and not a pass.
+- The failed instrumentation job was rerun without changing the tested commit. CI #286 attempt 2 is in progress. Gate 2 remains open until the retry's XML and logs are inspected.
+- The new test uses a manually constructed SurfaceTexture and directly exercises the view callback methods. It validates the callback state guard, not a real asynchronous TextureView/driver handoff or EGL-owned surface teardown.

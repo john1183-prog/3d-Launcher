@@ -20,6 +20,17 @@ internal class LookDeltaCoalescer(
   private var cancelAutoStair = false
   private var drainQueued = false
 
+  fun clear() {
+    synchronized(lock) {
+      pendingYaw = 0f
+      pitchOffset = 0f
+      pitchMin = -64f
+      pitchMax = 64f
+      cancelAutoStair = false
+      drainQueued = false
+    }
+  }
+
   fun add(deltaYaw: Float, deltaPitch: Float) {
     synchronized(lock) {
       pendingYaw += deltaYaw

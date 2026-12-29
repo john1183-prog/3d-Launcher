@@ -364,3 +364,14 @@ Additional renderer ownership review:
 - Corrected in code commit `7ce7e7e8b542e0bae119f350d5292cc898fc52bd`: the test now passes both callback lambdas explicitly, invoking the primary constructor rather than its synthetic default-argument bridge.
 - Next: run full CI on this corrected commit and inspect the actual five-test report. The stale callback behavior remains unverified until that run passes.
 - Gate 2 remains **IN PROGRESS**. The prior renderer cleanup finding remains a separate source-audit task and must be validated before changing ownership.
+
+
+## CI #288 — stale callback instrumentation verified (2026-12-29)
+
+- Tested commit: `b19577644feccb5d683f0bfddc8f9f7944599913`.
+- Workflow: https://github.com/john1183-prog/3d-Launcher/actions/runs/52574863752 — completed successfully.
+- Downloaded unit report inspected: **101 tests, 0 failures, 0 skipped** across 12 test classes.
+- Downloaded Android 15 release-verification XML inspected: **5 tests, 0 failures, 0 errors, 0 skipped**. The log ends `OK (5 tests)`.
+- The newly added `staleSurfaceCallbacksCannotMutateReplacementSurface` now passes against the R8-shrunk verification APK. Lifecycle instrumentation also passes permanent stop, stop/start and repeated Activity recreation.
+- CI artifacts uploaded successfully. This clears the current instrumentation blocker for Gate 2; it does not establish vendor-specific EGL stress behavior or target-device performance.
+- Renderer resource cleanup remains a separate source-level finding. Next batch adds a terminal GL-thread-exit handoff so CPU references owned by the renderer are cleared only after EGL teardown. No GLES deletion will be attempted after the context is destroyed.

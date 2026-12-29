@@ -100,15 +100,22 @@ private object SkyPalette {
 
 class GLAtelierRenderer(
   initialWorld: AtelierWorld,
-  private val onGazeTargetChanged: (StationProp?, ZoneConfig?) -> Unit,
-  private val onTapResult: (StationProp?, ZoneConfig?) -> Unit,
-  private val onInspectResult: (StationProp) -> Unit = {},
-  private val onPoseChanged: (x: Float, z: Float, yawDeg: Float, pitchDeg: Float) -> Unit = { _, _, _, _ -> },
-  private val onAutoStairChanged: (Boolean, String?) -> Unit = { _, _ -> },
+  onGazeTargetChanged: (StationProp?, ZoneConfig?) -> Unit,
+  onTapResult: (StationProp?, ZoneConfig?) -> Unit,
+  onInspectResult: (StationProp) -> Unit = {},
+  onPoseChanged: (x: Float, z: Float, yawDeg: Float, pitchDeg: Float) -> Unit = { _, _, _, _ -> },
+  onAutoStairChanged: (Boolean, String?) -> Unit = { _, _ -> },
 ) : GLSurfaceView.Renderer {
 
   @Volatile private var currentWorld: AtelierWorld = initialWorld
   @Volatile private var requestedWorld: AtelierWorld = initialWorld
+
+  // Activity callbacks can capture the Activity itself. Make them clearable on permanent release.
+  private var onGazeTargetChangedCallback = onGazeTargetChanged
+  private var onTapResultCallback = onTapResult
+  private var onInspectResultCallback = onInspectResult
+  private var onPoseChangedCallback = onPoseChanged
+  private var onAutoStairChangedCallback = onAutoStairChanged
 
   private var programId = 0
   private var uMvpLoc = 0
@@ -263,6 +270,8 @@ class GLAtelierRenderer(
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryFailureCallback: ((Throwable) -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
+  private val renderThreadStopped = AtomicBoolean(false)
+  private val threadOwnedReferencesReleased = AtomicBoolean(false)
 
   private var lastReportedPropId: String? = "__init__"
   private var lastReportedZoneId: String? = "__init__"
@@ -810,7 +819,7 @@ class GLAtelierRenderer(
     if (isAutoStairActive || lastReportedAutoStair) {
       isAutoStairActive = false
       lastReportedAutoStair = false
-      onAutoStairChanged(false, null)
+      onAutoStairChangedCallback(false, null)
     }
   }
 
@@ -875,7 +884,7 @@ class GLAtelierRenderer(
           isAutoStairActive = true
           autoStairArmNs = nowNs
           lastReportedAutoStair = true
-          onAutoStairChanged(true, stairPlan.label)
+          onAutoStairChangedCallback(true, stairPlan.label)
         }
       }
     } else {
@@ -999,7 +1008,7 @@ class GLAtelierRenderer(
       lastEmittedZ = camZ
       lastEmittedYaw = normYaw
       lastEmittedPitch = pitchDeg
-      onPoseChanged(camX, camZ, normYaw, pitchDeg)
+      onPoseChangedCallback(camX, camZ, normYaw, pitchDeg)
     }
   }
 
@@ -1037,7 +1046,7 @@ class GLAtelierRenderer(
     if (newPropId != lastReportedPropId || zone?.id != lastReportedZoneId) {
       lastReportedPropId = newPropId
       lastReportedZoneId = zone?.id
-      onGazeTargetChanged(target, zone)
+      onGazeTargetChangedCallback(target, zone)
     }
   }
 
@@ -1065,6 +1074,7 @@ class GLAtelierRenderer(
   }
 
   fun setMoveInput(strafe: Float, forward: Float) {
+    if (rendererReleased.get()) return
     if (abs(strafe) > 0.01f || abs(forward) > 0.01f) {
       markInteractionWake()
     }
@@ -1073,6 +1083,7 @@ class GLAtelierRenderer(
   }
 
   fun addLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
+    if (rendererReleased.get()) return
     markInteractionWake()
     lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
   }
@@ -1160,7 +1171,7 @@ class GLAtelierRenderer(
       val stationHit = NavigationAndPhysics.pickNearestStation(ray, mergedStations)
       if (stationHit != null) {
         currentTargetPropId = stationHit.prop.id
-        onTapResult(stationHit.prop, null)
+        onTapResultCallback(stationHit.prop, null)
       }
     }
   }
@@ -1177,7 +1188,7 @@ class GLAtelierRenderer(
       val stationHit = NavigationAndPhysics.pickNearestStation(ray, mergedStations)
       if (stationHit != null) {
         focusStationInternal(stationHit.prop)
-        onInspectResult(stationHit.prop)
+        onInspectResultCallback(stationHit.prop)
       }
     }
   }
@@ -1278,18 +1289,19 @@ class GLAtelierRenderer(
   }
 
   fun setRenderWakeCallback(callback: (() -> Unit)?) {
-    renderWakeCallback = callback
+    if (!rendererReleased.get()) renderWakeCallback = callback
   }
 
   fun setWorldGeometryReadyCallback(callback: (() -> Unit)?) {
-    worldGeometryReadyCallback = callback
+    if (!rendererReleased.get()) worldGeometryReadyCallback = callback
   }
 
   fun setWorldGeometryFailureCallback(callback: ((Throwable) -> Unit)?) {
-    worldGeometryFailureCallback = callback
+    if (!rendererReleased.get()) worldGeometryFailureCallback = callback
   }
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
+    if (rendererReleased.get()) return
     requestedWorld = updatedWorld
     scheduleStaticWorldBuild(updatedWorld)
   }
@@ -1376,53 +1388,136 @@ class GLAtelierRenderer(
     }
   }
 
+  /**
+   * Invalidates CPU builders immediately. GL-owned batches and upload staging are
+   * retained until [onRenderThreadStopped] confirms that the render thread has
+   * completed EGL teardown and can no longer touch them.
+   */
   fun release() {
-    synchronized(worldBuildLock) {
-      if (!rendererReleased.compareAndSet(false, true)) return
-      worldBuildGeneration.incrementAndGet()
-      pendingWorldGeometry.set(null)
+    val firstRelease = synchronized(worldBuildLock) {
+      if (!rendererReleased.compareAndSet(false, true)) {
+        false
+      } else {
+        worldBuildGeneration.incrementAndGet()
+        pendingWorldGeometry.set(null)
+        true
+      }
     }
-    synchronized(dynamicSocketBuildLock) {
-      dynamicSocketBuildGeneration.incrementAndGet()
-      pendingDynamicSocketGeometry.set(null)
+    if (firstRelease) {
+      synchronized(dynamicSocketBuildLock) {
+        dynamicSocketBuildGeneration.incrementAndGet()
+        pendingDynamicSocketGeometry.set(null)
+      }
+      worldBuildExecutor.shutdownNow()
+      dynamicSocketBuildExecutor.shutdownNow()
     }
-    worldBuildExecutor.shutdownNow()
-    dynamicSocketBuildExecutor.shutdownNow()
+    if (renderThreadStopped.get()) releaseThreadOwnedReferences()
+  }
+
+  /** Called by GLTextureView only after its render thread has finished EGL teardown. */
+  internal fun onRenderThreadStopped() {
+    renderThreadStopped.set(true)
+    if (rendererReleased.get()) releaseThreadOwnedReferences()
+  }
+
+  private fun releaseThreadOwnedReferences() {
+    if (!rendererReleased.get() || !renderThreadStopped.get()) return
+    if (!threadOwnedReferencesReleased.compareAndSet(false, true)) return
+
+    // These fields are GL-thread-owned during normal operation. The exit callback
+    // establishes the ownership handoff; do not delete GL names after EGL is gone.
+    staticBatches = emptyList()
+    dynamicSocketBatches = emptyList()
+    dynamicSockets = emptyList()
+    mergedStations = emptyList()
+    pendingWorldUpload = null
+    pendingDynamicSocketUpload = null
+    pendingWorldGeometry.set(null)
+    pendingDynamicSocketGeometry.set(null)
+
+    currentWorld = EMPTY_WORLD
+    requestedWorld = EMPTY_WORLD
+    requestedDynamicSockets = emptyList<StationProp>() to emptyList()
+    currentZone = null
+    currentTargetPropId = null
+    lastReportedPropId = null
+    lastReportedZoneId = null
+    pendingArrivalPose = null
+    focusGlideTarget = null
+    waypointQueue.clear()
+    glActions.clear()
+    lookDeltaCoalescer.clear()
+
+    pendingTelemetry = null
+    pendingHaloSlots = null
+    pendingArrival = null
+    pendingAiCrystals = null
+    lastAiCrystalSlots = null
+    pendingWallWidgets = null
+    pendingWallPosters = null
+    pendingDoorBadges = null
+    lastDoorBadges = null
+    activeAiPropId = null
+    activeAlertStationIds = emptySet()
+    moveForwardInput = 0f
+    moveStrafeInput = 0f
+    isAudioPlaying = false
+
+    renderWakeCallback = null
+    worldGeometryReadyCallback = null
+    worldGeometryFailureCallback = null
+    onGazeTargetChangedCallback = { _, _ -> }
+    onTapResultCallback = { _, _ -> }
+    onInspectResultCallback = {}
+    onPoseChangedCallback = { _, _, _, _ -> }
+    onAutoStairChangedCallback = { _, _ -> }
+
+    // EGL context destruction already reclaimed GPU allocations. This clears only
+    // CPU-side atlas references and recycles its reusable bitmap.
+    textureAtlas.releaseCpuResourcesAfterContextDestroyed()
   }
 
   fun updateTelemetry(snapshot: TelemetrySnapshot) {
+    if (rendererReleased.get()) return
     pendingTelemetry = snapshot
   }
 
   fun updateHaloSlots(slots: List<HaloVisualSlot>) {
+    if (rendererReleased.get()) return
     pendingHaloSlots = slots
   }
 
   fun updateArrivalTray(payload: ArrivalVisualPayload) {
+    if (rendererReleased.get()) return
     pendingArrival = payload
   }
 
   fun updateDynamicSockets(sockets: List<StationProp>, visuals: List<SocketVisualSlot>) {
+    if (rendererReleased.get()) return
     val snapshot = sockets.toList() to visuals.toList()
     requestedDynamicSockets = snapshot
     scheduleDynamicSocketBuild(snapshot)
   }
 
   fun updateAiCrystals(slots: List<AiCrystalVisualSlot>) {
+    if (rendererReleased.get()) return
     lastAiCrystalSlots = slots
     pendingAiCrystals = slots
   }
 
   fun updateDoorBadges(badges: List<DoorBadgePayload>) {
+    if (rendererReleased.get()) return
     lastDoorBadges = badges
     pendingDoorBadges = badges
   }
 
   fun updateWallWidgets(payload: WallWidgetRenderPayload) {
+    if (rendererReleased.get()) return
     pendingWallWidgets = payload
   }
 
   fun updateWallPosters(items: List<WallPosterRenderItem>) {
+    if (rendererReleased.get()) return
     pendingWallPosters = items
   }
 
@@ -1446,6 +1541,7 @@ class GLAtelierRenderer(
   }
 
   fun setActiveAlertStationIds(ids: Set<String>) {
+    if (rendererReleased.get()) return
     activeAlertStationIds = ids
   }
 
@@ -1458,6 +1554,7 @@ class GLAtelierRenderer(
   }
 
   fun setAudioPlaying(playing: Boolean) {
+    if (rendererReleased.get()) return
     if (isAudioPlaying == playing) return
     isAudioPlaying = playing
     // Audio playback can begin while the renderer is indefinitely idle.
@@ -1545,6 +1642,17 @@ class GLAtelierRenderer(
   }
 
   companion object {
+    private val EMPTY_WORLD = AtelierWorld(
+      spawnX = 0f,
+      spawnY = 0f,
+      spawnZ = 0f,
+      spawnYawDeg = 0f,
+      spawnPitchDeg = 0f,
+      zones = emptyList(),
+      floorZones = emptyList(),
+      portalSteps = emptyMap(),
+    )
+
 
     /**
      * Scopes live music conduit & accent illumination strictly to Acoustics Studio and Ship Deck.

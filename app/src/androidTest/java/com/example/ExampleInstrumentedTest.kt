@@ -11,6 +11,8 @@ import androidx.test.platform.app.InstrumentationRegistry
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -102,8 +104,9 @@ class ExampleInstrumentedTest {
             }
             waitForPresentedFrame(glView, 1L, "permanent-stop test startup")
 
+            val renderThreadStopped = CountDownLatch(1)
             scenario.onActivity {
-                glView.stopRendering()
+                glView.stopRenderingAndRun { renderThreadStopped.countDown() }
                 glView.onResume()
                 assertTrue(
                     "A permanent 2D fallback must not restart rendering on resume",
@@ -121,6 +124,10 @@ class ExampleInstrumentedTest {
             assertTrue(
                 "The GL render thread must terminate after permanent stop",
                 !glView.hasLiveRenderThread,
+            )
+            assertTrue(
+                "The cleanup callback must run after EGL teardown",
+                renderThreadStopped.await(5, TimeUnit.SECONDS),
             )
         }
     }

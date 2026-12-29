@@ -119,14 +119,11 @@ class MainActivity : ComponentActivity() {
     requestedViewMode = HomeViewMode.EASY_HOME
     router.setHomeViewMode(HomeViewMode.EASY_HOME)
     if (::glTextureView.isInitialized) {
-      // A GONE TextureView can remain attached with its SurfaceTexture alive.
-      // Stop EGL explicitly so a failed 3D scene cannot keep rendering invisibly.
-      glTextureView.stopRendering()
       glTextureView.visibility = View.GONE
       glTextureView.contentDescription = "3D environment unavailable"
     }
     endSceneReadyTrace()
-    if (::renderer.isInitialized) renderer.release()
+    releaseSpatialRenderer()
     uiState.update {
       it.copy(
         viewMode = HomeViewMode.EASY_HOME,
@@ -135,6 +132,23 @@ class MainActivity : ComponentActivity() {
         isEyeLevelPanelOpen = false,
         statusBanner = reason,
       )
+    }
+  }
+
+  /**
+   * Invalidates worker publication, then hands renderer-owned GL-thread references
+   * back only after GLTextureView has completed EGL teardown.
+   */
+  private fun releaseSpatialRenderer() {
+    if (!::renderer.isInitialized) {
+      if (::glTextureView.isInitialized) glTextureView.stopRendering()
+      return
+    }
+    renderer.release()
+    if (::glTextureView.isInitialized) {
+      glTextureView.stopRenderingAndRun { renderer.onRenderThreadStopped() }
+    } else {
+      renderer.onRenderThreadStopped()
     }
   }
 
@@ -1183,7 +1197,7 @@ class MainActivity : ComponentActivity() {
 
   override fun onDestroy() {
     endSceneReadyTrace()
-    if (::renderer.isInitialized) renderer.release()
+    releaseSpatialRenderer()
     super.onDestroy()
   }
 

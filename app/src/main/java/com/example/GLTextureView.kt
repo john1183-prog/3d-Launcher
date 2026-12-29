@@ -50,6 +50,8 @@ class GLTextureView(
   // GL must destroy the EGLSurface before any deferred SurfaceTexture is released.
   private var surfaceDestroyRequested = false
   private val deferredSurfaceTextureReleases = ArrayList<SurfaceTexture>()
+  // Callbacks run only after this thread has destroyed its EGL context and stopped using renderer state.
+  private val renderThreadExitCallbacks = ArrayList<() -> Unit>()
 
   @Volatile private var rendererUnavailable = false
   @get:Keep
@@ -156,13 +158,38 @@ class GLTextureView(
    */
   @Keep
   fun stopRendering() {
+    stopRenderingInternal(null)
+  }
+
+  /**
+   * Permanently stops rendering and invokes [onRenderThreadStopped] only after EGL teardown.
+   * If no render thread is alive, the callback runs immediately because no GL owner remains.
+   */
+  @Keep
+  fun stopRenderingAndRun(onRenderThreadStopped: () -> Unit) {
+    stopRenderingInternal(onRenderThreadStopped)
+  }
+
+  private fun stopRenderingInternal(onStopped: (() -> Unit)?) {
+    var callbackNow: (() -> Unit)? = null
     lock.withLock {
       rendererUnavailable = true
       paused = true
       shouldExit = true
       hasSurface = false
       surfaceTexture = null
+      if (onStopped != null) {
+        if (renderThread?.isAlive == true) {
+          renderThreadExitCallbacks.add(onStopped)
+        } else {
+          callbackNow = onStopped
+        }
+      }
       condition.signalAll()
+    }
+    callbackNow?.let { callback ->
+      runCatching { callback() }
+        .onFailure { Log.e(TAG, "Render-thread exit callback failed", it) }
     }
   }
 
@@ -471,8 +498,7 @@ class GLTextureView(
           surfaceDestroyRequested = false
           condition.signalAll()
         }
-        releaseDeferredSurfaceTexturesIfReady()
-        lock.withLock {
+        val exitCallbacks = lock.withLock {
           if (restartWhenThreadExits && isAttachedToWindow && !rendererUnavailable) {
             restartWhenThreadExits = false
             shouldExit = false
@@ -480,9 +506,21 @@ class GLTextureView(
               renderThread = it
               it.start()
             }
-          } else if ((!isAttachedToWindow || rendererUnavailable) && renderThread === this) {
-            renderThread = null
+            emptyList()
+          } else {
+            if ((!isAttachedToWindow || rendererUnavailable) && renderThread === this) {
+              renderThread = null
+            }
+            if (rendererUnavailable) {
+              renderThreadExitCallbacks.toList().also { renderThreadExitCallbacks.clear() }
+            } else {
+              emptyList()
+            }
           }
+        }
+        exitCallbacks.forEach { callback ->
+          runCatching { callback() }
+            .onFailure { Log.e(TAG, "Render-thread exit callback failed", it) }
         }
       }
     }

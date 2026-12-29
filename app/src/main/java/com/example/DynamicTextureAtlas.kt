@@ -68,6 +68,22 @@ class DynamicTextureAtlas {
     textAlign = Paint.Align.CENTER
   }
 
+  /**
+   * Drops CPU references after the owning EGL context has already been destroyed.
+   * Deliberately performs no GLES calls: there is no current GL context here.
+   */
+  fun releaseCpuResourcesAfterContextDestroyed() {
+    liveAudioVuBitmap?.let { bitmap ->
+      if (!bitmap.isRecycled) bitmap.recycle()
+    }
+    liveAudioVuBitmap = null
+    liveAudioVuCanvas = null
+    textureIds.clear()
+    socketTextureIds.clear()
+    aiCrystalTextureIds.clear()
+    textureSizes.clear()
+  }
+
   fun initStaticTextures() {
     textureIds.clear()
     socketTextureIds.clear()

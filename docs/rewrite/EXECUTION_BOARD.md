@@ -323,3 +323,11 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - Current source review has not established an EGL thread-ownership violation. Remaining stress cases: rapid detach/reattach while EGL retry is sleeping, replacement arriving during old-surface teardown, repeated context loss, and pause/detach while renderer callbacks are slow.
 - EGL retry sleeps are bounded at 250 ms; detach join is bounded at 500 ms and surface-destroy callback wait at 300 ms. These bounds avoid indefinite UI waits but do not prove prompt teardown under a stalled driver. The pause acknowledgement wait is also bounded at 300 ms and can return without an acknowledgement if rendering/callback work is slow. These paths need explicit stress evidence before Gate 2 closes.
 - No target-device stability or performance claim is made.
+
+
+### Gate 2 identity regression test verified (CI #285, 2026-12-29)
+
+- CI #285 passed on exact source commit `a77c1980a4417039095bab1d9b361ff70b4f8c29`: https://github.com/john1183-prog/3d-Launcher/actions/runs/52404641249.
+- The downloaded unit-test report was inspected: **101 tests, 0 failures, 0 skipped**. The new `SurfaceTextureCallbackIdentityTest` contributed 2 passing tests, covering exact-instance acceptance, equal-but-distinct rejection, and null-current rejection.
+- The downloaded Android 15 instrumentation report was inspected: **4 tests, 0 failures, 0 errors, 0 skipped**; instrumentation log ends `OK (4 tests)`. Existing lifecycle coverage still verifies permanent stop, stop/start, two consecutive Activity recreations and successful EGL frame presentation.
+- This verifies the identity helper and existing lifecycle suite. It is not a deterministic test that invokes the actual TextureView callbacks out of order, and does not yet close Gate 2.

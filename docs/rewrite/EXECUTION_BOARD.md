@@ -339,3 +339,17 @@ Repository inspection and GitHub Actions can verify source consistency, JVM test
 - CI #286 unit tests and APK builds passed. Its first Android 15 emulator attempt did not complete the instrumentation suite: only the first of five tests was reported, then the emulator became unavailable. The artifact XML records one failed/incomplete test and the platform error `device 'emulator-5554' not found`; logcat also records emulator service instability and a Bluetooth process SIGABRT. There is no completed assertion result for the new stale-callback test. Classify this attempt as emulator instability / incomplete instrumentation, not a source regression and not a pass.
 - The failed instrumentation job was rerun without changing the tested commit. CI #286 attempt 2 is in progress. Gate 2 remains open until the retry's XML and logs are inspected.
 - The new test uses a manually constructed SurfaceTexture and directly exercises the view callback methods. It validates the callback state guard, not a real asynchronous TextureView/driver handoff or EGL-owned surface teardown.
+
+
+## Gate 2 verification update — 2026-12-29
+
+- Code under test: `7ca7877375b57e0f36b43e1d01f0ffbad3d87120` (`test: exercise stale TextureView surface callbacks`).
+- CI #286 attempt 1: unit tests and APK builds passed; emulator disappeared during instrumentation before the new test ran. Classified as emulator instability/incomplete, not a source failure.
+- CI #286 attempt 2: unit report inspected directly: **101 tests, 0 failures, 0 skipped**; `SurfaceTextureCallbackIdentityTest`: **2 tests, 0 failures, 0 skipped**. All launcher and instrumentation APK build tasks passed. Android 15 instrumentation did not start: emulator boot consumed about 455 seconds, then ADB's post-boot input command failed with a broken pipe (exit 224). No instrumentation report was produced. This is a second infrastructure failure, not a pass and not evidence that the new Activity test failed.
+- CI #286 attempt 3 was queued on the exact same code SHA; no source changes were made between attempts. Awaiting completion before another code batch.
+- Workflow run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52504404609
+
+Additional renderer ownership review:
+- Confirmed a fallback cleanup gap worth addressing: `GLAtelierRenderer.release()` invalidates generations and shuts down both CPU builders, but it does not clear GL-thread-owned in-flight upload objects or the atlas's reusable audio bitmap. `fallBackToEasyHome()` keeps the Activity and renderer instance alive after stopping the GL view. In-flight prepared batches can therefore remain strongly referenced for the lifetime of the Easy Home Activity. This is a source-level retention finding, not yet a measured memory regression.
+- Next batch after CI #286 completes: define a GL-thread-exit cleanup handoff, clear renderer-owned CPU staging references only after the render thread has stopped, and add deterministic lifecycle/cleanup coverage. Do not recycle or mutate GL-owned resources from the UI thread.
+- Gate 2 remains **IN PROGRESS**. No performance claim, merge, or release is authorized by these results.

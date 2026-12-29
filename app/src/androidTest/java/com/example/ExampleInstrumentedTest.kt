@@ -126,6 +126,69 @@ class ExampleInstrumentedTest {
     }
 
     @Test
+    fun staleSurfaceCallbacksCannotMutateReplacementSurface() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val view = GLTextureView(
+            context,
+            object : android.opengl.GLSurfaceView.Renderer {
+                override fun onSurfaceCreated(
+                    gl: javax.microedition.khronos.opengles.GL10?,
+                    config: javax.microedition.khronos.egl.EGLConfig?,
+                ) = Unit
+
+                override fun onSurfaceChanged(
+                    gl: javax.microedition.khronos.opengles.GL10?,
+                    width: Int,
+                    height: Int,
+                ) = Unit
+
+                override fun onDrawFrame(
+                    gl: javax.microedition.khronos.opengles.GL10?,
+                ) = Unit
+            },
+        )
+        val retiring = android.graphics.SurfaceTexture(0)
+        val replacement = android.graphics.SurfaceTexture(0)
+        try {
+            view.onSurfaceTextureAvailable(retiring, 120, 240)
+            view.onSurfaceTextureAvailable(replacement, 360, 640)
+
+            // Deliver callbacks from the retired surface after its replacement.
+            view.onSurfaceTextureSizeChanged(retiring, 1, 1)
+            assertTrue(
+                "A stale destroy callback must not claim ownership of the replacement",
+                view.onSurfaceTextureDestroyed(retiring),
+            )
+
+            assertSameSurface(replacement, readSurfaceTexture(view))
+            assertEquals(360, readSurfaceDimension(view, "surfaceWidth"))
+            assertEquals(640, readSurfaceDimension(view, "surfaceHeight"))
+        } finally {
+            retiring.release()
+            replacement.release()
+        }
+    }
+
+    private fun readSurfaceTexture(view: GLTextureView): android.graphics.SurfaceTexture? {
+        val field = GLTextureView::class.java.getDeclaredField("surfaceTexture")
+        field.isAccessible = true
+        return field.get(view) as? android.graphics.SurfaceTexture
+    }
+
+    private fun readSurfaceDimension(view: GLTextureView, fieldName: String): Int {
+        val field = GLTextureView::class.java.getDeclaredField(fieldName)
+        field.isAccessible = true
+        return field.getInt(view)
+    }
+
+    private fun assertSameSurface(
+        expected: android.graphics.SurfaceTexture,
+        actual: android.graphics.SurfaceTexture?,
+    ) {
+        assertTrue("The replacement SurfaceTexture must remain current", expected === actual)
+    }
+
+    @Test
     fun homeIntentFilterIsRegisteredByApplication() {
         val context = InstrumentationRegistry.getInstrumentation().targetContext
         val homeIntent = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME)

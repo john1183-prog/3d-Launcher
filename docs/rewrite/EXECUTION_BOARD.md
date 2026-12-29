@@ -353,3 +353,14 @@ Additional renderer ownership review:
 - Confirmed a fallback cleanup gap worth addressing: `GLAtelierRenderer.release()` invalidates generations and shuts down both CPU builders, but it does not clear GL-thread-owned in-flight upload objects or the atlas's reusable audio bitmap. `fallBackToEasyHome()` keeps the Activity and renderer instance alive after stopping the GL view. In-flight prepared batches can therefore remain strongly referenced for the lifetime of the Easy Home Activity. This is a source-level retention finding, not yet a measured memory regression.
 - Next batch after CI #286 completes: define a GL-thread-exit cleanup handoff, clear renderer-owned CPU staging references only after the render thread has stopped, and add deterministic lifecycle/cleanup coverage. Do not recycle or mutate GL-owned resources from the UI thread.
 - Gate 2 remains **IN PROGRESS**. No performance claim, merge, or release is authorized by these results.
+
+
+## CI #286 attempt 3 — instrumentation reached all five tests
+
+- Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52504404609
+- Code SHA tested: `7ca7877375b57e0f36b43e1d01f0ffbad3d87120`.
+- Unit tests and both APK build tasks passed. Instrumentation executed all **5 tests**: **4 passed, 1 failed, 0 errors, 0 skipped**.
+- The failure is now isolated to the newly added stale-callback test's construction of `GLTextureView`: `NoSuchMethodError` for Kotlin's synthetic default-argument constructor after R8 processing. The test used omitted default callback parameters, so the test APK invoked a synthetic constructor signature not present in the shrunk target APK. This is a test/variant ABI mismatch, not a demonstrated runtime failure in surface callback handling.
+- Corrected in code commit `7ce7e7e8b542e0bae119f350d5292cc898fc52bd`: the test now passes both callback lambdas explicitly, invoking the primary constructor rather than its synthetic default-argument bridge.
+- Next: run full CI on this corrected commit and inspect the actual five-test report. The stale callback behavior remains unverified until that run passes.
+- Gate 2 remains **IN PROGRESS**. The prior renderer cleanup finding remains a separate source-audit task and must be validated before changing ownership.

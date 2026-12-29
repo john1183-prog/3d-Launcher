@@ -498,6 +498,7 @@ class GLTextureView(
           surfaceDestroyRequested = false
           condition.signalAll()
         }
+        releaseDeferredSurfaceTexturesIfReady()
         val exitCallbacks = lock.withLock {
           if (restartWhenThreadExits && isAttachedToWindow && !rendererUnavailable) {
             restartWhenThreadExits = false

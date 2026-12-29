@@ -6,7 +6,36 @@ import org.junit.Test
 class GLAtelierRendererReleaseTest {
   @Test
   fun releaseWaitsForRenderThreadExitBeforeDroppingGlOwnedSceneReferences() {
-    val world = AtelierWorldConfig.parse()
+    val zone = ZoneConfig(
+      id = "test",
+      name = "Test Zone",
+      shortCode = "TEST",
+      compactLabel = "Test",
+      minX = -1f,
+      minZ = -1f,
+      maxX = 1f,
+      maxZ = 1f,
+      baseFloorY = 0f,
+      ceilingY = 3f,
+      waypointX = 0f,
+      waypointZ = 0f,
+      floorColor = 0xFF000000.toInt(),
+      wallColor = 0xFF111111.toInt(),
+      ceilingColor = 0xFF222222.toInt(),
+      accentColor = 0xFFE2A84B.toInt(),
+      floorTexture = TextureKind.SOLID,
+      neighbors = emptyList(),
+    )
+    val world = AtelierWorld(
+      spawnX = 0f,
+      spawnY = 0f,
+      spawnZ = 0f,
+      spawnYawDeg = 0f,
+      spawnPitchDeg = 0f,
+      zones = listOf(zone),
+      floorZones = emptyList(),
+      portalSteps = emptyMap(),
+    )
     val renderer = GLAtelierRenderer(
       initialWorld = world,
       onGazeTargetChanged = { _, _ -> },
@@ -18,7 +47,7 @@ class GLAtelierRendererReleaseTest {
 
     renderer.release()
 
-    // release() must not race the still-running GL owner by clearing its state.
+    // release() invalidates work but defers GL-thread-owned references until the terminal handoff.
     assertTrue(readField<AtelierWorld>(renderer, "currentWorld").zones.isNotEmpty())
 
     renderer.onRenderThreadStopped()
@@ -31,6 +60,23 @@ class GLAtelierRendererReleaseTest {
     assertTrue(readField<Any?>(renderer, "pendingWorldUpload") == null)
     assertTrue(readField<Any?>(renderer, "pendingDynamicSocketUpload") == null)
     assertTrue(readField<Any?>(renderer, "pendingWallPosters") == null)
+
+    // Late Activity updates must not repopulate released renderer state.
+    renderer.updateTelemetry(
+      TelemetrySnapshot(
+        timeText = "00:00",
+        dateText = "TEST",
+        batteryPct = 50,
+        isCharging = false,
+        thermalLabel = "TEST",
+        storageUsedPct = 10,
+        storageLabel = "TEST",
+        hourOfDay = 0f,
+      )
+    )
+    renderer.setRenderWakeCallback {}
+    assertTrue(readField<Any?>(renderer, "pendingTelemetry") == null)
+    assertTrue(readField<Any?>(renderer, "renderWakeCallback") == null)
 
     // The terminal handoff is idempotent.
     renderer.onRenderThreadStopped()

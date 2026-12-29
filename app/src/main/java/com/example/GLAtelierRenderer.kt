@@ -270,6 +270,7 @@ class GLAtelierRenderer(
   @Volatile private var worldGeometryReadyCallback: (() -> Unit)? = null
   @Volatile private var worldGeometryFailureCallback: ((Throwable) -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
+  private val lifecycleLock = Any()
   private val renderThreadStopped = AtomicBoolean(false)
   private val threadOwnedReferencesReleased = AtomicBoolean(false)
 
@@ -1074,18 +1075,22 @@ class GLAtelierRenderer(
   }
 
   fun setMoveInput(strafe: Float, forward: Float) {
-    if (rendererReleased.get()) return
-    if (abs(strafe) > 0.01f || abs(forward) > 0.01f) {
-      markInteractionWake()
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      if (abs(strafe) > 0.01f || abs(forward) > 0.01f) {
+        markInteractionWake()
+      }
+      moveStrafeInput = strafe.coerceIn(-1f, 1f)
+      moveForwardInput = forward.coerceIn(-1f, 1f)
     }
-    moveStrafeInput = strafe.coerceIn(-1f, 1f)
-    moveForwardInput = forward.coerceIn(-1f, 1f)
   }
 
   fun addLookDelta(deltaYawDeg: Float, deltaPitchDeg: Float) {
-    if (rendererReleased.get()) return
-    markInteractionWake()
-    lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      markInteractionWake()
+      lookDeltaCoalescer.add(deltaYawDeg, deltaPitchDeg)
+    }
   }
 
   private fun applyLookDelta(
@@ -1289,20 +1294,28 @@ class GLAtelierRenderer(
   }
 
   fun setRenderWakeCallback(callback: (() -> Unit)?) {
-    if (!rendererReleased.get()) renderWakeCallback = callback
+    synchronized(lifecycleLock) {
+      if (!rendererReleased.get()) renderWakeCallback = callback
+    }
   }
 
   fun setWorldGeometryReadyCallback(callback: (() -> Unit)?) {
-    if (!rendererReleased.get()) worldGeometryReadyCallback = callback
+    synchronized(lifecycleLock) {
+      if (!rendererReleased.get()) worldGeometryReadyCallback = callback
+    }
   }
 
   fun setWorldGeometryFailureCallback(callback: ((Throwable) -> Unit)?) {
-    if (!rendererReleased.get()) worldGeometryFailureCallback = callback
+    synchronized(lifecycleLock) {
+      if (!rendererReleased.get()) worldGeometryFailureCallback = callback
+    }
   }
 
   fun updateWorldGeometry(updatedWorld: AtelierWorld) {
-    if (rendererReleased.get()) return
-    requestedWorld = updatedWorld
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      requestedWorld = updatedWorld
+    }
     scheduleStaticWorldBuild(updatedWorld)
   }
 
@@ -1394,13 +1407,15 @@ class GLAtelierRenderer(
    * completed EGL teardown and can no longer touch them.
    */
   fun release() {
-    val firstRelease = synchronized(worldBuildLock) {
-      if (!rendererReleased.compareAndSet(false, true)) {
-        false
-      } else {
-        worldBuildGeneration.incrementAndGet()
-        pendingWorldGeometry.set(null)
-        true
+    val firstRelease = synchronized(lifecycleLock) {
+      synchronized(worldBuildLock) {
+        if (!rendererReleased.compareAndSet(false, true)) {
+          false
+        } else {
+          worldBuildGeneration.incrementAndGet()
+          pendingWorldGeometry.set(null)
+          true
+        }
       }
     }
     if (firstRelease) {
@@ -1421,10 +1436,11 @@ class GLAtelierRenderer(
   }
 
   private fun releaseThreadOwnedReferences() {
-    if (!rendererReleased.get() || !renderThreadStopped.get()) return
-    if (!threadOwnedReferencesReleased.compareAndSet(false, true)) return
+    synchronized(lifecycleLock) {
+      if (!rendererReleased.get() || !renderThreadStopped.get()) return
+      if (!threadOwnedReferencesReleased.compareAndSet(false, true)) return
 
-    // These fields are GL-thread-owned during normal operation. The exit callback
+      // These fields are GL-thread-owned during normal operation. The exit callback
     // establishes the ownership handoff; do not delete GL names after EGL is gone.
     staticBatches = emptyList()
     dynamicSocketBatches = emptyList()
@@ -1475,50 +1491,67 @@ class GLAtelierRenderer(
     // EGL context destruction already reclaimed GPU allocations. This clears only
     // CPU-side atlas references and recycles its reusable bitmap.
     textureAtlas.releaseCpuResourcesAfterContextDestroyed()
+    }
   }
 
   fun updateTelemetry(snapshot: TelemetrySnapshot) {
-    if (rendererReleased.get()) return
-    pendingTelemetry = snapshot
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      pendingTelemetry = snapshot
+    }
   }
 
   fun updateHaloSlots(slots: List<HaloVisualSlot>) {
-    if (rendererReleased.get()) return
-    pendingHaloSlots = slots
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      pendingHaloSlots = slots
+    }
   }
 
   fun updateArrivalTray(payload: ArrivalVisualPayload) {
-    if (rendererReleased.get()) return
-    pendingArrival = payload
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      pendingArrival = payload
+    }
   }
 
   fun updateDynamicSockets(sockets: List<StationProp>, visuals: List<SocketVisualSlot>) {
-    if (rendererReleased.get()) return
-    val snapshot = sockets.toList() to visuals.toList()
-    requestedDynamicSockets = snapshot
-    scheduleDynamicSocketBuild(snapshot)
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      val snapshot = sockets.toList() to visuals.toList()
+      requestedDynamicSockets = snapshot
+      scheduleDynamicSocketBuild(snapshot)
+    }
   }
 
   fun updateAiCrystals(slots: List<AiCrystalVisualSlot>) {
-    if (rendererReleased.get()) return
-    lastAiCrystalSlots = slots
-    pendingAiCrystals = slots
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      lastAiCrystalSlots = slots
+      pendingAiCrystals = slots
+    }
   }
 
   fun updateDoorBadges(badges: List<DoorBadgePayload>) {
-    if (rendererReleased.get()) return
-    lastDoorBadges = badges
-    pendingDoorBadges = badges
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      lastDoorBadges = badges
+      pendingDoorBadges = badges
+    }
   }
 
   fun updateWallWidgets(payload: WallWidgetRenderPayload) {
-    if (rendererReleased.get()) return
-    pendingWallWidgets = payload
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      pendingWallWidgets = payload
+    }
   }
 
   fun updateWallPosters(items: List<WallPosterRenderItem>) {
-    if (rendererReleased.get()) return
-    pendingWallPosters = items
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      pendingWallPosters = items
+    }
   }
 
   fun getMaxTextureSize(): Int? = maxTextureSize.takeIf { it > 0 }
@@ -1541,8 +1574,10 @@ class GLAtelierRenderer(
   }
 
   fun setActiveAlertStationIds(ids: Set<String>) {
-    if (rendererReleased.get()) return
-    activeAlertStationIds = ids
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      activeAlertStationIds = ids
+    }
   }
 
   fun setEyeHeight(height: Float) {

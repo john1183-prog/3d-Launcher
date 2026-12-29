@@ -2027,3 +2027,10 @@ object HomePressPolicy {
 - Commit `5b734d788927efe4eb0560dbe14ede3d98f02d18` compiled successfully, but unit tests reported **101 passed, 1 failed**. The new release test called `AtelierWorldConfig.parse()` under the plain JVM runner; Android's `org.json.JSONObject` methods are intentionally unmocked there. This was a test-fixture defect, not a renderer assertion failure.
 - The fixture is being replaced with a minimal in-memory `AtelierWorld` / `ZoneConfig`, avoiding Android JSON APIs. The review also caught two production hardening items before accepting the batch: preserve deferred SurfaceTexture release in the GL thread's `finally`, and serialize late payload/callback writes against the terminal cleanup handoff.
 - The run is classified as a unit-test fixture failure. No APK build or instrumentation result was produced. Gate 2 remains open.
+
+
+### Renderer cleanup CI #290 — Robolectric fixture requirement
+
+- CI #290 compiled the updated renderer and test, then reported **101 passed, 1 failed**. The new test now uses a plain JVM runner, but constructing `GLAtelierRenderer` constructs `DynamicTextureAtlas`, whose Android `Paint` initialization requires framework shadows. The exact failure was `Method setStyle in android.graphics.Paint not mocked`.
+- The test now runs under the repository's existing Robolectric test infrastructure (SDK 36). The failure is a test-runner configuration issue, not evidence of a renderer cleanup defect. APK builds and instrumentation were skipped because the unit-test task failed.
+- Next verification: rerun unit tests, then APK builds and Android 15 lifecycle instrumentation. Gate 2 remains open.

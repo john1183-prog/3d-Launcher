@@ -146,6 +146,8 @@ class ExampleInstrumentedTest {
                     gl: javax.microedition.khronos.opengles.GL10?,
                 ) = Unit
             },
+            {},
+            {},
         )
         val retiring = android.graphics.SurfaceTexture(0)
         val replacement = android.graphics.SurfaceTexture(0)

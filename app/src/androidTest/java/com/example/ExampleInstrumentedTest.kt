@@ -149,6 +149,9 @@ class ExampleInstrumentedTest {
                     0,
                     ViewGroup.LayoutParams(320, 320),
                 )
+                // Test views do not receive MainActivity's lifecycle forwarding.
+                // Resume explicitly so the private renderer is allowed to draw.
+                testGlView.onResume()
             }
 
             try {

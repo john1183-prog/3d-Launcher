@@ -1,5 +1,6 @@
 package com.example
 
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -48,6 +49,10 @@ class GLAtelierRendererReleaseTest {
     )
 
     assertTrue(world.zones.isNotEmpty())
+    var wakeCalls = 0
+    renderer.setRenderWakeCallback { wakeCalls++ }
+    renderer.setAudioPlaying(true)
+    assertEquals(1, wakeCalls)
     assertTrue(readField<AtelierWorld>(renderer, "currentWorld").zones.isNotEmpty())
 
     renderer.release()
@@ -80,8 +85,16 @@ class GLAtelierRendererReleaseTest {
       )
     )
     renderer.setRenderWakeCallback {}
+    renderer.setAudioPlaying(false)
+    renderer.setActiveAiPropId("late-update")
+    renderer.resetToSpawn()
+    renderer.glideToSpawn()
+    renderer.teleportToPose(1f, 1f, 0f, 0f, null)
     assertTrue(readField<Any?>(renderer, "pendingTelemetry") == null)
     assertTrue(readField<Any?>(renderer, "renderWakeCallback") == null)
+    assertTrue(readField<Any?>(renderer, "activeAiPropId") == null)
+    assertEquals(1, wakeCalls)
+    assertTrue(readField<java.util.concurrent.ArrayBlockingQueue<*>>(renderer, "glActions").isEmpty())
 
     // The terminal handoff is idempotent.
     renderer.onRenderThreadStopped()

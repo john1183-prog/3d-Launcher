@@ -11,7 +11,7 @@ class LookDeltaCoalescerTest {
     var consumedYaw = 0f
     var consumedPitch = 0f
     val coalescer = LookDeltaCoalescer(
-      enqueue = tasks::addLast,
+      enqueue = { task -> tasks.addLast(task); true },
       consume = { yaw, pitchOffset, _, _, _ ->
         consumedYaw += yaw
         consumedPitch += pitchOffset
@@ -34,7 +34,7 @@ class LookDeltaCoalescerTest {
     val tasks = ArrayDeque<() -> Unit>()
     val consumed = mutableListOf<Pair<Float, Float>>()
     val coalescer = LookDeltaCoalescer(
-      enqueue = tasks::addLast,
+      enqueue = { task -> tasks.addLast(task); true },
       consume = { yaw, pitchOffset, _, _, _ -> consumed.add(yaw to pitchOffset) },
     )
 
@@ -52,7 +52,7 @@ class LookDeltaCoalescerTest {
     val tasks = ArrayDeque<() -> Unit>()
     var result = 60f
     val coalescer = LookDeltaCoalescer(
-      enqueue = tasks::addLast,
+      enqueue = { task -> tasks.addLast(task); true },
       consume = { _, offset, min, max, _ -> result = (result + offset).coerceIn(min, max) },
     )
 
@@ -68,7 +68,7 @@ class LookDeltaCoalescerTest {
     val tasks = ArrayDeque<() -> Unit>()
     var shouldCancel = false
     val coalescer = LookDeltaCoalescer(
-      enqueue = tasks::addLast,
+      enqueue = { task -> tasks.addLast(task); true },
       consume = { _, _, _, _, cancel -> shouldCancel = cancel },
     )
 
@@ -84,7 +84,7 @@ class LookDeltaCoalescerTest {
     val tasks = ArrayDeque<() -> Unit>()
     var shouldCancel = false
     val coalescer = LookDeltaCoalescer(
-      enqueue = tasks::addLast,
+      enqueue = { task -> tasks.addLast(task); true },
       consume = { _, _, _, _, cancel -> shouldCancel = cancel },
     )
 
@@ -94,4 +94,30 @@ class LookDeltaCoalescerTest {
 
     assertTrue(shouldCancel)
   }
+  @Test
+  fun rejectedQueueDrainResetsBurstAndAllowsLaterInput() {
+    val tasks = ArrayDeque<() -> Unit>()
+    var accept = false
+    val consumed = mutableListOf<Float>()
+    val coalescer = LookDeltaCoalescer(
+      enqueue = { task ->
+        if (accept) {
+          tasks.addLast(task)
+          true
+        } else {
+          false
+        }
+      },
+      consume = { yaw, _, _, _, _ -> consumed.add(yaw) },
+    )
+
+    coalescer.add(9f, 0f)
+    accept = true
+    coalescer.add(2f, 0f)
+
+    assertEquals(1, tasks.size)
+    tasks.removeFirst().invoke()
+    assertEquals(listOf(2f), consumed)
+  }
+
 }

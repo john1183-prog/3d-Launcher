@@ -1,8 +1,9 @@
 package com.example
 
-import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.Queue
 
 internal const val MAX_GL_ACTIONS_PER_FRAME = 8
+internal const val MAX_PENDING_GL_ACTIONS = 128
 internal const val GL_ACTION_BUDGET_NS = 1_000_000L
 
 /**
@@ -14,7 +15,7 @@ internal const val GL_ACTION_BUDGET_NS = 1_000_000L
  * between commands and therefore remains a soft limit.
  */
 internal fun drainGlActions(
-  queue: ConcurrentLinkedQueue<() -> Unit>,
+  queue: Queue<() -> Unit>,
   maxActions: Int = MAX_GL_ACTIONS_PER_FRAME,
   budgetNs: Long = GL_ACTION_BUDGET_NS,
   nowNs: () -> Long = System::nanoTime,

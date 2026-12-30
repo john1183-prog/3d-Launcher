@@ -134,6 +134,8 @@ class ExampleInstrumentedTest {
                             }
                         }
                     },
+                    onRendererUnavailable = {},
+                    onGlContextCreated = {},
                 )
                 testContainer.addView(
                     testGlView,

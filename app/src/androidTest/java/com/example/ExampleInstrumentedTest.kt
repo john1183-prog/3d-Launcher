@@ -3,6 +3,7 @@ package com.example
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.view.ViewGroup
+import android.widget.FrameLayout
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.Lifecycle
 import androidx.test.core.app.ActivityScenario
@@ -13,6 +14,7 @@ import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -93,6 +95,93 @@ class ExampleInstrumentedTest {
         assertTrue("First layer must be the OpenGL texture surface", root.getChildAt(0) is GLTextureView)
         assertTrue("Second layer must be the Compose interaction layer", root.getChildAt(1) is ComposeView)
         assertTrue("Launcher root must be visible", root.isShown)
+    }
+
+
+    @Test
+    fun rendererRecoversAfterViewDetachAndReattachDuringUnwind() {
+        ActivityScenario.launch(MainActivity::class.java).use { scenario ->
+            val drawEntered = CountDownLatch(1)
+            val releaseDraw = CountDownLatch(1)
+            val firstDraw = AtomicBoolean(true)
+            lateinit var testContainer: FrameLayout
+            lateinit var testGlView: GLTextureView
+
+            scenario.onActivity { activity ->
+                val root = activity.findViewById<ViewGroup>(android.R.id.content)
+                    .getChildAt(0) as ViewGroup
+                testContainer = FrameLayout(activity)
+                testGlView = GLTextureView(
+                    context = activity,
+                    renderer = object : android.opengl.GLSurfaceView.Renderer {
+                        override fun onSurfaceCreated(
+                            gl: javax.microedition.khronos.opengles.GL10?,
+                            config: javax.microedition.khronos.egl.EGLConfig?,
+                        ) = Unit
+
+                        override fun onSurfaceChanged(
+                            gl: javax.microedition.khronos.opengles.GL10?,
+                            width: Int,
+                            height: Int,
+                        ) = Unit
+
+                        override fun onDrawFrame(
+                            gl: javax.microedition.khronos.opengles.GL10?,
+                        ) {
+                            if (firstDraw.compareAndSet(true, false)) {
+                                drawEntered.countDown()
+                                releaseDraw.await(5, TimeUnit.SECONDS)
+                            }
+                        }
+                    },
+                )
+                testContainer.addView(
+                    testGlView,
+                    FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                    ),
+                )
+                root.addView(
+                    testContainer,
+                    0,
+                    ViewGroup.LayoutParams(320, 320),
+                )
+            }
+
+            try {
+                assertTrue(
+                    "The test renderer must enter its first draw before detachment",
+                    drawEntered.await(30, TimeUnit.SECONDS),
+                )
+
+                // Keep the old GL thread inside onDrawFrame while detaching and
+                // reattaching the same view. The bounded detach join must not
+                // create a second EGL owner; the old thread must hand off first.
+                scenario.onActivity {
+                    testContainer.removeView(testGlView)
+                    testContainer.addView(
+                        testGlView,
+                        FrameLayout.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                        ),
+                    )
+                }
+            } finally {
+                releaseDraw.countDown()
+            }
+
+            waitForPresentedFrame(
+                testGlView,
+                2L,
+                "detach/reattach while the previous GL thread is unwinding",
+            )
+            scenario.onActivity {
+                testContainer.removeView(testGlView)
+                (testContainer.parent as? ViewGroup)?.removeView(testContainer)
+            }
+        }
     }
 
     @Test

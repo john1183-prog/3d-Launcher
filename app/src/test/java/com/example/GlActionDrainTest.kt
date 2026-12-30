@@ -1,5 +1,6 @@
 package com.example
 
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.ConcurrentLinkedQueue
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -68,4 +69,15 @@ class GlActionDrainTest {
     assertEquals(0, drainGlActions(queue))
     assertTrue(queue.isEmpty())
   }
+  @Test
+  fun boundedQueueRejectsOverflowAndAcceptsWorkAfterDrain() {
+    val queue = ArrayBlockingQueue<() -> Unit>(MAX_PENDING_GL_ACTIONS)
+    repeat(MAX_PENDING_GL_ACTIONS) { assertTrue(queue.offer {}) }
+    assertEquals(MAX_PENDING_GL_ACTIONS, queue.size)
+    assertTrue(!queue.offer {})
+    assertEquals(8, drainGlActions(queue))
+    assertTrue(queue.offer {})
+    assertEquals(MAX_PENDING_GL_ACTIONS - 7, queue.size)
+  }
+
 }

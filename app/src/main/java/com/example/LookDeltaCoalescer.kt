@@ -9,7 +9,7 @@ package com.example
  * preserving the exact result of sequential per-event clamping.
  */
 internal class LookDeltaCoalescer(
-  private val enqueue: (() -> Unit) -> Unit,
+  private val enqueue: (() -> Unit) -> Boolean,
   private val consume: (Float, Float, Float, Float, Boolean) -> Unit,
 ) {
   private val lock = Any()
@@ -41,7 +41,16 @@ internal class LookDeltaCoalescer(
         kotlin.math.abs(deltaPitch) > 1.2f
       if (!drainQueued) {
         drainQueued = true
-        enqueue(::drain)
+        if (!enqueue(::drain)) {
+          // The bounded GL queue is full. Discard this burst and permit a later
+          // input event to schedule a fresh drain rather than wedging the coalescer.
+          pendingYaw = 0f
+          pitchOffset = 0f
+          pitchMin = -64f
+          pitchMax = 64f
+          cancelAutoStair = false
+          drainQueued = false
+        }
       }
     }
   }

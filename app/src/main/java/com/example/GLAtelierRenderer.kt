@@ -8,7 +8,6 @@ import android.opengl.Matrix
 import android.os.Trace
 import android.util.Log
 import java.util.concurrent.ArrayBlockingQueue
-import java.util.concurrent.ConcurrentLinkedQueue
 import java.util.concurrent.ThreadPoolExecutor
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
@@ -198,12 +197,12 @@ class GLAtelierRenderer(
   private var lastLookInputNs: Long = 0L
   private val restingPitchDeg: Float = -4.0f
 
-  private val glActions = ConcurrentLinkedQueue<() -> Unit>()
+  private val glActions = ArrayBlockingQueue<() -> Unit>(MAX_PENDING_GL_ACTIONS)
   // Touch input can arrive faster than the GL thread consumes frames. Keep one
   // queued drain task and accumulate deltas instead of allocating one closure
   // per pointer event.
   private val lookDeltaCoalescer = LookDeltaCoalescer(
-    enqueue = { task -> glActions.add(task) },
+    enqueue = ::enqueueGlAction,
     consume = ::applyLookDelta,
   )
 
@@ -271,6 +270,19 @@ class GLAtelierRenderer(
   @Volatile private var worldGeometryFailureCallback: ((Throwable) -> Unit)? = null
   private val rendererReleased = AtomicBoolean(false)
   private val lifecycleLock = Any()
+  private val droppedGlActionCount = AtomicLong(0L)
+
+  private fun enqueueGlAction(action: () -> Unit): Boolean = synchronized(lifecycleLock) {
+    if (rendererReleased.get()) return@synchronized false
+    val accepted = glActions.offer(action)
+    if (!accepted) {
+      val dropped = droppedGlActionCount.incrementAndGet()
+      if (dropped == 1L || dropped % 64L == 0L) {
+        Log.w("AtriumRenderer", "GL action queue full; rejected $dropped interaction(s)")
+      }
+    }
+    accepted
+  }
   private val renderThreadStopped = AtomicBoolean(false)
   private val threadOwnedReferencesReleased = AtomicBoolean(false)
 
@@ -1122,8 +1134,8 @@ class GLAtelierRenderer(
 
   fun glideToSpawn() {
     markInteractionWake()
-    val bridge = currentWorld.zones.firstOrNull { it.id == "bridge" } ?: return
-    glActions.add {
+    enqueueGlAction {
+      val bridge = currentWorld.zones.firstOrNull { it.id == "bridge" } ?: return@enqueueGlAction
       clearAutoStairState()
       focusGlideTarget = null
       val path = NavigationAndPhysics.computeZoneWaypointPathToPoint(
@@ -1144,7 +1156,7 @@ class GLAtelierRenderer(
 
   fun resetToSpawn() {
     markInteractionWake()
-    glActions.add {
+    enqueueGlAction {
       clearAutoStairState()
       waypointQueue.clear()
       pendingArrivalPose = null
@@ -1165,7 +1177,7 @@ class GLAtelierRenderer(
 
   fun handleTap(touchX: Float, touchY: Float) {
     markInteractionWake()
-    glActions.add {
+    enqueueGlAction {
       val ray = NavigationAndPhysics.screenPointToRay(
         touchX = touchX,
         touchY = touchY,
@@ -1182,7 +1194,7 @@ class GLAtelierRenderer(
   }
 
   fun handleInspectTap(touchX: Float, touchY: Float) {
-    glActions.add {
+    enqueueGlAction {
       val ray = NavigationAndPhysics.screenPointToRay(
         touchX = touchX,
         touchY = touchY,
@@ -1199,7 +1211,7 @@ class GLAtelierRenderer(
   }
 
   fun focusStation(station: StationProp) {
-    glActions.add {
+    enqueueGlAction {
       focusStationInternal(station)
     }
   }
@@ -1233,7 +1245,7 @@ class GLAtelierRenderer(
   }
 
   fun teleportToPose(x: Float, z: Float, targetYawDeg: Float, targetPitchDeg: Float, zone: ZoneConfig?) {
-    glActions.add {
+    enqueueGlAction {
       waypointQueue.clear()
       pendingArrivalPose = null
       focusGlideTarget = null
@@ -1258,7 +1270,7 @@ class GLAtelierRenderer(
   }
 
   fun walkToZone(zone: ZoneConfig, instant: Boolean = false) {
-    glActions.add {
+    enqueueGlAction {
       focusGlideTarget = null
       val arrival = NavigationAndPhysics.resolveZoneArrivalPose(camX, camZ, camY, zone, currentWorld)
       if (instant) {
@@ -1557,20 +1569,32 @@ class GLAtelierRenderer(
   fun getMaxTextureSize(): Int? = maxTextureSize.takeIf { it > 0 }
 
   fun setQualityPreset(preset: QualityPreset) {
-    qualityPreset = preset
-    markInteractionWake()
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      qualityPreset = preset
+      markInteractionWake()
+    }
   }
 
   fun setAmbientBoost(boost: Float) {
-    ambientBoost = boost.coerceIn(0.6f, 1.3f)
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      ambientBoost = boost.coerceIn(0.6f, 1.3f)
+    }
   }
 
   fun setSkyMoodPreset(preset: SkyMoodPreset) {
-    skyMoodPreset = preset
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      skyMoodPreset = preset
+    }
   }
 
   fun setActiveAiPropId(propId: String?) {
-    activeAiPropId = propId
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      activeAiPropId = propId
+    }
   }
 
   fun setActiveAlertStationIds(ids: Set<String>) {
@@ -1581,19 +1605,26 @@ class GLAtelierRenderer(
   }
 
   fun setEyeHeight(height: Float) {
-    eyeHeight = height.coerceIn(AppRouterAndStorage.MIN_EYE_HEIGHT, AppRouterAndStorage.MAX_EYE_HEIGHT)
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      eyeHeight = height.coerceIn(AppRouterAndStorage.MIN_EYE_HEIGHT, AppRouterAndStorage.MAX_EYE_HEIGHT)
+    }
   }
 
   fun setAutoLevelPitchEnabled(enabled: Boolean) {
-    autoLevelPitchEnabled = enabled
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get()) return
+      autoLevelPitchEnabled = enabled
+    }
   }
 
   fun setAudioPlaying(playing: Boolean) {
-    if (rendererReleased.get()) return
-    if (isAudioPlaying == playing) return
-    isAudioPlaying = playing
-    // Audio playback can begin while the renderer is indefinitely idle.
-    renderWakeCallback?.invoke()
+    synchronized(lifecycleLock) {
+      if (rendererReleased.get() || isAudioPlaying == playing) return
+      isAudioPlaying = playing
+      // Serialize wake callback invocation with terminal callback cleanup.
+      renderWakeCallback?.invoke()
+    }
   }
 
   private fun computeWeatherMode(hour: Float, preset: SkyMoodPreset): Int {

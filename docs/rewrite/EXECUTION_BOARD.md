@@ -13,7 +13,7 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 |---|---|---|
 | 1. Build integrity and lifecycle patch | **DONE** | CI #282 retry passed on `a1ad7e9`; unit tests, APK builds and Android 15 lifecycle instrumentation passed. |
 | 2. Renderer correctness and resource ownership | **DONE** | CI #301 passed on `3d534ef`: 105 unit tests and 6 Android 15 instrumentation tests. Bounded GL-action queue, stale callback, detach/reattach overlap and terminal-release guard verified. Remaining vendor-specific EGL behavior is documented as device validation, not an emulator claim. |
-| 3. Feature and UX parity | **QUEUED** | Build an observable feature inventory and verify the actual launcher flows, accessibility and 2D fallback. Apply the bespoke UI architect workflow where UI work is needed. |
+| 3. Feature and UX parity | **IN PROGRESS** | Added [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). Source and Compose-test review confirms core flows; missing letter-glyph launch, search promise mismatch and accessibility/visual validation remain. |
 | 4. Reliability, privacy and recovery | **QUEUED** | Complete security, privacy, process-death, permission-revocation, malformed-state and low-memory audits. |
 | 5. Performance evidence | **BLOCKED-DEVICE for physical measurements** | Source audit can proceed. Actual frame pacing, memory, battery and thermal results require the target phone or equivalent physical hardware. |
 | 6. Release candidate and approval | **QUEUED** | Requires software gates, device evidence or explicit acceptance of limitations, reproducible signing and user approval. |
@@ -45,6 +45,14 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 - CI #288 passed with 5 Android 15 instrumentation tests, including stale callback injection.
 - CI #285 passed with 101 unit tests and 4 Android 15 instrumentation tests.
 - CI #282 retry passed and closed Gate 1. Its first attempt was blocked by Maven Central HTTP 429; retry passed without source changes.
+
+## Gate 3 current findings
+
+- The feature inventory confirms seven spatial zones, spatial look/move, station-based app launching, Easy Home fallback, room navigation, saved vistas, app binding, widgets, posters and room customization.
+- The original W-to-WhatsApp letter-glyph gesture is **not implemented**. Existing camera-look and two-finger drawer gestures are not substitutes.
+- Both Easy Home and app drawer search currently match app display names/package names. Easy Home's “apps, rooms, desks” placeholder overpromises; desk jumps are derived from app matches and room names are not directly searched.
+- Existing Compose/Robolectric tests cover major navigation, drawer, Easy Home, room customization, widgets and posters. They do not replace TalkBack, keyboard/focus or real-device visual validation.
+- The reopened sandbox has no attached ADB device and no installed emulator binary. Do not claim a live UI walkthrough from it.
 
 ## Project-wide completion requirements
 

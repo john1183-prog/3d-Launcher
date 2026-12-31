@@ -164,6 +164,13 @@ fun EasyHomeOverlay(
   }
 
   val isSearching = state.searchQuery.isNotBlank()
+  val spatialMatches = remember(state.searchQuery, world.zones, state.activeStations, world.stations) {
+    findLauncherSpatialMatches(
+      state.searchQuery,
+      world.zones,
+      state.activeStations.ifEmpty { world.stations },
+    )
+  }
   val zonesToShow = remember(world.zones, selectedZoneFilter, appsByRoom, isSearching, state.currentZone?.id) {
     if (selectedZoneFilter != null) {
       world.zones.filter { it.id == selectedZoneFilter }
@@ -381,6 +388,57 @@ fun EasyHomeOverlay(
           .fillMaxWidth()
           .weight(1f),
       ) {
+        if (isSearching && spatialMatches.rooms.isNotEmpty()) {
+          item(key = "spatial_room_matches") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text("ROOM MATCHES", style = TabularMonoStyle, color = BrushedCopper)
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(spatialMatches.rooms, key = { "search_room_" + it.id }) { zone ->
+                  SpatialSearchResultChip(
+                    title = zone.name,
+                    detail = zone.shortCode,
+                    accent = Color(zone.accentColor or 0xFF000000.toInt()),
+                    testTag = "easy_search_room_" + zone.id,
+                    onClick = { onSelectRoom(zone) },
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        if (isSearching && spatialMatches.desks.isNotEmpty()) {
+          item(key = "spatial_desk_matches") {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+              Text("DESK MATCHES", style = TabularMonoStyle, color = PhosphorCyan)
+              LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(spatialMatches.desks.take(6), key = { "search_desk_" + it.id }) { station ->
+                  val zoneLabel = world.zones.firstOrNull { it.id == station.zoneId }?.compactLabel
+                    ?: station.zoneId
+                  SpatialSearchResultChip(
+                    title = station.title,
+                    detail = zoneLabel,
+                    accent = Color(station.accentColor or 0xFF000000.toInt()),
+                    testTag = "easy_search_desk_" + station.id,
+                    onClick = { onVisitStation(station) },
+                  )
+                }
+              }
+            }
+          }
+        }
+
+        if (isSearching && filteredApps.isEmpty() && spatialMatches.rooms.isEmpty() && spatialMatches.desks.isEmpty()) {
+          item(key = "no_spatial_search_results") {
+            Text(
+              text = "No matching apps, rooms or desks",
+              style = MaterialTheme.typography.bodyMedium,
+              color = SteelEtch,
+              modifier = Modifier.padding(vertical = 12.dp),
+            )
+          }
+        }
+
         // 1. Quick Actions Strip (hidden while actively searching so matches surface immediately)
         if (!isSearching) {
           item(key = "quick_actions") {

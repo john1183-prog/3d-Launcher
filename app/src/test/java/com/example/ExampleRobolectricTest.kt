@@ -1075,6 +1075,98 @@ class ExampleRobolectricTest {
     composeTestRule.onNodeWithTag("easy_mode_dashboard").assertDoesNotExist()
   }
   @Test
+  fun spatialSearchFindsRoomsAndDesksInDrawerAndEasyHome() {
+    val world = AtelierWorldConfig.parse()
+    var state by mutableStateOf(
+      AtriumUiState(currentZone = world.zones.first(), activeStations = world.stations)
+    )
+    var visitedRoom: String? = null
+    var visitedDesk: String? = null
+    composeTestRule.setContent {
+      AtriumTheme {
+        AtriumOverlay(
+          state = state,
+          world = world,
+          onMoveInput = { _, _ -> },
+          onLookDelta = { _, _ -> },
+          onSurfaceTap = { _, _ -> },
+          onVisitStation = { visitedDesk = it.id },
+          onQuickCamera = {},
+          onResetSpawn = {},
+          onOpenRoomDock = { state = state.copy(isRoomDockOpen = true) },
+          onCloseRoomDock = { state = state.copy(isRoomDockOpen = false) },
+          onOpenDrawer = { state = state.copy(isDrawerOpen = true) },
+          onCloseDrawer = { state = state.copy(isDrawerOpen = false, searchQuery = "") },
+          onSearchChange = { state = state.copy(searchQuery = it) },
+          onLaunchApp = {},
+          onStartBindAppToStation = {},
+          onConfirmBindAppToStation = { _, _ -> },
+          onDismissBindSheet = {},
+          onPickAppForStation = { _, _ -> },
+          onDismissStationPicker = {},
+          onTogglePinApp = {},
+          onWalkToZone = { visitedRoom = it.id },
+          onToggleViewMode = {
+            state = state.copy(
+              viewMode = if (state.viewMode == HomeViewMode.SPATIAL_3D) HomeViewMode.EASY_HOME else HomeViewMode.SPATIAL_3D,
+              searchQuery = "",
+              isRoomDockOpen = false,
+            )
+          },
+          isPinned = { false },
+        )
+      }
+    }
+    composeTestRule.waitForIdle()
+
+    composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_apps_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("drawer_search_input").performTextInput("Smart AI Observatory")
+    composeTestRule.waitForIdle()
+    val roomResult = composeTestRule.onNodeWithTag("drawer_room_match_aicore")
+    roomResult.assertIsDisplayed()
+    val roomBounds = roomResult.getBoundsInRoot()
+    assertTrue("Room search target must be at least 48dp wide", (roomBounds.right - roomBounds.left).value >= 48f)
+    assertTrue("Room search target must be at least 48dp tall", (roomBounds.bottom - roomBounds.top).value >= 48f)
+    roomResult.performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("aicore", visitedRoom)
+    composeTestRule.onNodeWithTag("app_drawer_sheet").assertDoesNotExist()
+
+    composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_apps_button").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("drawer_search_input").performTextInput("bridge camera")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("drawer_desk_match_bridge_camera").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("bridge_camera", visitedDesk)
+
+    composeTestRule.onNodeWithTag("bottom_dock_handle").performTouchInput { swipeUp() }
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("dock_easy_mode_toggle").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_search_input").performTextInput("Smart AI Observatory")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_search_room_aicore").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("aicore", visitedRoom)
+    assertEquals(HomeViewMode.SPATIAL_3D, state.viewMode)
+
+    composeTestRule.onNodeWithTag("hud_mode_toggle_pill").performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_search_input").performTextInput("bridge camera")
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("easy_search_desk_bridge_camera").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    assertEquals("bridge_camera", visitedDesk)
+    assertEquals(HomeViewMode.SPATIAL_3D, state.viewMode)
+  }
+
+  @Test
   fun `lamp preset cycles and persists as an Atrium visual preference`() {
     val context = ApplicationProvider.getApplicationContext<Context>()
     val prefs = context.getSharedPreferences("test_lamp_prefs", Context.MODE_PRIVATE)

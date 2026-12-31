@@ -75,6 +75,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.input.pointer.pointerInput
@@ -798,6 +799,10 @@ fun AtriumOverlay(
           onCloseDrawer()
           onVisitStation(station)
         },
+        onVisitRoom = { zone ->
+          onCloseDrawer()
+          onWalkToZone(zone)
+        },
         onLongPressApp = onStartBindAppToStation,
         onTogglePinApp = onTogglePinApp,
         isPinned = isPinned,
@@ -890,6 +895,7 @@ private fun AppDrawerSheet(
   onLaunchApp: (LaunchableApp) -> Unit,
   loadAppIcon: suspend (LaunchableApp) -> ImageBitmap?,
   onVisitStation: (StationProp) -> Unit,
+  onVisitRoom: (ZoneConfig) -> Unit,
   onLongPressApp: (LaunchableApp) -> Unit,
   onTogglePinApp: (LaunchableApp) -> Unit,
   isPinned: (String) -> Boolean,
@@ -907,13 +913,21 @@ private fun AppDrawerSheet(
     }
   }
   val zoneNames = remember(world.zones) { world.zones.associate { it.id to it.compactLabel } }
-  val deskJumpMatches = remember(filteredApps, state.appToStationMap, state.searchQuery) {
+  val spatialMatches = remember(state.searchQuery, world.zones, state.activeStations, world.stations) {
+    findLauncherSpatialMatches(
+      state.searchQuery,
+      world.zones,
+      state.activeStations.ifEmpty { world.stations },
+    )
+  }
+  val deskJumpMatches = remember(filteredApps, state.appToStationMap, state.searchQuery, spatialMatches) {
     val q = state.searchQuery.trim()
     if (q.isEmpty()) emptyList()
     else filteredApps.mapNotNull { app ->
       val st = state.appToStationMap[app.key] ?: return@mapNotNull null
       app to st
-    }.take(6)
+    }.filterNot { (_, station) -> spatialMatches.desks.any { it.id == station.id } }
+      .take(6)
   }
 
   Surface(
@@ -1040,9 +1054,49 @@ private fun AppDrawerSheet(
         Spacer(modifier = Modifier.height(14.dp))
       }
 
+      if (spatialMatches.rooms.isNotEmpty()) {
+        Text("ROOM MATCHES", style = MaterialTheme.typography.labelMedium, color = PhosphorCyan)
+        Spacer(modifier = Modifier.height(6.dp))
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth().testTag("drawer_room_matches_row"),
+        ) {
+          items(spatialMatches.rooms, key = { "drawer_room_" + it.id }) { zone ->
+            SpatialSearchResultChip(
+              title = zone.name,
+              detail = zone.shortCode,
+              accent = Color(zone.accentColor or 0xFF000000.toInt()),
+              testTag = "drawer_room_match_" + zone.id,
+              onClick = { onVisitRoom(zone) },
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+
+      if (spatialMatches.desks.isNotEmpty()) {
+        Text("DESK MATCHES", style = MaterialTheme.typography.labelMedium, color = PhosphorCyan)
+        Spacer(modifier = Modifier.height(6.dp))
+        LazyRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          modifier = Modifier.fillMaxWidth().testTag("drawer_spatial_desk_matches_row"),
+        ) {
+          items(spatialMatches.desks.take(6), key = { "drawer_desk_" + it.id }) { station ->
+            SpatialSearchResultChip(
+              title = station.title,
+              detail = zoneNames[station.zoneId] ?: station.zoneId,
+              accent = Color(station.accentColor or 0xFF000000.toInt()),
+              testTag = "drawer_desk_match_" + station.id,
+              onClick = { onVisitStation(station) },
+            )
+          }
+        }
+        Spacer(modifier = Modifier.height(12.dp))
+      }
+
       if (deskJumpMatches.isNotEmpty()) {
         Text(
-          text = "3D Desk Matches — Visit Directly",
+          text = "APP-BOUND DESKS — VISIT DIRECTLY",
           style = MaterialTheme.typography.labelMedium,
           color = CyanConduit,
         )
@@ -1112,7 +1166,11 @@ private fun AppDrawerSheet(
           contentAlignment = Alignment.Center,
         ) {
           Text(
-            text = "No matching apps found",
+            text = if (spatialMatches.rooms.isEmpty() && spatialMatches.desks.isEmpty()) {
+              "No matching apps, rooms or desks found"
+            } else {
+              "No matching apps"
+            },
             style = MaterialTheme.typography.bodyLarge,
             color = TitaniumMuted,
           )

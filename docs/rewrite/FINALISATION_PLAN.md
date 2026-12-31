@@ -68,7 +68,11 @@ Exit criteria:
 
 ## Gate 3 — Feature and UX parity
 
-**Status: QUEUED**
+**Status: IN PROGRESS**
+
+
+Initial source and Compose-test inventory is recorded in [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). The seven-zone 3D world, spatial controls, station/app binding, Easy Home fallback, room dock, vistas, widgets, posters and room customization are present and have relevant Robolectric Compose interaction tests. Two material gaps are now explicit: letter-glyph app launching is absent, and search labels promise room/desk matching while current filtering only matches app display names and package names. Accessibility semantics/focus and actual visual validation remain open.
+
 
 Scope:
 - Create an explicit inventory of user-visible launcher capabilities from the actual code and product intent.

@@ -1012,6 +1012,8 @@ class ExampleRobolectricTest {
           onResetSpawn = {},
           onOpenRoomDock = { uiState = uiState.copy(isRoomDockOpen = true) },
           onCloseRoomDock = { uiState = uiState.copy(isRoomDockOpen = false) },
+          onOpenGlyphLauncher = { uiState = uiState.copy(isGlyphLauncherOpen = true) },
+          onCloseGlyphLauncher = { uiState = uiState.copy(isGlyphLauncherOpen = false) },
           onOpenDrawer = { uiState = uiState.copy(isDrawerOpen = true) },
           onCloseDrawer = { uiState = uiState.copy(isDrawerOpen = false) },
           onSearchChange = { q -> uiState = uiState.copy(searchQuery = q) },
@@ -1045,6 +1047,12 @@ class ExampleRobolectricTest {
     composeTestRule.waitForIdle()
 
     // 2. Easy Mode smoked overlay displays telemetry, alerts, search, and room shelves
+    composeTestRule.onNodeWithTag("easy_mode_dashboard").assertIsDisplayed()
+    composeTestRule.onNodeWithTag("easy_glyph_launcher_button").assertIsDisplayed().performClick()
+    composeTestRule.waitForIdle()
+    composeTestRule.onNodeWithTag("glyph_launcher_sheet").assertIsDisplayed()
+    composeTestRule.onNodeWithContentDescription("Close glyph launcher").performClick()
+    composeTestRule.waitForIdle()
     composeTestRule.onNodeWithTag("easy_mode_dashboard").assertIsDisplayed()
     composeTestRule.onNodeWithTag("easy_alert_com.example.notes").assertIsDisplayed().performClick()
     composeTestRule.waitForIdle()

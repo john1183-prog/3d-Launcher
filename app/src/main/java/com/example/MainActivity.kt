@@ -611,6 +611,7 @@ class MainActivity : ComponentActivity() {
           }
 
           val opaqueCovered = state.isDrawerOpen ||
+            state.isGlyphLauncherOpen ||
             state.isWidgetsOpen ||
             state.isRoomCustomizerOpen ||
             state.editingPosterPropId != null
@@ -625,7 +626,8 @@ class MainActivity : ComponentActivity() {
           }
 
           BackHandler(
-            enabled = state.isDrawerOpen ||
+            enabled = state.isGlyphLauncherOpen ||
+              state.isDrawerOpen ||
               state.isWidgetsOpen ||
               state.isRoomCustomizerOpen ||
               state.isMoreToolsOpen ||
@@ -638,6 +640,7 @@ class MainActivity : ComponentActivity() {
           ) {
             uiState.update {
               when {
+                it.isGlyphLauncherOpen -> it.copy(isGlyphLauncherOpen = false)
                 it.appPendingStationBind != null -> it.copy(appPendingStationBind = null)
                 it.stationPendingAppPick != null -> it.copy(stationPendingAppPick = null)
                 it.editingPosterPropId != null -> it.copy(editingPosterPropId = null)
@@ -729,7 +732,13 @@ class MainActivity : ComponentActivity() {
             onCloseMoreTools = {
               uiState.update { it.copy(isMoreToolsOpen = false, isEyeLevelPanelOpen = false) }
             },
-            onOpenDrawer = { uiState.update { it.copy(isDrawerOpen = true, isRoomDockOpen = false, isMoreToolsOpen = false) } },
+            onOpenGlyphLauncher = {
+              uiState.update { it.copy(isGlyphLauncherOpen = true, isMoreToolsOpen = false, isRoomDockOpen = false) }
+            },
+            onCloseGlyphLauncher = {
+              uiState.update { it.copy(isGlyphLauncherOpen = false) }
+            },
+            onOpenDrawer = { uiState.update { it.copy(isDrawerOpen = true, isGlyphLauncherOpen = false, isRoomDockOpen = false, isMoreToolsOpen = false) } },
             onCloseDrawer = { uiState.update { it.copy(isDrawerOpen = false, searchQuery = "") } },
             onOpenWidgets = { slot ->
               uiState.update { it.copy(isWidgetsOpen = true, isMoreToolsOpen = false, widgetFocusSlot = slot) }

@@ -178,6 +178,7 @@ data class AtriumUiState(
   val isAutoStairActive: Boolean = false,
   val autoStairLabel: String? = null,
   val activeAlertPackages: Set<String> = emptySet(),
+  val isGlyphLauncherOpen: Boolean = false,
 )
 
 @Composable
@@ -198,6 +199,8 @@ fun AtriumOverlay(
   onCloseRoomDock: () -> Unit = {},
   onOpenMoreTools: () -> Unit = {},
   onCloseMoreTools: () -> Unit = {},
+  onOpenGlyphLauncher: () -> Unit = {},
+  onCloseGlyphLauncher: () -> Unit = {},
   onOpenDrawer: () -> Unit,
   onCloseDrawer: () -> Unit,
   onOpenWidgets: (WidgetWallSlot?) -> Unit = {},
@@ -252,6 +255,7 @@ fun AtriumOverlay(
   val secondaryModalOpen = state.isDrawerOpen ||
     state.isWidgetsOpen ||
     state.isRoomCustomizerOpen ||
+    state.isGlyphLauncherOpen ||
     state.editingPosterPropId != null ||
     state.appPendingStationBind != null ||
     state.stationPendingAppPick != null
@@ -402,6 +406,7 @@ fun AtriumOverlay(
         onOpenRoomCustomizer = { onOpenRoomCustomizer(state.currentZone?.id) },
         onOpenWidgets = { onOpenWidgets(null) },
         onOpenDrawer = onOpenDrawer,
+        onOpenGlyphLauncher = onOpenGlyphLauncher,
         onResetSpawn = onResetSpawn,
         onOpenNotificationAccess = onOpenNotificationAccess,
         createHostView = createHostView,
@@ -763,6 +768,10 @@ fun AtriumOverlay(
         onEyeHeightChange = onEyeHeightChange,
         onToggleAutoLevelPitch = onToggleAutoLevelPitch,
         onCycleRoomStation = onCycleRoomStation,
+        onOpenGlyphLauncher = {
+          onCloseMoreTools()
+          onOpenGlyphLauncher()
+        },
         onClose = onCloseMoreTools,
       )
     }
@@ -880,6 +889,22 @@ fun AtriumOverlay(
         onPickPhoto = onPickPosterPhoto,
         onSavePoster = onSavePoster,
         onDismiss = onClosePosterEditor,
+      )
+    }
+
+    if (state.isGlyphLauncherOpen) {
+      GlyphLaunchSheet(
+        apps = state.installedApps,
+        loadAppIcon = loadAppIcon,
+        onLaunchApp = { app ->
+          onCloseGlyphLauncher()
+          onLaunchApp(app)
+        },
+        onOpenAppDrawer = {
+          onCloseGlyphLauncher()
+          onOpenDrawer()
+        },
+        onClose = onCloseGlyphLauncher,
       )
     }
   }

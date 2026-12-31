@@ -115,6 +115,7 @@ fun EasyHomeOverlay(
   onOpenRoomCustomizer: () -> Unit,
   onOpenWidgets: () -> Unit,
   onOpenDrawer: () -> Unit,
+  onOpenGlyphLauncher: () -> Unit = {},
   onResetSpawn: () -> Unit,
   onOpenNotificationAccess: () -> Unit,
   createHostView: (CustomWidgetItem) -> AppWidgetHostView? = { null },
@@ -257,10 +258,18 @@ fun EasyHomeOverlay(
                 )
               }
             }
-            HudModeSwitchPill(
-              viewMode = HomeViewMode.EASY_HOME,
-              onToggleViewMode = onToggleViewMode,
-            )
+            Row(verticalAlignment = Alignment.CenterVertically) {
+              IconButton(
+                onClick = onOpenGlyphLauncher,
+                modifier = Modifier.size(48.dp).testTag("easy_glyph_launcher_button"),
+              ) {
+                Text("A", style = MaterialTheme.typography.titleLarge, color = PhosphorCyan)
+              }
+              HudModeSwitchPill(
+                viewMode = HomeViewMode.EASY_HOME,
+                onToggleViewMode = onToggleViewMode,
+              )
+            }
           }
 
           Spacer(modifier = Modifier.height(8.dp))

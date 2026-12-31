@@ -760,6 +760,7 @@ fun MoreToolsOverflowSheet(
   onEyeHeightChange: (Float) -> Unit,
   onToggleAutoLevelPitch: () -> Unit,
   onCycleRoomStation: (Int) -> Unit,
+  onOpenGlyphLauncher: () -> Unit = {},
   onClose: () -> Unit,
   modifier: Modifier = Modifier,
 ) {
@@ -822,6 +823,14 @@ fun MoreToolsOverflowSheet(
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
           )
+        }
+        IconButton(
+          onClick = onOpenGlyphLauncher,
+          modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .testTag("dock_glyph_launcher_button"),
+        ) {
+          Text("A", style = MaterialTheme.typography.titleLarge, color = PhosphorCyan)
         }
         IconButton(
           onClick = onClose,

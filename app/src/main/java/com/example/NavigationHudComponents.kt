@@ -828,6 +828,7 @@ fun MoreToolsOverflowSheet(
           onClick = onOpenGlyphLauncher,
           modifier = Modifier
             .minimumInteractiveComponentSize()
+            .semantics { contentDescription = "Open letter glyph app launcher" }
             .testTag("dock_glyph_launcher_button"),
         ) {
           Text("A", style = MaterialTheme.typography.titleLarge, color = PhosphorCyan)

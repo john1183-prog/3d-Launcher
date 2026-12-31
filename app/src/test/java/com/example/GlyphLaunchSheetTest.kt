@@ -1,8 +1,12 @@
 package com.example
 
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTouchInput
@@ -48,6 +52,62 @@ class GlyphLaunchSheetTest {
     composeRule.waitForIdle()
     composeRule.onNodeWithTag("dock_glyph_launcher_button").assertIsDisplayed().performClick()
     assertEquals(true, opened)
+  }
+
+  @Test
+  fun glyphLauncherExposesNamedModalAndDismissControlsToAccessibility() {
+    var closed = false
+    composeRule.setContent {
+      AtriumTheme {
+        GlyphLaunchSheet(
+          apps = emptyList(),
+          loadAppIcon = { null },
+          onLaunchApp = {},
+          onOpenAppDrawer = {},
+          onClose = { closed = true },
+        )
+      }
+    }
+    composeRule.waitForIdle()
+
+    composeRule.onNodeWithTag("glyph_launcher_sheet")
+      .assert(SemanticsMatcher.expectValue(SemanticsProperties.PaneTitle, "Letter glyph app launcher"))
+    composeRule.onNodeWithContentDescription("Dismiss letter glyph launcher")
+      .assertIsDisplayed()
+      .assertHasClickAction()
+      .performClick()
+    assertEquals(true, closed)
+  }
+
+  @Test
+  fun moreToolsGlyphButtonHasAnExplicitAccessibleName() {
+    composeRule.setContent {
+      AtriumTheme {
+        MoreToolsOverflowSheet(
+          currentZone = null,
+          eyeHeight = AtelierWorldConfig.EYE_HEIGHT,
+          autoLevelPitch = true,
+          isEyeLevelPanelOpen = false,
+          skyMoodPreset = SkyMoodPreset.AUTO,
+          currentTargetedStation = null,
+          onOpenWidgets = {},
+          onOpenWallArt = {},
+          onOpenRoomCustomizer = {},
+          onSaveVista = {},
+          onCycleSkyMood = {},
+          onToggleEyeLevelPanel = {},
+          onEyeHeightChange = {},
+          onToggleAutoLevelPitch = {},
+          onCycleRoomStation = {},
+          onOpenGlyphLauncher = {},
+          onClose = {},
+        )
+      }
+    }
+    composeRule.waitForIdle()
+    composeRule.onNodeWithContentDescription("Open letter glyph app launcher")
+      .assertIsDisplayed()
+      .assertHasClickAction()
   }
 
   @Test

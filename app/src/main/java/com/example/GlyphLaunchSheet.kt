@@ -26,6 +26,7 @@ import androidx.compose.ui.input.pointer.positionChanged
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.paneTitle
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.example.ui.theme.*
@@ -58,12 +59,17 @@ internal fun GlyphLaunchSheet(
     Box(
       Modifier.fillMaxSize()
         .background(ArchitecturalCharcoal.copy(alpha = 0.76f))
-        .clickable(onClick = onClose)
+        .semantics {
+          contentDescription = "Dismiss letter glyph launcher"
+        }
+        .clickable(role = Role.Button, onClick = onClose)
         .testTag("glyph_launcher_scrim"),
     )
     Surface(
       modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 560.dp)
-        .padding(horizontal = 12.dp, vertical = 10.dp).testTag("glyph_launcher_sheet"),
+        .padding(horizontal = 12.dp, vertical = 10.dp)
+        .semantics { paneTitle = "Letter glyph app launcher" }
+        .testTag("glyph_launcher_sheet"),
       shape = RoundedCornerShape(26.dp),
       color = MachinedChassis.copy(alpha = 0.98f),
       border = androidx.compose.foundation.BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.48f)),

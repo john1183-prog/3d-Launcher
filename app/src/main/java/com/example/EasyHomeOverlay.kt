@@ -70,6 +70,8 @@ import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -261,7 +263,10 @@ fun EasyHomeOverlay(
             Row(verticalAlignment = Alignment.CenterVertically) {
               IconButton(
                 onClick = onOpenGlyphLauncher,
-                modifier = Modifier.size(48.dp).testTag("easy_glyph_launcher_button"),
+                modifier = Modifier
+                  .size(48.dp)
+                  .semantics { contentDescription = "Open letter glyph app launcher" }
+                  .testTag("easy_glyph_launcher_button"),
               ) {
                 Text("A", style = MaterialTheme.typography.titleLarge, color = PhosphorCyan)
               }

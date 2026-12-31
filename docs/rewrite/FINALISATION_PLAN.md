@@ -39,9 +39,18 @@ Exit criteria:
 
 ## Gate 2 — Renderer correctness and resource ownership
 
-**Status: IN PROGRESS**
+**Status: DONE for software verification; physical vendor-driver validation remains in Gate 5**
 
 Initial source audit (2026-12-29): `GLTextureView` surface state is lock-guarded and EGL handles are GL-thread-confined in the reviewed implementation. A shared identity predicate backs stale-size, stale-destroy and deferred-release comparisons. CI #285 passed on exact source commit `a77c1980a4417039095bab1d9b361ff70b4f8c29`: 101 unit tests, 0 failures, 0 skipped; Android 15 lifecycle instrumentation 4 tests, 0 failures, 0 errors, 0 skipped. The two new identity tests cover exact-instance acceptance, equal-but-distinct rejection and null-current rejection. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52404641249. The current Activity instrumentation still does not inject stale callbacks directly. Remaining stress work includes detach/reattach during EGL retry, overlapping old/new surface handoff, repeated context loss and slow callback/pause behavior. The 250 ms EGL retry, 500 ms detach join, 300 ms destroy wait and 300 ms pause acknowledgement are bounded, but bounded waits alone do not prove prompt or complete teardown under a stalled renderer/driver.
+
+
+Final software evidence (2026-12-31):
+- CI #301 passed on `3d534efa8e8bff943021c8b0d85130637f386d65`: 105 unit tests and 6 Android 15 instrumentation tests, all passing; launcher and instrumentation APK builds passed. Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/52912206170.
+- The instrumentation suite includes a deterministic detach/reattach overlap test. It blocks the retiring render thread inside its first draw, verifies that the old thread is still alive after the bounded detach join, reattaches the same view, releases the old draw, and verifies that the replacement thread presents frames.
+- The renderer release regression test confirms queued GL actions do not execute after terminal release. Queue capacity is 128 and the per-frame drain is capped at 8 actions or a 1 ms soft budget.
+- Callback and lifecycle review found no synchronous renderer-release re-entry from callbacks reachable through queued actions. MainActivity teardown/fallback is the renderer release owner. The wake callback signals the GLTextureView condition and does not synchronously call back into renderer teardown.
+- Software Gate 2 is closed. Physical vendor EGL stalls, repeated context loss and real-device handoff behavior remain unverified and are explicitly retained as Gate 5 device-validation items.
+
 
 Scope:
 - Review GL thread ownership, EGLSurface/context teardown, SurfaceTexture identity and deferred release.

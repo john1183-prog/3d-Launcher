@@ -274,7 +274,15 @@ class GLAtelierRenderer(
 
   private fun enqueueGlAction(action: () -> Unit): Boolean = synchronized(lifecycleLock) {
     if (rendererReleased.get()) return@synchronized false
-    val accepted = glActions.offer(action)
+    // A command may already have been dequeued when release() begins. Guard
+    // execution as well as enqueue so teardown serializes with in-flight work
+    // and queued commands become inert after the terminal state is published.
+    val guardedAction = {
+      synchronized(lifecycleLock) {
+        if (!rendererReleased.get()) action()
+      }
+    }
+    val accepted = glActions.offer(guardedAction)
     if (!accepted) {
       val dropped = droppedGlActionCount.incrementAndGet()
       if (dropped == 1L || dropped % 64L == 0L) {

@@ -130,7 +130,7 @@ class ExampleInstrumentedTest {
                         ) {
                             if (firstDraw.compareAndSet(true, false)) {
                                 drawEntered.countDown()
-                                releaseDraw.await(5, TimeUnit.SECONDS)
+                                releaseDraw.await(30, TimeUnit.SECONDS)
                             }
                         }
                     },
@@ -165,6 +165,10 @@ class ExampleInstrumentedTest {
                 // create a second EGL owner; the old thread must hand off first.
                 scenario.onActivity {
                     testContainer.removeView(testGlView)
+                    assertTrue(
+                        "The retiring GL thread must still be alive after the bounded detach join",
+                        testGlView.hasLiveRenderThread,
+                    )
                     testContainer.addView(
                         testGlView,
                         FrameLayout.LayoutParams(

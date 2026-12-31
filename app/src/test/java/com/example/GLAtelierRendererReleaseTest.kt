@@ -100,6 +100,61 @@ class GLAtelierRendererReleaseTest {
     renderer.onRenderThreadStopped()
   }
 
+  @Test
+  fun queuedGlActionsDoNotExecuteAfterTerminalRelease() {
+    val zone = ZoneConfig(
+      id = "test",
+      name = "Test Zone",
+      shortCode = "TEST",
+      compactLabel = "Test",
+      minX = -1f,
+      minZ = -1f,
+      maxX = 1f,
+      maxZ = 1f,
+      baseFloorY = 0f,
+      ceilingY = 3f,
+      waypointX = 0f,
+      waypointZ = 0f,
+      floorColor = 0xFF000000.toInt(),
+      wallColor = 0xFF111111.toInt(),
+      ceilingColor = 0xFF222222.toInt(),
+      accentColor = 0xFFE2A84B.toInt(),
+      floorTexture = TextureKind.SOLID,
+      neighbors = emptyList(),
+    )
+    val world = AtelierWorld(
+      spawnX = 0f,
+      spawnY = 0f,
+      spawnZ = 0f,
+      spawnYawDeg = 0f,
+      spawnPitchDeg = 0f,
+      zones = listOf(zone),
+      floorZones = emptyList(),
+      portalSteps = emptyMap(),
+    )
+    var poseCallbacks = 0
+    val renderer = GLAtelierRenderer(
+      initialWorld = world,
+      onGazeTargetChanged = { _, _ -> },
+      onTapResult = { _, _ -> },
+      onPoseChanged = { _, _, _, _ -> poseCallbacks++ },
+    )
+
+    renderer.resetToSpawn()
+    val actions = readField<java.util.concurrent.ArrayBlockingQueue<() -> Unit>>(
+      renderer,
+      "glActions",
+    )
+    assertEquals(1, actions.size)
+
+    renderer.release()
+    assertEquals(1, drainGlActions(actions, maxActions = 8, budgetNs = Long.MAX_VALUE))
+    assertEquals("A queued callback must not run after release", 0, poseCallbacks)
+
+    renderer.onRenderThreadStopped()
+    assertTrue(actions.isEmpty())
+  }
+
   @Suppress("UNCHECKED_CAST")
   private inline fun <reified T> readField(target: Any, name: String): T {
     val field = target.javaClass.getDeclaredField(name)

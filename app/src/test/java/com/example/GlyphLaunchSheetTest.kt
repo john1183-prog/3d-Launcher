@@ -77,7 +77,7 @@ class GlyphLaunchSheetTest {
     composeRule.onNodeWithContentDescription("Dismiss letter glyph launcher")
       .assertIsDisplayed()
       .assertHasClickAction()
-      .performSemanticsAction(SemanticsActions.OnClick) { action -> action() }
+      .performSemanticsAction(SemanticsActions.OnClick) { action -> action.action?.invoke() }
     assertEquals(true, closed)
   }
 

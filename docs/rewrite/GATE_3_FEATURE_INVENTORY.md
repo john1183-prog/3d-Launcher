@@ -1,8 +1,8 @@
 # Gate 3 — Feature and UX inventory
 
 **Branch:** `rewrite/atrium-lightweight-v2`  
-**Review date:** 2026-12-31  
-**Code reviewed:** `3d534efa8e8bff943021c8b0d85130637f386d65`  
+**Review date:** 2027-01-01  
+**Code reviewed:** `8304a0b389798b7a56827d3dd2aa745915321304`  
 **Evidence level:** source review + passing Robolectric/Compose UI tests. No Android device is attached to the reopened Vercel sandbox; no live visual or physical-device walkthrough is claimed.
 
 ## 1. Original Atrium concept parity
@@ -11,7 +11,7 @@
 |---|---|---|
 | Navigable 3D room/zone environment | **Implemented** | Native Kotlin/OpenGL ES world with seven named zones: Ship Deck, Smart AI Observatory, Craft & Code Workshop, Acoustics & Art Studio, Timber Library & Sanctuary, Captain's Safe & Reactor, and Pit-Lane Garage & Cinema. Doors, room rails, teleport dock and saved vistas connect the spaces. |
 | Spatial look, turn and move | **Implemented** | Upper 72% look/tap surface; lower 28% four-way motion zone; camera pose, pitch, eye-height and auto-level controls; station gaze targeting and focus. Robolectric gesture tests exercise these surfaces. |
-| Gesture-based app launching | **Partial** | Tap/long-press station interaction, two-finger swipe-up drawer, and app-to-station binding exist. **Letter-glyph launching (for example, trace W to launch WhatsApp) is not implemented.** Existing look gestures must not be hijacked to fake this feature. |
+| Gesture-based app launching | **Implemented, with interaction validation outstanding** | Tap/long-press station interaction, two-finger swipe-up drawer, app-to-station binding, and a separate A–Z single-stroke glyph launcher exist. Trace W to find WhatsApp. It auto-launches only when the recognizer is highly confident and exactly one installed app matches; ambiguous matches show a choice list, and no-match states retain text-search fallback. The glyph launcher is available from More Tools and Easy Home, so camera-look gestures are not hijacked. Compose/Robolectric tests cover W recognition, ambiguity handling, modal dismissal semantics and the More Tools entry point. |
 | Monolith Atelier / JARVIS-inspired aesthetic | **Implemented in source** | Dark architectural chassis, copper and phosphor-cyan accents, diegetic labels, telemetry, custom surfaces and motion. Display typography uses Barlow Condensed, body typography Space Grotesk, and telemetry typography JetBrains Mono. No claim of live visual validation on the target phone. |
 | Contextual / AR-like overlays | **Partial** | Center reticle, gaze-target label, alert glow, auto-stair indicator and contextual station actions are present. These are spatial HUD overlays, not camera-passthrough augmented reality. |
 | Dynamic app stations | **Implemented** | Station props, app bindings, dynamic sockets, app pickers, launch actions, profile preference and desk-jump results are present. |
@@ -33,7 +33,7 @@
 - Easy Home is a Compose launcher surface with telemetry, search, work-profile filtering, quick camera/phone/all-apps/widgets/room-customization/settings actions, active notification apps, frequent apps, up to two embedded widgets, room filters and room-grouped app shelves.
 - Room shelves support app launch, long-press binding and direct jumps to mapped 3D stations.
 - If 3D becomes unavailable, MainActivity hides the GL view, releases the renderer and leaves Easy Home active. This is a real fallback path, not merely a reduced graphics preset.
-- Search mismatch found: the field placeholder says “Search apps, rooms, desks…”, but its filter currently matches installed app display names and package names only. Desk jumps are derived from those app matches; room names themselves are not searched. The app drawer has the same app-name/package-only filtering. Correct the promise or implement genuine room/desk search in Gate 3.
+- Easy Home search uses `findLauncherSpatialMatches` and returns separate app, room and desk result groups. Room results select a room; desk results visit a station. The app drawer remains intentionally app-only. Its app search matches installed app display names/package names and can expose desk jumps derived from app matches. Do not describe Easy Home as app-only or rebuild its existing spatial search.
 
 ### App drawer and app binding
 
@@ -85,22 +85,22 @@ The passing `ExampleRobolectricTest` suite contains 17 tests, including Compose 
 - Easy Home mode switching, notification app launch and search-to-desk jump.
 - Widget customization and poster editing.
 
-CI #301 ran the full release-verification unit suite: **105 passed, 0 failed, 0 skipped**. Android 15 connected instrumentation in that run covers lifecycle and renderer handoff, not a complete visual/interaction walkthrough.
+CI #309's unit-test and APK-build stages passed on `8304a0b`; the report confirms 18 `ExampleRobolectricTest` cases and 5 `GlyphLaunchSheetTest` cases passed, including the new accessibility assertions. Its first Android 15 instrumentation attempt had 5/6 tests pass; the unrelated Activity stop/start/recreation case failed to return to `RESUMED` amid emulator system-service contention. The failed job was rerun on the same commit; final result is pending. This is not yet a complete visual/interaction walkthrough.
 
 ## 5. Gate 3 risks and acceptance work
 
-1. **Missing letter-glyph launcher:** design an explicit, discoverable trace mode that does not conflict with the 3D look surface, retains text search and supports a non-gesture accessible alternative. Define recognition confidence, ambiguity handling and safe app selection before implementation.
-2. **Search promise mismatch:** implement room/desk-name search or narrow the placeholder. Prefer a single search result model that can return apps and spatial destinations without hiding either.
+1. **Glyph launcher validation:** the separate A–Z trace mode is implemented. Validate on a narrow physical display, confirm gesture discoverability and TalkBack focus/dismissal behavior, and verify recognizer false positives with a broader stroke corpus. Keep text search and ambiguous-app selection available.
+2. **Spatial search integration:** Easy Home already searches apps, rooms and desks. Verify result selection, navigation and empty states on device; keep the app drawer app-focused unless a clear product reason justifies changing it.
 3. **Accessibility:** add TalkBack/semantics and keyboard/focus checks for modal sheets, station targeting, gesture-only navigation and customizer color/material controls. Existing test tags and some 48 dp targets are not proof of full accessibility.
 4. **Small-screen density:** Easy Home stacks quick actions, alerts, frequent apps, widgets, room filters and room shelves in one scroll. Validate the hierarchy and time-to-launch on a narrow 360 dp viewport and on the target Tecno display. Do not remove capability to solve density.
 5. **Visual validation:** the current sandbox has no attached ADB device or installed emulator binary. Robolectric tests verify behavior but not GPU composition, real font rendering, clipping, contrast under device scaling or motion feel. Capture a reproducible screenshot set when a usable Android runtime is available.
-6. **Feature completeness:** verify no station action, app binding, widget, poster or fallback path is orphaned or only source-present.
+6. **Feature completeness:** verify no station action, app binding, widget, poster, glyph entry point or fallback path is orphaned or only source-present.
 
 ## 6. Gate 3 next implementation order
 
-1. Resolve the search contract and add regression tests for app, room and desk results.
-2. Specify and implement the letter-glyph launcher as a separate intentional interaction mode, with confidence/ambiguity handling and accessible text fallback.
-3. Audit semantics, touch bounds, focus order and modal Back behavior; fix proven defects.
+1. Verify Easy Home's existing app/room/desk search contract and result navigation on device; preserve the app drawer's app-only role.
+2. Validate the implemented glyph launcher end-to-end, including W→WhatsApp, ambiguity choices, no-match behavior, touch bounds and TalkBack.
+3. Audit semantics, focus order, modal Back behavior, insets and small-screen scrolling; fix proven defects.
 4. Re-run the full unit suite and Android lifecycle instrumentation, then repeat visual checks on real Android hardware when available.
 
 No release or merge is implied by this inventory.

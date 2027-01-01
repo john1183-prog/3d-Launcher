@@ -76,7 +76,7 @@ class GlyphLaunchSheetTest {
     composeRule.onNodeWithContentDescription("Dismiss letter glyph launcher")
       .assertIsDisplayed()
       .assertHasClickAction()
-      .performClick()
+      .performTouchInput { click(Offset(size.width / 2f, 8f)) }
     assertEquals(true, closed)
   }
 

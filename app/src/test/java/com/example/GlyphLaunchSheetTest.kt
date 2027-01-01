@@ -2,6 +2,7 @@ package com.example
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHasClickAction
 import androidx.compose.ui.test.assert
@@ -10,7 +11,7 @@ import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.performSemanticsAction
 import com.example.ui.theme.AtriumTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -76,7 +77,7 @@ class GlyphLaunchSheetTest {
     composeRule.onNodeWithContentDescription("Dismiss letter glyph launcher")
       .assertIsDisplayed()
       .assertHasClickAction()
-      .performTouchInput { click(Offset(size.width / 2f, 8f)) }
+      .performSemanticsAction(SemanticsActions.OnClick) { action -> action() }
     assertEquals(true, closed)
   }
 

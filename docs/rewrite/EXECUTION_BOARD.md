@@ -2,8 +2,8 @@
 
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Plan:** [FINALISATION_PLAN.md](./FINALISATION_PLAN.md)  
-**Last updated:** 2026-12-31  
-**Current code commit:** `3d534efa8e8bff943021c8b0d85130637f386d65`
+**Last updated:** 2027-01-01  
+**Current code commit:** `8304a0b389798b7a56827d3dd2aa745915321304` (latest code; subsequent documentation-only inventory correction)
 
 This board tracks evidence against the committed finalisation plan. A green CI run is not a substitute for physical-device validation or the final comparison against the original Atrium concept.
 
@@ -13,7 +13,7 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 |---|---|---|
 | 1. Build integrity and lifecycle patch | **DONE** | CI #282 retry passed on `a1ad7e9`; unit tests, APK builds and Android 15 lifecycle instrumentation passed. |
 | 2. Renderer correctness and resource ownership | **DONE** | CI #301 passed on `3d534ef`: 105 unit tests and 6 Android 15 instrumentation tests. Bounded GL-action queue, stale callback, detach/reattach overlap and terminal-release guard verified. Remaining vendor-specific EGL behavior is documented as device validation, not an emulator claim. |
-| 3. Feature and UX parity | **IN PROGRESS** | Added [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). Source and Compose-test review confirms core flows; missing letter-glyph launch, search promise mismatch and accessibility/visual validation remain. |
+| 3. Feature and UX parity | **IN PROGRESS** | Letter-glyph launcher is implemented and unit/UI-tested; Easy Home already searches apps, rooms and desks while the app drawer remains app-only. Accessibility semantics are added. Small-screen, focus-order, integrated-flow and physical visual validation remain. See [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). |
 | 4. Reliability, privacy and recovery | **QUEUED** | Complete security, privacy, process-death, permission-revocation, malformed-state and low-memory audits. |
 | 5. Performance evidence | **BLOCKED-DEVICE for physical measurements** | Source audit can proceed. Actual frame pacing, memory, battery and thermal results require the target phone or equivalent physical hardware. |
 | 6. Release candidate and approval | **QUEUED** | Requires software gates, device evidence or explicit acceptance of limitations, reproducible signing and user approval. |
@@ -29,6 +29,15 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 - Android 15 instrumentation report: **6 tests, 0 failures, 0 errors, 0 skipped**. The six passing tests cover installed package identity, permanent stop, stop/start and Activity recreation, HOME intent registration, stale SurfaceTexture callbacks, and `rendererRecoversAfterViewDetachAndReattachDuringUnwind`.
 - The detach/reattach test explicitly asserts that the retiring GL thread is still alive after the bounded detach join before the same view is reattached. It therefore exercises an actual overlapping unwind/handoff rather than only sequential detach/attach.
 - Launcher APK and instrumentation APK builds passed. This is emulator verification, not physical-device validation.
+
+### CI #309 — glyph launcher accessibility and current lifecycle rerun
+
+- Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/53123851040
+- Code commit: `8304a0b389798b7a56827d3dd2aa745915321304`
+- Unit-test and APK-build stages passed on the initial attempt. The reports include 18 `ExampleRobolectricTest` cases and 5 `GlyphLaunchSheetTest` cases, all passing. The new semantics checks verify the named modal, dismiss action, and More Tools entry-point accessibility label.
+- Android 15 instrumentation initially passed 5/6 tests. The existing `rendererSurvivesStopStartAndActivityRecreation` test failed when ActivityScenario could not return the Activity to `RESUMED` after stop/start. The test log shows severe Android emulator system-service contention and no Atrium fatal exception in that test log. This is classified as an inconclusive emulator/lifecycle test failure, not a proven production regression.
+- The failed job was rerun on the same code commit. The rerun's unit tests passed and APK build was in progress at the time of this update; Android 15 rerun result remains pending.
+- Debug APK artifact from the initial run: [atrium-debug-apk](https://github.com/john1183-prog/3d-Launcher/actions/runs/53123851040/artifacts/18396196258). This is a CI artifact, not a release candidate or evidence of physical-device behavior.
 
 ### Gate 2 source-review conclusion
 
@@ -49,10 +58,10 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 ## Gate 3 current findings
 
 - The feature inventory confirms seven spatial zones, spatial look/move, station-based app launching, Easy Home fallback, room navigation, saved vistas, app binding, widgets, posters and room customization.
-- The original W-to-WhatsApp letter-glyph gesture is **not implemented**. Existing camera-look and two-finger drawer gestures are not substitutes.
-- Both Easy Home and app drawer search currently match app display names/package names. Easy Home's “apps, rooms, desks” placeholder overpromises; desk jumps are derived from app matches and room names are not directly searched.
-- Existing Compose/Robolectric tests cover major navigation, drawer, Easy Home, room customization, widgets and posters. They do not replace TalkBack, keyboard/focus or real-device visual validation.
-- The reopened sandbox has no attached ADB device and no installed emulator binary. Do not claim a live UI walkthrough from it.
+- The A–Z glyph launcher is implemented as a separate trace mode. W auto-launches only with high confidence and a unique installed-app match; ambiguous matches show explicit choices. Text-search fallback remains.
+- Easy Home search already returns app, room and desk matches. The app drawer remains app-only; its desk jumps are derived from app matches. The two search surfaces have different intentional scopes.
+- Glyph launcher semantics and entry-point labels are covered by Compose tests. TalkBack focus isolation, full focus order, narrow-screen layout and physical visual validation remain open.
+- The reopened sandbox has no attached ADB device. CI Android 15 emulator tests are available, but they do not replace a live walkthrough on the Tecno target device.
 
 ## Project-wide completion requirements
 

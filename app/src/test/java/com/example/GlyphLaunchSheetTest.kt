@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import com.example.ui.theme.AtriumTheme
 import org.junit.Assert.assertEquals
 import org.junit.Rule
@@ -77,7 +78,7 @@ class GlyphLaunchSheetTest {
     composeRule.onNodeWithContentDescription("Dismiss letter glyph launcher")
       .assertIsDisplayed()
       .assertHasClickAction()
-      .performSemanticsAction(SemanticsActions.OnClick) { action -> action.action?.invoke() }
+      .performSemanticsAction(SemanticsActions.OnClick) { action -> action() }
     assertEquals(true, closed)
   }
 

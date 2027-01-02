@@ -3,7 +3,7 @@
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Plan:** [FINALISATION_PLAN.md](./FINALISATION_PLAN.md)  
 **Last updated:** 2027-01-02  
-**Latest implementation commit:** `9796ac938102a3bff97788dc40ac0ac11dab8887` (Gate 4 backup/data-minimisation implementation and regression tests; CI trigger not yet observed)
+**Latest implementation commit:** `620faefd5d9a5ebb8832f4dba2dc2bf26e6b0bfa` (Gate 4 backup/data-minimisation implementation and regression tests; CI trigger not yet observed)
 
 This board tracks evidence against the committed finalisation plan. A green CI run is not a substitute for physical-device validation or the final comparison against the original Atrium concept.
 
@@ -63,7 +63,7 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 
 ## Gate 4 current findings
 
-- `AppRouterAndStorage` now stores launch counts and recent package history in `atrium_usage_prefs`, not the durable router preference file. The default constructor migrates legacy JSON values to the new store and removes old keys only after a successful destination commit. Existing destination values win. Explicitly injected preference stores retain their previous same-store behavior for tests.
+- `AppRouterAndStorage` now stores launch counts and recent package history in `atrium_usage_prefs`, not the durable router preference file. The default constructor migrates legacy JSON values to the new store and removes old keys only after a successful destination commit. Existing destination values win. Explicitly injected preference stores retain their previous same-store behavior for tests. A follow-up correction makes the migration-selection flag explicit so constructor parameter/property shadowing cannot accidentally select the durable store.
 - `backup_rules.xml` and both cloud-backup/device-transfer sections in `data_extraction_rules.xml` now include only `atrium_atelier_router_prefs.xml`, `atrium_widgets_posters_prefs.xml`, `atrium_room_customization_prefs.xml`, and `files/posters/`. Transient usage history is excluded.
 - `BackupAndUsageStorageTest` covers legacy migration, existing-destination precedence, injected-store semantics and both XML allowlists. These tests are committed but have not yet been executed by CI. The GitHub file-write commits did not produce a workflow run, so no test-pass claim is made for this batch.
 - Poster import is content-URI-only, bounds the source image at 100 million pixels, decodes with sampling, downsizes to at most 512 px and stores generated JPEGs under app-private `files/posters/`. Load-time filename validation and canonical-parent checks are present. Remaining review: replacement/deletion cleanup of orphaned imported images and provider identity validation for restored Android widgets.

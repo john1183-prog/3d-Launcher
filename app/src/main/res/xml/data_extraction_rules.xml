@@ -1,15 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The app's durable user state lives in shared preferences and filesDir/posters.
-     Keep both through cloud backup and device-to-device transfer. Widget host IDs
-     may be invalid after restore; the app retains their configuration and degrades
-     to a placeholder until the provider is available again. -->
+<!-- Preserve durable settings and imported poster artwork across cloud backup
+     and device transfer. Transient app-usage history is intentionally excluded. -->
 <data-extraction-rules>
     <cloud-backup>
-        <include domain="sharedpref" path="." />
-        <include domain="file" path="." />
+        <include domain="sharedpref" path="atrium_atelier_router_prefs.xml" />
+        <include domain="sharedpref" path="atrium_widgets_posters_prefs.xml" />
+        <include domain="sharedpref" path="atrium_room_customization_prefs.xml" />
+        <include domain="file" path="posters/" />
     </cloud-backup>
     <device-transfer>
-        <include domain="sharedpref" path="." />
-        <include domain="file" path="." />
+        <include domain="sharedpref" path="atrium_atelier_router_prefs.xml" />
+        <include domain="sharedpref" path="atrium_widgets_posters_prefs.xml" />
+        <include domain="sharedpref" path="atrium_room_customization_prefs.xml" />
+        <include domain="file" path="posters/" />
     </device-transfer>
 </data-extraction-rules>

@@ -91,16 +91,17 @@ class BackupAndUsageStorageTest {
       "atrium_room_customization_prefs.xml",
     )
     val backup = parseIncludes(R.xml.backup_rules)
-    assertTrue(backup.containsAll(expectedPrefs.map { "sharedpref:$it" }))
-    assertTrue(backup.contains("file:posters/"))
-    assertFalse(backup.any { it == "sharedpref:atrium_usage_prefs.xml" })
+    val expectedBackup = expectedPrefs.map { "sharedpref:$it" }.toSet() + "file:posters/"
+    assertEquals(expectedBackup, backup.toSet())
 
     val extraction = parseIncludes(R.xml.data_extraction_rules)
+    val expectedExtraction = expectedPrefs.flatMap { listOf("sharedpref:$it", "sharedpref:$it") }
+      .toSet() + "file:posters/"
+    assertEquals(expectedExtraction, extraction.toSet())
     assertEquals(2, extraction.count { it == "file:posters/" })
     for (pref in expectedPrefs) {
       assertEquals(2, extraction.count { it == "sharedpref:$pref" })
     }
-    assertFalse(extraction.any { it == "sharedpref:atrium_usage_prefs.xml" })
   }
 
   private fun parseIncludes(resourceId: Int): List<String> {

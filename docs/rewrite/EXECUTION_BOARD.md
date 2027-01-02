@@ -3,7 +3,7 @@
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Plan:** [FINALISATION_PLAN.md](./FINALISATION_PLAN.md)  
 **Last updated:** 2027-01-02  
-**Current branch head:** `9796ac938102a3bff97788dc40ac0ac11dab8887` (Gate 4 backup/data-minimisation implementation and regression tests; CI trigger not yet observed)
+**Latest implementation commit:** `9796ac938102a3bff97788dc40ac0ac11dab8887` (Gate 4 backup/data-minimisation implementation and regression tests; CI trigger not yet observed)
 
 This board tracks evidence against the committed finalisation plan. A green CI run is not a substitute for physical-device validation or the final comparison against the original Atrium concept.
 

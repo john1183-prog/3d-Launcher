@@ -85,23 +85,18 @@ class BackupAndUsageStorageTest {
 
   @Test
   fun backupRulesIncludeDurableStateAndExcludeTransientUsagePreferences() {
-    val expectedPrefs = setOf(
-      "atrium_atelier_router_prefs.xml",
-      "atrium_widgets_posters_prefs.xml",
-      "atrium_room_customization_prefs.xml",
+    val expectedEntries = listOf(
+      "sharedpref:atrium_atelier_router_prefs.xml",
+      "sharedpref:atrium_widgets_posters_prefs.xml",
+      "sharedpref:atrium_room_customization_prefs.xml",
+      "file:posters/",
     )
     val backup = parseIncludes(R.xml.backup_rules)
-    val expectedBackup = expectedPrefs.map { "sharedpref:$it" }.toSet() + "file:posters/"
-    assertEquals(expectedBackup, backup.toSet())
+    assertEquals(expectedEntries, backup)
 
+    // The resource parser preserves document order: one complete allowlist per section.
     val extraction = parseIncludes(R.xml.data_extraction_rules)
-    val expectedExtraction = expectedPrefs.flatMap { listOf("sharedpref:$it", "sharedpref:$it") }
-      .toSet() + "file:posters/"
-    assertEquals(expectedExtraction, extraction.toSet())
-    assertEquals(2, extraction.count { it == "file:posters/" })
-    for (pref in expectedPrefs) {
-      assertEquals(2, extraction.count { it == "sharedpref:$pref" })
-    }
+    assertEquals(expectedEntries + expectedEntries, extraction)
   }
 
   private fun parseIncludes(resourceId: Int): List<String> {

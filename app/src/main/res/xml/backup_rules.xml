@@ -1,7 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Preserve user preferences and imported poster artwork across cloud backup
-     and device transfer. Cache and no_backup domains remain excluded by Android. -->
+<!-- Back up durable user configuration and imported poster artwork only.
+     Transient launch counts and recent package history stay device-local. -->
 <full-backup-content>
-    <include domain="sharedpref" path="." />
-    <include domain="file" path="." />
+    <include domain="sharedpref" path="atrium_atelier_router_prefs.xml" />
+    <include domain="sharedpref" path="atrium_widgets_posters_prefs.xml" />
+    <include domain="sharedpref" path="atrium_room_customization_prefs.xml" />
+    <include domain="file" path="posters/" />
 </full-backup-content>

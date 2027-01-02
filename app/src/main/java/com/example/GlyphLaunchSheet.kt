@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material.icons.filled.Close
@@ -67,6 +68,7 @@ internal fun GlyphLaunchSheet(
     )
     Surface(
       modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().widthIn(max = 560.dp)
+        .safeDrawingPadding()
         .padding(horizontal = 12.dp, vertical = 10.dp)
         .semantics { paneTitle = "Letter glyph app launcher" }
         .testTag("glyph_launcher_sheet"),
@@ -75,7 +77,11 @@ internal fun GlyphLaunchSheet(
       border = androidx.compose.foundation.BorderStroke(1.dp, PhosphorCyan.copy(alpha = 0.48f)),
       shadowElevation = 18.dp,
     ) {
-      Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+      Column(
+        Modifier.fillMaxWidth().heightIn(max = 640.dp).verticalScroll(rememberScrollState())
+          .padding(16.dp).testTag("glyph_launcher_content"),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+      ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
           Column(Modifier.weight(1f)) {
             Text("GLYPH ACCESS", style = MaterialTheme.typography.titleMedium, color = MachinedInk)

@@ -120,17 +120,18 @@ class AppRouterAndStorage(
   prefs: SharedPreferences? = null,
   usagePrefs: SharedPreferences? = null,
 ) {
+  private val migrateLegacyUsageOnInit = prefs == null && usagePrefs == null
   private val prefs: SharedPreferences =
     prefs ?: context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
   private val usagePrefs: SharedPreferences =
-    usagePrefs ?: if (prefs == null) {
+    usagePrefs ?: if (migrateLegacyUsageOnInit) {
       context.getSharedPreferences(USAGE_PREFS_NAME, Context.MODE_PRIVATE)
     } else {
-      prefs
+      this.prefs
     }
 
   init {
-    if (prefs == null && usagePrefs == null) migrateLegacyUsagePreferences()
+    if (migrateLegacyUsageOnInit) migrateLegacyUsagePreferences()
   }
 
   private fun migrateLegacyUsagePreferences() {

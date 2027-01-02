@@ -117,9 +117,43 @@ internal fun biometricConfirmationCanProceed(
 
 class AppRouterAndStorage(
   private val context: Context,
-  private val prefs: SharedPreferences =
-    context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
+  prefs: SharedPreferences? = null,
+  usagePrefs: SharedPreferences? = null,
 ) {
+  private val prefs: SharedPreferences =
+    prefs ?: context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+  private val usagePrefs: SharedPreferences =
+    usagePrefs ?: if (prefs == null) {
+      context.getSharedPreferences(USAGE_PREFS_NAME, Context.MODE_PRIVATE)
+    } else {
+      prefs
+    }
+
+  init {
+    if (prefs == null && usagePrefs == null) migrateLegacyUsagePreferences()
+  }
+
+  private fun migrateLegacyUsagePreferences() {
+    val legacyCounts = prefs.all[KEY_COUNTS]
+    val legacyArrivals = prefs.all[KEY_ARRIVALS]
+    // Unexpected legacy types are preserved rather than silently discarded.
+    if ((legacyCounts != null && legacyCounts !is String) ||
+      (legacyArrivals != null && legacyArrivals !is String)
+    ) return
+    if (legacyCounts == null && legacyArrivals == null) return
+
+    val editor = usagePrefs.edit()
+    if (!usagePrefs.contains(KEY_COUNTS) && legacyCounts is String) {
+      editor.putString(KEY_COUNTS, legacyCounts)
+    }
+    if (!usagePrefs.contains(KEY_ARRIVALS) && legacyArrivals is String) {
+      editor.putString(KEY_ARRIVALS, legacyArrivals)
+    }
+    // Remove legacy values only after the destination write is durable.
+    if (editor.commit()) {
+      prefs.edit().remove(KEY_COUNTS).remove(KEY_ARRIVALS).commit()
+    }
+  }
 
   private data class AppCatalogIndex(
     val source: List<LaunchableApp>,
@@ -915,7 +949,7 @@ class AppRouterAndStorage(
   }
 
   private fun loadLaunchCounts(): MutableMap<String, Int> {
-    val raw = prefs.getString(KEY_COUNTS, null) ?: return mutableMapOf()
+    val raw = usagePrefs.getString(KEY_COUNTS, null) ?: return mutableMapOf()
     val map = mutableMapOf<String, Int>()
     runCatching {
       val obj = JSONObject(raw)
@@ -931,11 +965,11 @@ class AppRouterAndStorage(
   private fun saveLaunchCounts() {
     val obj = JSONObject()
     for ((k, v) in launchCounts) obj.put(k, v)
-    prefs.edit().putString(KEY_COUNTS, obj.toString()).apply()
+    usagePrefs.edit().putString(KEY_COUNTS, obj.toString()).apply()
   }
 
   private fun loadArrivals(): MutableList<String> {
-    val raw = prefs.getString(KEY_ARRIVALS, null) ?: return mutableListOf()
+    val raw = usagePrefs.getString(KEY_ARRIVALS, null) ?: return mutableListOf()
     val list = mutableListOf<String>()
     runCatching {
       val arr = JSONArray(raw)
@@ -947,11 +981,12 @@ class AppRouterAndStorage(
   private fun saveArrivals() {
     val arr = JSONArray()
     for (a in arrivalPackages) arr.put(a)
-    prefs.edit().putString(KEY_ARRIVALS, arr.toString()).apply()
+    usagePrefs.edit().putString(KEY_ARRIVALS, arr.toString()).apply()
   }
 
   companion object {
     private const val PREFS_NAME = "atrium_atelier_router_prefs"
+    private const val USAGE_PREFS_NAME = "atrium_usage_prefs"
     private const val KEY_BINDINGS = "station_bindings_json"
     private const val KEY_PINNED = "pinned_keys_json"
     private const val KEY_COUNTS = "launch_counts_json"

@@ -3,7 +3,7 @@
 **Working branch:** `rewrite/atrium-lightweight-v2`  
 **Plan:** [FINALISATION_PLAN.md](./FINALISATION_PLAN.md)  
 **Last updated:** 2027-01-02  
-**Latest implementation commit:** `620faefd5d9a5ebb8832f4dba2dc2bf26e6b0bfa` (Gate 4 backup/data-minimisation implementation and regression tests; CI trigger not yet observed)
+**Latest implementation commit:** `3d09b4b53b5c2bd477c6fa8a6a48cce51e8851de` (short-screen glyph sheet scrolling and safe-area handling; CI #317 running)
 
 This board tracks evidence against the committed finalisation plan. A green CI run is not a substitute for physical-device validation or the final comparison against the original Atrium concept.
 
@@ -13,8 +13,8 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 |---|---|---|
 | 1. Build integrity and lifecycle patch | **DONE** | CI #282 retry passed on `a1ad7e9`; unit tests, APK builds and Android 15 lifecycle instrumentation passed. |
 | 2. Renderer correctness and resource ownership | **DONE** | CI #301 passed on `3d534ef`: 105 unit tests and 6 Android 15 instrumentation tests. Bounded GL-action queue, stale callback, detach/reattach overlap and terminal-release guard verified. Remaining vendor-specific EGL behavior is documented as device validation, not an emulator claim. |
-| 3. Feature and UX parity | **IN PROGRESS** | Letter-glyph launcher is implemented and unit/UI-tested; Easy Home already searches apps, rooms and desks while the app drawer remains app-only. Accessibility semantics are added. Small-screen, focus-order, integrated-flow and physical visual validation remain. See [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). |
-| 4. Reliability, privacy and recovery | **IN PROGRESS** | Separated transient usage history from durable router settings, added legacy migration, narrowed cloud/device backup allowlists and added regression tests. New batch is committed but not yet CI-verified. Continue poster-file lifecycle, widget-provider restore and permission/process-death audits. |
+| 3. Feature and UX parity | **IN PROGRESS** | Letter-glyph launcher is implemented and unit/UI-tested; Easy Home already searches apps, rooms and desks while the app drawer remains app-only. Accessibility semantics are added. A short-screen correction now applies safe-drawing insets and makes sheet content vertically scrollable; CI #317 is running. Focus-order, integrated-flow and physical visual validation remain. See [GATE_3_FEATURE_INVENTORY.md](./GATE_3_FEATURE_INVENTORY.md). |
+| 4. Reliability, privacy and recovery | **IN PROGRESS** | Separated transient usage history from durable router settings, added legacy migration, narrowed cloud/device backup allowlists and added regression tests. CI #316 passed: 122 unit tests and 6 Android 15 instrumentation tests, all with zero failures/skips; both APK builds passed. Continue poster-file lifecycle, widget-provider restore and permission/process-death audits. |
 | 5. Performance evidence | **BLOCKED-DEVICE for physical measurements** | Source audit can proceed. Actual frame pacing, memory, battery and thermal results require the target phone or equivalent physical hardware. |
 | 6. Release candidate and approval | **QUEUED** | Requires software gates, device evidence or explicit acceptance of limitations, reproducible signing and user approval. |
 
@@ -60,6 +60,23 @@ This board tracks evidence against the committed finalisation plan. A green CI r
 - CI #288 passed with 5 Android 15 instrumentation tests, including stale callback injection.
 - CI #285 passed with 101 unit tests and 4 Android 15 instrumentation tests.
 - CI #282 retry passed and closed Gate 1. Its first attempt was blocked by Maven Central HTTP 429; retry passed without source changes.
+
+
+### CI #316 — backup privacy and usage migration
+
+- Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/53272159758
+- Code commit: `4828b681b9c710f16347228a7c7effcc9cbcd0d6`
+- Result: **success**. Unit tests, launcher APK build, instrumentation APK build, Android 15 instrumentation and report uploads all completed.
+- Unit report: **122 tests, 0 failures, 0 skipped**. The new `BackupAndUsageStorageTest` contains 3 passing cases covering legacy migration, destination precedence/injected stores, and exact backup/device-transfer allowlists.
+- Android 15 instrumentation: **6 tests, 0 failures, 0 errors, 0 skipped**. All lifecycle, stale-surface and detach/reattach tests passed. Exit code: `0`.
+- Debug APK artifact: [atrium-debug-apk](https://github.com/john1183-prog/3d-Launcher/actions/runs/53272159758/artifacts/18466368342). This is a CI debug artifact, not a release candidate or physical-device evidence.
+
+### CI #317 — glyph launcher short-screen correction
+
+- Run: https://github.com/john1183-prog/3d-Launcher/actions/runs/53309815574
+- Code commit: `3d09b4b53b5c2bd477c6fa8a6a48cce51e8851de`
+- Change: glyph sheet now applies safe-drawing insets and caps its content height with vertical scrolling, so controls remain reachable on short displays.
+- CI is queued/running. No test-pass claim is made yet.
 
 ## Gate 4 current findings
 
